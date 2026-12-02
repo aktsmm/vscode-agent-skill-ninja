@@ -237,7 +237,9 @@ function harness() {
     ...loadSrcModule("./bulkRetry"),
     ...loadSrcModule("./issueReport"),
     isJapanese: () => false,
+    getLastGhCliFailure: () => state.ghCliFailure,
     messages: {
+      ghCliTimeoutRateLimitHint: () => "Cause: slow gh CLI.",
       retryingFailedInstalls: (label) => `Retrying ${label}`,
       retryFailedInstallsAction: (count) => `Retry ${count}`,
       actionReportBug: () => "Report bug",
@@ -408,6 +410,20 @@ async function main() {
       state.api.formatRateLimitStoppedSuffix(2, true),
       /not attempted/i,
     );
+    assert.doesNotMatch(
+      state.api.formatRateLimitStoppedSuffix(2, true),
+      /slow gh CLI/,
+    );
+    state.ghCliFailure = "timeout";
+    assert.match(
+      state.api.formatRateLimitStoppedSuffix(2, true),
+      /not attempted.*Cause: slow gh CLI\.$/i,
+    );
+    assert.match(
+      state.api.formatRateLimitStoppedSuffix(0, true),
+      /resets\).*Cause: slow gh CLI\.$/i,
+    );
+    assert.equal(state.api.formatRateLimitStoppedSuffix(2, false), "");
   });
 
   await test("actual extension: rate limit during auto retry stops further retry actions", async () => {

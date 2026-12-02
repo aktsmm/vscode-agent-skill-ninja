@@ -358,15 +358,24 @@ function formatRateLimitStoppedSuffix(
     return "";
   }
 
+  const cause =
+    getLastGhCliFailure() === "timeout"
+      ? ` ${messages.ghCliTimeoutRateLimitHint()}`
+      : "";
+
   if (count <= 0) {
-    return isJapanese()
-      ? "（GitHub の rate limit に達しました。リセット後に再実行してください）"
-      : " (GitHub rate limit reached; retry after it resets)";
+    return `${
+      isJapanese()
+        ? "（GitHub の rate limit に達しました。リセット後に再実行してください）"
+        : " (GitHub rate limit reached; retry after it resets)"
+    }${cause}`;
   }
 
-  return isJapanese()
-    ? `（GitHub の rate limit に達したため残り ${count} 件は未試行です。リセット後に再実行してください）`
-    : ` (${count} remaining skill(s) not attempted because the GitHub rate limit was reached; retry after it resets)`;
+  return `${
+    isJapanese()
+      ? `（GitHub の rate limit に達したため残り ${count} 件は未試行です。リセット後に再実行してください）`
+      : ` (${count} remaining skill(s) not attempted because the GitHub rate limit was reached; retry after it resets)`
+  }${cause}`;
 }
 
 interface BulkInstallItem {
