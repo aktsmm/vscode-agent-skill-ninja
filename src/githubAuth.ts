@@ -27,7 +27,7 @@ export interface ResolveGitHubTokenOptions {
 }
 
 const GITHUB_TOKEN_SECRET_KEY = "skillNinja.githubToken";
-export const GITHUB_AUTH_TIMEOUT_MS = 5000;
+const GITHUB_AUTH_TIMEOUT_MS = 5000;
 /** secret / env / gh-cli / config の 4 系統を上限に、認証確認の探索を打ち切る。 */
 const GITHUB_AUTH_MAX_CREDENTIALS = 4;
 export const LEGACY_PLAINTEXT_PROMPT_DISMISSED_KEY =
@@ -308,7 +308,7 @@ function runGhCli(args: string): Promise<string> {
       exec(
         `gh ${args}`,
         {
-          timeout: GITHUB_AUTH_TIMEOUT_MS,
+          timeout: GH_CLI_TIMEOUT_MS,
           windowsHide: true,
           env: buildGhCliEnv(),
         },
@@ -397,18 +397,77 @@ export async function switchGhCliAccount(
 
   // 切替は gh 全体の状態を変えるので、成功を自己申告ではなく実状態で確かめる
   const accounts = await listGhCliAccounts(hostname);
+  resetGhCliTokenState();
   return accounts.some((account) => account.active && account.login === login);
 }
 
-/** gh CLI からトークンを取得 */
+/** gh CLI を起動するプロセスは、負荷の高い PC では数十秒かかることがある。HTTP の確認(5 秒)とは分ける */
+const GH_CLI_TIMEOUT_MS = 60_000;
+const GH_CLI_TOKEN_TTL_MS = 10 * 60 * 1000;
+/** 起動が timeout した直後に、同じ待ちを呼び出しごとに繰り返さない */
+const GH_CLI_TIMEOUT_BACKOFF_MS = 2 * 60 * 1000;
+
+export type GhCliFailure = "timeout" | "unavailable";
+
+let ghCliTokenCache: { token: string; expiresAt: number } | undefined;
+let ghCliTokenInFlight: Promise<string | null> | undefined;
+let ghCliTimeoutUntil = 0;
+let lastGhCliFailure: GhCliFailure | undefined;
+let ghCliTimeoutNotified = false;
+
+/** テストと、gh のログイン状態が変わった直後の再取得に使う */
+export function resetGhCliTokenState(): void {
+  ghCliTokenCache = undefined;
+  ghCliTokenInFlight = undefined;
+  ghCliTimeoutUntil = 0;
+  lastGhCliFailure = undefined;
+  ghCliTimeoutNotified = false;
+}
+
+/** 直近の gh CLI からの取得に失敗した理由。成功すると解除される */
+export function getLastGhCliFailure(): GhCliFailure | undefined {
+  return lastGhCliFailure;
+}
+
+function invalidateGhCliTokenCache(failedToken?: string): void {
+  if (!failedToken || ghCliTokenCache?.token === failedToken) {
+    ghCliTokenCache = undefined;
+  }
+}
+
+function isExecTimeout(error: unknown): boolean {
+  return (
+    !!error &&
+    typeof error === "object" &&
+    (error as { killed?: unknown }).killed === true
+  );
+}
+
+/** gh CLI からトークンを取得。成功値は短時間だけ使い回し、並行呼び出しは 1 回にまとめる */
 export async function getGhCliToken(): Promise<string | null> {
+  const now = Date.now();
+  if (ghCliTokenCache && ghCliTokenCache.expiresAt > now) {
+    return ghCliTokenCache.token;
+  }
+  if (now < ghCliTimeoutUntil) {
+    return null;
+  }
+  if (!ghCliTokenInFlight) {
+    ghCliTokenInFlight = fetchGhCliToken().finally(() => {
+      ghCliTokenInFlight = undefined;
+    });
+  }
+  return ghCliTokenInFlight;
+}
+
+async function fetchGhCliToken(): Promise<string | null> {
   try {
     const { exec } = await import("child_process");
     const token = await new Promise<string>((resolve, reject) => {
       exec(
         "gh auth token --hostname github.com",
         {
-          timeout: GITHUB_AUTH_TIMEOUT_MS,
+          timeout: GH_CLI_TIMEOUT_MS,
           windowsHide: true,
           env: buildGhCliEnv(),
         },
@@ -422,12 +481,35 @@ export async function getGhCliToken(): Promise<string | null> {
       );
     });
     if (token && token.length > 0) {
+      ghCliTokenCache = {
+        token,
+        expiresAt: Date.now() + GH_CLI_TOKEN_TTL_MS,
+      };
+      lastGhCliFailure = undefined;
       return token;
     }
-  } catch {
-    // gh CLI が使えない場合は無視
+    lastGhCliFailure = "unavailable";
+  } catch (error) {
+    if (isExecTimeout(error)) {
+      lastGhCliFailure = "timeout";
+      ghCliTimeoutUntil = Date.now() + GH_CLI_TIMEOUT_BACKOFF_MS;
+      notifyGhCliTimeoutOnce();
+    } else {
+      // gh が無い・未ログインは通常の状態なので通知しない
+      lastGhCliFailure = "unavailable";
+    }
   }
   return null;
+}
+
+function notifyGhCliTimeoutOnce(): void {
+  if (ghCliTimeoutNotified) {
+    return;
+  }
+  ghCliTimeoutNotified = true;
+  void Promise.resolve(
+    vscode.window.showWarningMessage(messages.ghCliTimedOut()),
+  ).catch(() => undefined);
 }
 
 /**
@@ -476,6 +558,10 @@ export async function resolveGitHubTokenAfterFailure(
   alreadyTried: readonly string[] = [],
 ): Promise<{ token: string; source: GitHubTokenSource } | undefined> {
   const tried = new Set<string>([failedToken, ...alreadyTried]);
+  // 失敗したトークンを使い回さない。gh で再ログインした直後なら新しい値を取り直せる
+  for (const triedToken of tried) {
+    invalidateGhCliTokenCache(triedToken);
+  }
   const current = await resolveGitHubToken();
   if (current.token && !tried.has(current.token)) {
     return { token: current.token, source: current.source };

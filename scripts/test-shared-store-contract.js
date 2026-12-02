@@ -507,6 +507,103 @@ async function run() {
     }
   });
 
+  await test("staging leftovers follow the agreed sweep rule", async () => {
+    const lockModule = require(path.join(srcDir, "shared-store-lock.ts"));
+    const uuid = (n) => `${String(n).padStart(8, "0")}-0000-4000-8000-000000000000`;
+    const oldAt = new Date(Date.now() - 48 * 60 * 60 * 1000);
+    const youngAt = new Date(Date.now() - 60 * 60 * 1000);
+
+    assert.strictEqual(
+      sharedManifest.SHARED_STORE_STAGING_MIN_AGE_MS,
+      24 * 60 * 60 * 1000,
+    );
+    assert.ok(
+      sharedManifest.SHARED_STORE_STAGING_MIN_AGE_MS >
+        sharedManifest.SHARED_STORE_LOCK_HARD_STALE_MS,
+    );
+    assert.ok(
+      sharedManifest.SHARED_STORE_STAGING_PATTERN.test(`index.lock.${uuid(1)}`),
+    );
+    assert.ok(
+      sharedManifest.SHARED_STORE_STAGING_PATTERN.test(
+        `index.lock.refresh-${uuid(1)}`,
+      ),
+    );
+    assert.ok(
+      !sharedManifest.SHARED_STORE_STAGING_PATTERN.test(
+        `index.lock.reclaim-${uuid(1)}`,
+      ),
+    );
+    assert.ok(!sharedManifest.SHARED_STORE_STAGING_PATTERN.test("index.lock"));
+
+    lockModule.resetSharedStoreLockRuntime();
+    try {
+      await cleanSharedDir();
+      const write = async (name, at, body = "{}") => {
+        const filePath = path.join(sharedDir, name);
+        await fs.promises.writeFile(filePath, body, "utf8");
+        await fs.promises.utimes(filePath, at, at);
+        return filePath;
+      };
+
+      const oldPlain = await write(`index.lock.${uuid(1)}`, oldAt);
+      const oldRefresh = await write(`index.lock.refresh-${uuid(2)}`, oldAt);
+      const oldEmpty = await write(`index.lock.${uuid(3)}`, oldAt, "");
+      const young = await write(`index.lock.${uuid(4)}`, youngAt);
+      const reclaim = await write(`index.lock.reclaim-${uuid(5)}`, oldAt);
+      const unrelated = await write("index.lock.notes.txt", oldAt);
+      const sources = await write("sources.json", oldAt);
+
+      await withSharedStoreLock("contract-test", async () => undefined);
+
+      for (const removed of [oldPlain, oldRefresh, oldEmpty]) {
+        assert.ok(!fs.existsSync(removed), `${path.basename(removed)} is swept`);
+      }
+      for (const kept of [young, reclaim, unrelated, sources]) {
+        assert.ok(fs.existsSync(kept), `${path.basename(kept)} is kept`);
+      }
+    } finally {
+      lockModule.resetSharedStoreLockRuntime();
+    }
+  });
+
+  await test("the staging sweep is capped and runs once per process", async () => {
+    const lockModule = require(path.join(srcDir, "shared-store-lock.ts"));
+    const uuid = (n) => `${String(n).padStart(8, "0")}-0000-4000-8000-000000000000`;
+    const oldAt = new Date(Date.now() - 48 * 60 * 60 * 1000);
+    const total = sharedManifest.SHARED_STORE_STAGING_MAX_DELETIONS + 5;
+    const countLeftovers = () =>
+      fs
+        .readdirSync(sharedDir)
+        .filter((name) => sharedManifest.SHARED_STORE_STAGING_PATTERN.test(name))
+        .length;
+
+    lockModule.resetSharedStoreLockRuntime();
+    try {
+      await cleanSharedDir();
+      for (let index = 0; index < total; index += 1) {
+        const filePath = path.join(sharedDir, `index.lock.${uuid(index)}`);
+        await fs.promises.writeFile(filePath, "{}", "utf8");
+        await fs.promises.utimes(filePath, oldAt, oldAt);
+      }
+
+      await withSharedStoreLock("contract-test", async () => undefined);
+      assert.strictEqual(
+        countLeftovers(),
+        total - sharedManifest.SHARED_STORE_STAGING_MAX_DELETIONS,
+      );
+
+      await withSharedStoreLock("contract-test", async () => undefined);
+      assert.strictEqual(
+        countLeftovers(),
+        total - sharedManifest.SHARED_STORE_STAGING_MAX_DELETIONS,
+        "a second acquisition in the same process does not sweep again",
+      );
+    } finally {
+      lockModule.resetSharedStoreLockRuntime();
+    }
+  });
+
   await test("unknown scanner values survive a write-back", () => {
     const entry = sanitizeSourceEntry(validEntry({ scanner: "auto" }));
     assert.ok(entry, "entry should survive sanitization");

@@ -12,6 +12,9 @@ import {
   SHARED_STORE_LOCK_RETRY_COUNT,
   SHARED_STORE_LOCK_STALE_MS,
   SHARED_STORE_RETRY_DELAY_MS,
+  SHARED_STORE_STAGING_MAX_DELETIONS,
+  SHARED_STORE_STAGING_MIN_AGE_MS,
+  SHARED_STORE_STAGING_PATTERN,
 } from "./shared-manifest";
 
 export interface SharedStoreLockPayload {
@@ -77,6 +80,7 @@ const DEFAULT_RUNTIME: SharedStoreLockRuntime = {
 };
 
 let runtime: SharedStoreLockRuntime = { ...DEFAULT_RUNTIME };
+let stagingSweepDone = false;
 
 /** 時刻・生存・世代は環境であって振る舞いではないので、テストから差し替えられるようにする。 */
 export function configureSharedStoreLockRuntime(
@@ -87,6 +91,7 @@ export function configureSharedStoreLockRuntime(
 
 export function resetSharedStoreLockRuntime(): void {
   runtime = { ...DEFAULT_RUNTIME };
+  stagingSweepDone = false;
 }
 
 async function delay(milliseconds: number): Promise<void> {
@@ -314,6 +319,54 @@ async function publishLockFile(
   }
 }
 
+/**
+ * 書き込みと finally の間で落ちたプロセスが残す staging ファイルを掃除する。
+ * 対象は契約で固定した名前だけで、`index.lock` 本体と `.reclaim-` は触らない。
+ * 失敗は無視する。掃除できなくても共有 state の正しさには影響しないため。
+ */
+async function sweepStaleStagingFiles(sharedDir: string): Promise<void> {
+  if (stagingSweepDone) {
+    return;
+  }
+  stagingSweepDone = true;
+
+  try {
+    const names = await fs.readdir(sharedDir);
+    const now = runtime.now();
+    let deleted = 0;
+
+    for (const name of names) {
+      if (deleted >= SHARED_STORE_STAGING_MAX_DELETIONS) {
+        break;
+      }
+      if (
+        name === SHARED_STORE_LOCK_FILE ||
+        name.includes(SHARED_STORE_LOCK_RECLAIM_SUFFIX) ||
+        !SHARED_STORE_STAGING_PATTERN.test(name)
+      ) {
+        continue;
+      }
+
+      const filePath = path.join(sharedDir, name);
+      try {
+        const stats = await fs.lstat(filePath);
+        if (
+          !stats.isFile() ||
+          now - stats.mtimeMs <= SHARED_STORE_STAGING_MIN_AGE_MS
+        ) {
+          continue;
+        }
+        await fs.rm(filePath, { force: true });
+        deleted += 1;
+      } catch {
+        // 他プロセスが先に消した、または権限が無い場合は次の候補へ進む
+      }
+    }
+  } catch {
+    // 一覧できない場合は何もしない
+  }
+}
+
 async function releaseOwnedLock(
   lockPath: string,
   generation: string,
@@ -423,6 +476,7 @@ export async function withSharedStoreLock<T>(
     }
 
     try {
+      await sweepStaleStagingFiles(sharedDir);
       return await task(lease);
     } finally {
       if (heartbeat) {

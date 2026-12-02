@@ -179,6 +179,7 @@ import {
   clearStoredGitHubTokenWithFeedback,
   deleteStoredGitHubToken,
   getGitHubToken,
+  getLastGhCliFailure,
   initializeGitHubAuth,
   offerToRemoveLegacyPlaintextGitHubToken,
   removeLegacyConfiguredGitHubTokens,
@@ -6797,7 +6798,13 @@ Add examples here
       lines.push(`Marker           : ${markerState}`);
       lines.push(`Owner            : ${decision.owner}`);
       lines.push(`Owner Reason     : ${decision.reason}`);
-      lines.push(`GitHub Auth Src  : ${githubAuth.source}`);
+      lines.push(
+        `GitHub Auth Src  : ${githubAuth.source}${
+          githubAuth.source === "none" && getLastGhCliFailure() === "timeout"
+            ? " (gh CLI timed out)"
+            : ""
+        }`,
+      );
       if (githubAuth.source === "secret") {
         lines.push("GitHub Auth Help : skillNinja.clearGitHubToken");
       }

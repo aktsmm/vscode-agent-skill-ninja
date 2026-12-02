@@ -42,6 +42,12 @@ export const SHARED_STORE_LOCK_HARD_STALE_MS = 10 * 60 * 1000;
 export const SHARED_STORE_LOCK_HEARTBEAT_MS = 15 * 1000;
 // lock も共有ディレクトリ上の untrusted input なので manifest と同じく上限を持たせる
 export const SHARED_STORE_LOCK_MAX_BYTES = 4 * 1024;
+// 書き込み途中で落ちたプロセスが残す staging ファイルの掃除規則。名前と閾値は sibling との契約に含む
+export const SHARED_STORE_STAGING_PATTERN =
+  /^index\.lock\.(?:refresh-)?[0-9a-f-]{36}$/;
+// hard stale (10 分) より十分長くし、生きている staging ファイルに触れない
+export const SHARED_STORE_STAGING_MIN_AGE_MS = 24 * 60 * 60 * 1000;
+export const SHARED_STORE_STAGING_MAX_DELETIONS = 20;
 
 // 共有ストアは他拡張・第三者も書き込める untrusted input として扱う
 export const SHARED_SOURCES_MANIFEST_MAX_BYTES = 2 * 1024 * 1024;

@@ -216,6 +216,8 @@ const jaMessages = {
   githubTokenClearFailed:
     "SecretStorage の GitHub トークンを削除できませんでした。VS Code を再読み込みして再試行してください。",
   authWithGhCli: "gh CLIで認証",
+  ghCliTimedOut:
+    "gh CLI の起動が時間内に終わらなかったため、GitHub トークンを取得できませんでした。認証なしでは API の上限(1 時間 60 回)にすぐ達します。PC の負荷を確認するか、トークンを拡張機能に保存してください。",
   ghAccountInvalid:
     "gh CLI のアクティブアカウント「{0}」の資格情報が使えません。他のアカウントにログイン済みでも、拡張機能はアクティブなアカウントだけを使います。",
   ghAccountRateLimited:
@@ -656,6 +658,8 @@ const enMessages: MessageDictionary = {
   githubTokenClearFailed:
     "Could not remove the GitHub token from SecretStorage. Reload VS Code and try again.",
   authWithGhCli: "Authenticate with gh CLI",
+  ghCliTimedOut:
+    "The gh CLI did not finish starting in time, so no GitHub token was available. Without one the API limit (60 requests/hour) is reached quickly. Check the PC load, or store a token in the extension.",
   ghAccountInvalid:
     'The credential for the active gh CLI account "{0}" cannot be used. Even if other accounts are signed in, this extension only uses the active one.',
   ghAccountRateLimited:
@@ -1174,6 +1178,7 @@ export const messages = {
       : localize("bulkUninstallSummary", String(deleted)),
   openSettings: () => localize("openSettings"),
   authWithGhCli: () => localize("authWithGhCli"),
+  ghCliTimedOut: () => localize("ghCliTimedOut"),
   ghAccountInvalid: (login: string) => localize("ghAccountInvalid", login),
   ghAccountRateLimited: (login: string) =>
     localize("ghAccountRateLimited", login),
