@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.69] - 2026-12-02
+
 ### Fixed
 
 - **Rate-Limit Failures Name A Slow gh CLI** - When a reinstall or a source update fails with the GitHub rate limit right after the gh CLI timed out, the message now says the cause (no token was used, so the unauthenticated limit applied) and points to storing a token, instead of only saying "rate-limit" / gh CLI の起動が時間切れになった直後に再インストールや source 更新が GitHub のレート制限で失敗したときは、「rate-limit」とだけ表示せず、原因（トークンを使えず認証なしの上限になった）とトークン保存の案内を表示します。
