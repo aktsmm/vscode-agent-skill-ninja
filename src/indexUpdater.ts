@@ -22,6 +22,7 @@ import {
   hasStoredGitHubToken,
   isRateLimitAccountError,
   listGhCliAccounts,
+  resetGhCliTokenState,
   selectGhCliSwitchCandidates,
   switchGhCliAccount,
 } from "./githubAuth";
@@ -2625,6 +2626,8 @@ export async function searchGitHub(
 export async function showAuthHelp(options?: {
   onRecovered?: () => Promise<void>;
 }): Promise<void> {
+  // 認証を確認し直す操作なので、直前の timeout や古い token の記憶を持ち越さない
+  resetGhCliTokenState();
   const accounts = await listGhCliAccounts();
   const activeAccount = accounts.find((account) => account.active);
   const switchCandidate = selectGhCliSwitchCandidates(accounts)[0];
@@ -2666,6 +2669,7 @@ export async function showAuthHelp(options?: {
       "skillNinja.githubToken",
     );
   } else if (action === authWithGhCliLabel) {
+    resetGhCliTokenState();
     const terminal = vscode.window.createTerminal("GitHub Auth");
     terminal.show();
     terminal.sendText("gh auth login");

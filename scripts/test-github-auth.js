@@ -753,6 +753,19 @@ async function main() {
     assert.strictEqual(warningMessages.length, 1);
   });
 
+  await test("a lookup that started before a reset cannot cache its stale token", async () => {
+    execBehavior = "slow-token";
+
+    const stale = auth.getGhCliToken();
+    auth.resetGhCliTokenState();
+    assert.strictEqual(await stale, "gh-token");
+    assert.strictEqual(execCalls.length, 1);
+
+    // 古い取得の結果は捨てられているので、次の取得はもう一度 gh に尋ねる
+    assert.strictEqual(await auth.getGhCliToken(), "gh-token");
+    assert.strictEqual(execCalls.length, 2);
+  });
+
   await test("a missing gh CLI is not a timeout and is not cached", async () => {
     execBehavior = "error";
 

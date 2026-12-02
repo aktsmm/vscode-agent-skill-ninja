@@ -403,7 +403,7 @@ export async function switchGhCliAccount(
 
 /** gh CLI を起動するプロセスは、負荷の高い PC では数十秒かかることがある。HTTP の確認(5 秒)とは分ける */
 const GH_CLI_TIMEOUT_MS = 60_000;
-const GH_CLI_TOKEN_TTL_MS = 10 * 60 * 1000;
+const GH_CLI_TOKEN_TTL_MS = 60 * 1000;
 /** 起動が timeout した直後に、同じ待ちを呼び出しごとに繰り返さない */
 const GH_CLI_TIMEOUT_BACKOFF_MS = 2 * 60 * 1000;
 
@@ -414,9 +414,12 @@ let ghCliTokenInFlight: Promise<string | null> | undefined;
 let ghCliTimeoutUntil = 0;
 let lastGhCliFailure: GhCliFailure | undefined;
 let ghCliTimeoutNotified = false;
+/** reset をまたいで走っていた取得が、古いアカウントの結果で新しい状態を上書きしないための世代 */
+let ghCliStateEpoch = 0;
 
-/** テストと、gh のログイン状態が変わった直後の再取得に使う */
+/** gh のログイン状態が変わった直後や、ユーザーが認証を確認し直すときの再取得に使う */
 export function resetGhCliTokenState(): void {
+  ghCliStateEpoch += 1;
   ghCliTokenCache = undefined;
   ghCliTokenInFlight = undefined;
   ghCliTimeoutUntil = 0;
@@ -453,14 +456,18 @@ export async function getGhCliToken(): Promise<string | null> {
     return null;
   }
   if (!ghCliTokenInFlight) {
-    ghCliTokenInFlight = fetchGhCliToken().finally(() => {
-      ghCliTokenInFlight = undefined;
+    const lookup: Promise<string | null> = fetchGhCliToken().finally(() => {
+      if (ghCliTokenInFlight === lookup) {
+        ghCliTokenInFlight = undefined;
+      }
     });
+    ghCliTokenInFlight = lookup;
   }
   return ghCliTokenInFlight;
 }
 
 async function fetchGhCliToken(): Promise<string | null> {
+  const epoch = ghCliStateEpoch;
   try {
     const { exec } = await import("child_process");
     const token = await new Promise<string>((resolve, reject) => {
@@ -481,15 +488,22 @@ async function fetchGhCliToken(): Promise<string | null> {
       );
     });
     if (token && token.length > 0) {
-      ghCliTokenCache = {
-        token,
-        expiresAt: Date.now() + GH_CLI_TOKEN_TTL_MS,
-      };
-      lastGhCliFailure = undefined;
+      if (epoch === ghCliStateEpoch) {
+        ghCliTokenCache = {
+          token,
+          expiresAt: Date.now() + GH_CLI_TOKEN_TTL_MS,
+        };
+        lastGhCliFailure = undefined;
+      }
       return token;
     }
-    lastGhCliFailure = "unavailable";
+    if (epoch === ghCliStateEpoch) {
+      lastGhCliFailure = "unavailable";
+    }
   } catch (error) {
+    if (epoch !== ghCliStateEpoch) {
+      return null;
+    }
     if (isExecTimeout(error)) {
       lastGhCliFailure = "timeout";
       ghCliTimeoutUntil = Date.now() + GH_CLI_TIMEOUT_BACKOFF_MS;
