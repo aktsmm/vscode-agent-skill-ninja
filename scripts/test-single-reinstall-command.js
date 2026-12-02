@@ -101,6 +101,8 @@ async function run({
   install,
   autoUpdate = true,
   showDetails = false,
+  kind = "other",
+  ghCliFailure,
 } = {}) {
   const calls = {
     install: [],
@@ -163,6 +165,7 @@ async function run({
     offerDisableMissingReinstallChecks: async () => 0,
     refreshInstalledViews: () => {},
     getGitHubToken: async () => undefined,
+    getLastGhCliFailure: () => ghCliFailure,
     resolveSkillDownloadTarget: async () => ({
       owner: "owner",
       repo: "repo",
@@ -180,7 +183,7 @@ async function run({
       calls.refresh++;
     },
     classifySkillInstallFailure: (error) =>
-      error?.name === "AbortError" ? "cancelled" : "other",
+      error?.name === "AbortError" ? "cancelled" : kind,
     SkillUpdateConflictError: ConflictError,
     SkillUpdateRecoveryRequiredError: RecoveryRequiredError,
     SkillUpdateRecoveryStoreError: class extends Error {},
@@ -254,6 +257,43 @@ async function main() {
   });
   assert.equal(failed.errors[0].message, failed.messages.reinstallFailed("other"));
   assert.ok(!/private|ghp_|C:/.test(JSON.stringify(failed)));
+
+  const rateLimited = await run({
+    kind: "rate-limit",
+    install: async () => {
+      throw new Error("rate limit");
+    },
+  });
+  assert.equal(
+    rateLimited.errors[0].message,
+    rateLimited.messages.reinstallFailed("rate-limit"),
+    "a rate limit without a gh CLI timeout keeps the plain message",
+  );
+
+  const rateLimitedSlowGh = await run({
+    kind: "rate-limit",
+    ghCliFailure: "timeout",
+    install: async () => {
+      throw new Error("rate limit");
+    },
+  });
+  assert.equal(
+    rateLimitedSlowGh.errors[0].message,
+    `${rateLimitedSlowGh.messages.reinstallFailed("rate-limit")} ${rateLimitedSlowGh.messages.ghCliTimeoutRateLimitHint()}`,
+    "a rate limit caused by a gh CLI timeout names that cause",
+  );
+
+  const otherSlowGh = await run({
+    ghCliFailure: "timeout",
+    install: async () => {
+      throw new Error("boom");
+    },
+  });
+  assert.equal(
+    otherSlowGh.errors[0].message,
+    otherSlowGh.messages.reinstallFailed("other"),
+    "the hint is only added to rate-limit failures",
+  );
 
   const recovery = await run({
     install: async () => {

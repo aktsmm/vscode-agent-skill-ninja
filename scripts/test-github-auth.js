@@ -766,6 +766,16 @@ async function main() {
     assert.strictEqual(execCalls.length, 2);
   });
 
+  await test("a stored token stops blaming an earlier gh CLI timeout", async () => {
+    execBehavior = "timeout";
+    await auth.getGhCliToken();
+    assert.strictEqual(auth.getLastGhCliFailure(), "timeout");
+
+    await context.secrets.store("skillNinja.githubToken", "secret-token");
+    assert.strictEqual((await auth.resolveGitHubToken()).source, "secret");
+    assert.strictEqual(auth.getLastGhCliFailure(), undefined);
+  });
+
   await test("a missing gh CLI is not a timeout and is not cached", async () => {
     execBehavior = "error";
 

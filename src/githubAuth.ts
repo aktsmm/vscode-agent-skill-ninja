@@ -544,11 +544,14 @@ export async function resolveGitHubToken(
   const excludedSources = new Set(options.excludeSources);
   const storedToken = await secretStorage?.get(GITHUB_TOKEN_SECRET_KEY);
   if (storedToken && !excludedSources.has("secret")) {
+    // gh を使わない構成になったので、過去の gh の失敗を原因として案内しない
+    lastGhCliFailure = undefined;
     return { token: storedToken, source: "secret" };
   }
 
   const envToken = getEnvToken();
   if (envToken && !excludedSources.has("env")) {
+    lastGhCliFailure = undefined;
     return { token: envToken, source: "env" };
   }
 

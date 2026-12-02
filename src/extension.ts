@@ -910,12 +910,16 @@ function formatStaleSourceFailureReason(error: unknown): string {
   }
 
   switch (error.kind) {
-    case "rate-limit":
-      return error.resetAt
+    case "rate-limit": {
+      const reason = error.resetAt
         ? `${messages.githubRateLimitReason()} (${messages.githubRateLimitResetAt(
             formatSourceIndexResetAt(error.resetAt, vscode.env.language),
           )})`
         : messages.githubRateLimitReason();
+      return getLastGhCliFailure() === "timeout"
+        ? `${reason} ${messages.ghCliTimeoutRateLimitHint()}`
+        : reason;
+    }
     case "sso-required":
       return messages.githubSsoRequiredReason();
     case "classic-pat-forbidden":
@@ -4374,7 +4378,9 @@ export function activate(
         vscode.window.showErrorMessage(
           error instanceof SkillUpdateConflictError
             ? messages.reinstallLocalConflict()
-            : messages.reinstallFailed(kind),
+            : kind === "rate-limit" && getLastGhCliFailure() === "timeout"
+              ? `${messages.reinstallFailed(kind)} ${messages.ghCliTimeoutRateLimitHint()}`
+              : messages.reinstallFailed(kind),
         );
         return;
       }
