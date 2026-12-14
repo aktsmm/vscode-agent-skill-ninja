@@ -18,7 +18,7 @@ vm.runInNewContext(
       },
     },
   ).outputText,
-  { exports: moduleExports, URL, Date, Number, Object },
+  { exports: moduleExports, URL, Date, Number, Object, Math },
 );
 const {
   classifyGitHubUsageUrl,
@@ -26,6 +26,7 @@ const {
   getGitHubUsageSnapshot,
   resetGitHubUsage,
   formatGitHubUsageSummary,
+  isGitHubQuotaLow,
 } = moduleExports;
 
 const api = "https://api.github.com/repos/o/r";
@@ -85,5 +86,29 @@ assert.match(summary, /remaining 4990\/5000/);
 resetGitHubUsage();
 assert.equal(getGitHubUsageSnapshot().apiCalls, 0);
 assert.equal(getGitHubUsageSnapshot().remaining, undefined);
+
+// 残り枠の判定: 上限の 1%（最低 10）以下で true、リセット後と未観測は false
+assert.equal(isGitHubQuotaLow(), false, "unobserved quota is not low");
+const quota = (remainingValue, limitValue, resetSeconds) =>
+  recordGitHubResponse(`${api}/contents/a`, {
+    status: 200,
+    headers: headers({
+      "x-ratelimit-remaining": String(remainingValue),
+      "x-ratelimit-limit": String(limitValue),
+      "x-ratelimit-reset": String(resetSeconds),
+    }),
+  });
+const future = Math.floor(Date.now() / 1000) + 3600;
+quota(51, 5000, future);
+assert.equal(isGitHubQuotaLow(), false);
+quota(50, 5000, future);
+assert.equal(isGitHubQuotaLow(), true);
+quota(10, 60, future);
+assert.equal(isGitHubQuotaLow(), true, "the unauthenticated limit keeps a floor");
+quota(11, 60, future);
+assert.equal(isGitHubQuotaLow(), false);
+quota(1, 5000, Math.floor(Date.now() / 1000) - 10);
+assert.equal(isGitHubQuotaLow(), false, "a passed reset makes the old count stale");
+resetGitHubUsage();
 
 console.log("PASS github usage counter");

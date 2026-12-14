@@ -123,6 +123,33 @@ async function main() {
     );
   });
 
+  await test("a low remaining quota stops before the next item and leaves the rest unattempted", async () => {
+    const attempted = [];
+    let low = false;
+    const { options } = createPlanOptions({ isQuotaLow: () => low });
+    const items = [{ label: "a" }, { label: "b" }, { label: "c" }];
+    const outcomes = await runBulkInstallPlan(
+      items,
+      async (item) => {
+        attempted.push(item.label);
+        low = true;
+        return { status: "ok", retryable: false, unsafeSkips: 0 };
+      },
+      options,
+    );
+
+    assert.deepStrictEqual(Array.from(attempted), ["a"]);
+    assert.deepStrictEqual(
+      Array.from(outcomes, (outcome) => outcome.status),
+      ["ok", "failed", "failed"],
+    );
+    assert.deepStrictEqual(
+      Array.from(outcomes, (outcome) => outcome.attempts),
+      [1, 0, 0],
+    );
+    assert.deepStrictEqual(Array.from(outcomes[2].failureKinds), ["rate-limit"]);
+  });
+
   await test("a rate limit during auto retry stops later retries", async () => {
     const attempts = [];
     const { options } = createPlanOptions();

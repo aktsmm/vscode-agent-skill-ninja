@@ -794,6 +794,31 @@ function missingPathError() {
     }
   });
 
+  await test("rate-limit previews show the reset time and the caller's cause hint", async () => {
+    const { deps } = makeDeps({
+      index: [{
+        source: "mine",
+        path: "skills/demo",
+        name: "demo",
+        error: new GitHubResponseError(
+          "rate-limit",
+          403,
+          "private-secret",
+          "2026-12-14T07:35:36.000Z",
+        ),
+      }],
+    });
+    deps.rateLimitHint = () => "The gh CLI was too slow.";
+    const item = await planEntry(entry(), NO_FLAGS, deps);
+    assert.strictEqual(
+      item.detail,
+      "GitHub rate limit reached (HTTP 403, resets at 2026-12-14T07:35:36.000Z). The gh CLI was too slow.",
+    );
+    deps.rateLimitHint = () => undefined;
+    const plain = await planEntry(entry(), NO_FLAGS, deps);
+    assert.ok(!plain.detail.includes("gh CLI"));
+  });
+
   await test("extension-owned metadata is ignored at any depth and in any case on both sides", () => {
     const local = new Map([["SKILL.md", hashLocalFile(Buffer.from("x"))]]);
     const remote = new Map([

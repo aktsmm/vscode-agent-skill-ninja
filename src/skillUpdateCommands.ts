@@ -50,6 +50,8 @@ export interface SkillUpdateCommandDependencies {
     options?: { strict?: boolean },
   ): Promise<SkillUpdateEntry[]>;
   getToken(): Promise<string | undefined>;
+  /** 残り枠が少ないとき true。確認ループを枠の使い切り前に止める */
+  isQuotaLow?(): boolean;
   afterUpdate(roots: SkillRoot[]): Promise<void>;
   onSuccessfulFullUpdate(): Promise<void>;
 }
@@ -750,6 +752,17 @@ export function registerSkillUpdateCommands(
                   text("cancelled", "中断"),
                 );
                 return;
+              }
+              if (deps.isQuotaLow?.()) {
+                // 残り枠を使い切らず、未確認の分は再実行に回す（他のツールの分を残す）
+                defer(
+                  candidates.slice(position),
+                  text(
+                    "GitHub API quota is low; run again after it resets",
+                    "GitHub API の残り回数が少ないため確認を止めました。リセット後に再実行してください",
+                  ),
+                );
+                break;
               }
               progress.report({
                 message: text(

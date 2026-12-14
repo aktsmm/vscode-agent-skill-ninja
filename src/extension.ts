@@ -204,7 +204,7 @@ import {
 import { isGitHubResponseError } from "./githubResponse";
 import { createAuthRecovery } from "./authRecovery";
 import { resetGitHubSsoCache } from "./githubFetch";
-import { formatGitHubUsageSummary } from "./githubUsage";
+import { formatGitHubUsageSummary, isGitHubQuotaLow } from "./githubUsage";
 import {
   getSourceIndexUpdateRetryEntries,
   runSourceIndexUpdateBatch,
@@ -525,6 +525,7 @@ async function runBulkInstall(
           progress.report({ message, increment }),
         retryMessage: (label) => messages.retryingFailedInstalls(label),
         isCancelled: () => options.token?.isCancellationRequested === true,
+        isQuotaLow: () => isGitHubQuotaLow(),
       },
     );
 
@@ -2657,6 +2658,7 @@ export function activate(
     getUpgradeRoots: getManagedSkillRoots,
     getIndex: () => loadSkillIndex(context),
     getToken: getGitHubToken,
+    isQuotaLow: () => isGitHubQuotaLow(),
     getEntries: async (root, index, options) => {
       const workspaceUri =
         vscode.workspace.getWorkspaceFolder(root.rootUri)?.uri ?? root.rootUri;

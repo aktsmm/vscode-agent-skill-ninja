@@ -117,6 +117,7 @@ async function scenario({
   recoveryStoreFailure,
   cancelRecoveryCheck,
   reviewRecovery = false,
+  quotaLow = false,
 }) {
   // 固定 SHA の fixture を使い回すので、snapshot を前の場面から持ち越さない
   updates.clearSkillSnapshotCache();
@@ -435,6 +436,7 @@ async function scenario({
       tokenReads++;
       return undefined;
     },
+    isQuotaLow: () => quotaLow,
     afterUpdate: async (changedRoots) => {
       refreshed.push(...changedRoots);
       if (failRefresh) throw Error("private-name ghp_secret C:\\private");
@@ -1195,6 +1197,17 @@ async function main() {
     3,
     "a later invocation re-reads the branch head and reuses the immutable tree",
   );
+  const quotaStopped = await scenario({
+    entries: ["alpha", "beta", "gamma"].map(changedEntry),
+    quotaLow: true,
+  });
+  assert.strictEqual(
+    quotaStopped.requests,
+    0,
+    "a low GitHub quota must stop the check before any request",
+  );
+  assert.strictEqual(quotaStopped.summary.deferred, 3);
+  assert.strictEqual(quotaStopped.installed.length, 0);
   const changed = entry("changed");
   changed.meta.sourceRevision.contentSha = "d".repeat(40);
   const disabled = entry("disabled");

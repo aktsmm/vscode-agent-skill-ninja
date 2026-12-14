@@ -54,7 +54,7 @@ import {
   type ReinstallReason,
   type ReinstallRequest,
 } from "./skillReinstallPlan";
-import { getGitHubToken } from "./githubAuth";
+import { getGitHubToken, getLastGhCliFailure } from "./githubAuth";
 
 export interface InstalledEntry {
   plan: PlanEntry;
@@ -378,6 +378,11 @@ export function createReinstallDeps(
           entry.relativePath,
         ).fsPath,
       );
+    },
+    rateLimitHint() {
+      return getLastGhCliFailure() === "timeout"
+        ? "The gh CLI was too slow to start, so no GitHub token was used and the unauthenticated limit applied; store a token in the extension."
+        : undefined;
     },
   };
 

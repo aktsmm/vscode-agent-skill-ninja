@@ -30,6 +30,11 @@ export interface BulkInstallPlanOptions<TItem> {
   retryMessage: (label: string) => string;
   /** 中断要求。次の 1 件を始める前に見るほか、実行中の 1 件へも probe として渡す */
   isCancelled?: () => boolean;
+  /**
+   * 残り枠が少ないとき true。次の 1 件を始める前に見て、枠を使い切る前に止める。
+   * 残りの項目は rate limit で未着手として扱い、既存の再開導線に乗せる。
+   */
+  isQuotaLow?: () => boolean;
 }
 
 export type BulkInstallOutcomeOf<TItem> = BulkAttemptResult & { item: TItem };
@@ -46,8 +51,22 @@ export async function runBulkInstallPlan<TItem>(
   const increment = items.length > 0 ? 100 / items.length : 0;
   const isCancelled = () => options.isCancelled?.() === true;
 
+  const notAttempted = (pending: TItem[]): BulkInstallOutcomeOf<TItem>[] =>
+    pending.map((pendingItem) => ({
+      item: pendingItem,
+      status: "failed" as const,
+      retryable: false,
+      failureKinds: ["rate-limit"],
+      unsafeSkips: 0,
+      attempts: 0,
+    }));
+
   for (const [index, item] of items.entries()) {
     if (isCancelled()) {
+      return outcomes;
+    }
+    if (options.isQuotaLow?.()) {
+      outcomes.push(...notAttempted(items.slice(index)));
       return outcomes;
     }
 
@@ -61,16 +80,7 @@ export async function runBulkInstallPlan<TItem>(
     });
     outcomes.push({ ...result, item, attempts: 1 });
     if (result.failureKinds?.includes("rate-limit")) {
-      outcomes.push(
-        ...items.slice(index + 1).map((pendingItem) => ({
-          item: pendingItem,
-          status: "failed" as const,
-          retryable: false,
-          failureKinds: ["rate-limit"],
-          unsafeSkips: 0,
-          attempts: 0,
-        })),
-      );
+      outcomes.push(...notAttempted(items.slice(index + 1)));
       return outcomes;
     }
   }

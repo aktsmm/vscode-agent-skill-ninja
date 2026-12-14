@@ -220,6 +220,8 @@ export interface ReinstallPlanDeps {
   resolveRevision(candidate: PlanCandidate): Promise<SkillSourceRevision>;
   readRemoteFiles(revision: SkillSourceRevision): Promise<SkillRemoteFiles>;
   readLocalFiles(entry: PlanEntry): Promise<Map<string, LocalFileHash>>;
+  /** rate limit の原因として、呼び出し側だけが知っている補足（例: gh CLI の起動遅延） */
+  rateLimitHint?(): string | undefined;
 }
 
 const META_FILE_NAME = ".skill-meta.json";
@@ -737,7 +739,7 @@ export function selectEntries(
   };
 }
 
-function describeError(error: unknown): string {
+function describeError(error: unknown, deps?: ReinstallPlanDeps): string {
   if (isGitHubResponseError(error)) {
     const description = {
       "rate-limit": "GitHub rate limit reached",
@@ -749,7 +751,15 @@ function describeError(error: unknown): string {
       transport: "GitHub network error",
       other: "GitHub request failed",
     }[error.kind];
-    return `${description} (HTTP ${error.status})`;
+    const resetNote =
+      error.kind === "rate-limit" && error.resetAt
+        ? `, resets at ${error.resetAt}`
+        : "";
+    const hint =
+      error.kind === "rate-limit" ? deps?.rateLimitHint?.() : undefined;
+    return `${description} (HTTP ${error.status}${resetNote})${
+      hint ? `. ${hint}` : ""
+    }`;
   }
   if (error instanceof Error) {
     return error.name === "Error" ? error.message : error.name;
@@ -790,7 +800,7 @@ async function buildEvidence(
       diff: await diffAgainst(revision, local, deps),
     };
   } catch (error) {
-    return { candidate, error: describeError(error) };
+    return { candidate, error: describeError(error, deps) };
   }
 }
 
@@ -926,7 +936,7 @@ export async function planEntry(
       ...item,
       action: undefined,
       reason: isMissingPathError(error) ? "source-removed" : "fetch-failed",
-      detail: describeError(error),
+      detail: describeError(error, deps),
     };
   }
   item.target = {
@@ -956,7 +966,7 @@ export async function planEntry(
       ...item,
       action: undefined,
       reason: "fetch-failed",
-      detail: `content check failed: ${describeError(error)}`,
+      detail: `content check failed: ${describeError(error, deps)}`,
     };
   }
   const hasEdits = repairing

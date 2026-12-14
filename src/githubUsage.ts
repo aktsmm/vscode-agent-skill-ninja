@@ -148,6 +148,20 @@ export function resetGitHubUsage(): void {
   since = new Date().toISOString();
 }
 
+/**
+ * 残り枠が少ないとき true。一括操作が枠を 0 まで使い切らず、他のツールの分を残して止まるために使う。
+ * リセット時刻を過ぎていれば、古い残り回数は判断に使わない。
+ */
+export function isGitHubQuotaLow(now: number = Date.now()): boolean {
+  if (remaining === undefined || limit === undefined) {
+    return false;
+  }
+  if (resetAt !== undefined && Date.parse(resetAt) <= now) {
+    return false;
+  }
+  return remaining <= Math.max(10, Math.floor(limit * 0.01));
+}
+
 /** Skill State など診断出力向けの 1 行 */
 export function formatGitHubUsageSummary(
   snapshot: GitHubUsageSnapshot = getGitHubUsageSnapshot(),
