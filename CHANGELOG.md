@@ -7,8 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.70] - 2026-12-14
+
 ### Changed
 
+- **Preset Skill Index Refreshed (v1.36.0)** - Regenerated for `github-awesome-copilot` and `pai-packs` (LifeOS): 1999 skills in total. Skills that upstream removed (`sap-cloud-integration`, the old LifeOS `BrightData` path) are gone from the index, and the LifeOS source now excludes `LifeOS/install/skills/HillClimb/Intents`, whose `Skill.md` is a workflow document, not a skill / `github-awesome-copilot` と `pai-packs`（LifeOS）のプリセット索引を再生成しました（合計 1999 件）。配布元で削除されたスキル（`sap-cloud-integration`、旧 LifeOS の `BrightData` パス）を索引から外し、LifeOS ソースでは `Skill.md` がスキルではなくワークフロー文書である `LifeOS/install/skills/HillClimb/Intents` を除外します。
 - **Installing And Updating Skills Uses Far Fewer GitHub API Calls** - A skill installed from a resolved commit no longer calls the Contents API once per folder: the file list is derived from the repository tree that the update check already fetched, and the files are downloaded from raw.githubusercontent.com as before. The tree for a skill's file list is also reused instead of being fetched again, and an unchanged repository tree is reused when the update check runs again. Folders that contain symbolic links, or a tree that GitHub truncated, still use the Contents API. Verified on aktsmm/Agent-Skills: the derived listing matched the Contents API for every folder checked / 解決済みの commit からスキルをインストールするとき、フォルダごとに Contents API を呼ばなくなりました。ファイル一覧は更新確認で取得済みのリポジトリ tree から作り、ファイル本体はこれまでどおり raw.githubusercontent.com から取得します。スキルのファイル一覧用の tree の再取得をやめ、更新確認を繰り返すときは変更のないリポジトリ tree を再利用します。シンボリックリンクを含むフォルダと、GitHub が途中で切った tree は引き続き Contents API を使います。aktsmm/Agent-Skills で、導出した一覧が確認した全フォルダで Contents API と一致することを確認しました。
 
 ### Added

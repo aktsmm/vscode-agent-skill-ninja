@@ -1,6 +1,6 @@
 {
-  "version": "1.35.0",
-  "lastUpdated": "2026-11-26",
+  "version": "1.36.0",
+  "lastUpdated": "2026-12-14",
   "retiredSources": [
     {
       "id": "openai-codex"
@@ -23,7 +23,7 @@
       "type": "official",
       "description": "GitHub Awesome Copilot (Official)",
       "description_ja": "GitHub Awesome Copilot (Official)",
-      "lastIndexedAt": "2026-11-25T22:28:53.372Z"
+      "lastIndexedAt": "2026-12-14T08:07:13.084Z"
     },
     {
       "id": "microsoftdocs-agent-skills",
@@ -71,9 +71,12 @@
       "includePaths": [
         "LifeOS/install/skills"
       ],
+      "excludePaths": [
+        "LifeOS/install/skills/HillClimb/Intents"
+      ],
       "description": "LifeOS Skills (PAI successor)",
       "description_ja": "LifeOS Skills (PAI successor)",
-      "lastIndexedAt": "2026-08-17T05:34:13.586Z"
+      "lastIndexedAt": "2026-12-14T08:09:26.184Z"
     },
     {
       "id": "compound-engineering",
@@ -404,6 +407,15 @@
       "description_ja": ""
     },
     {
+      "name": "activity-log",
+      "source": "github-awesome-copilot",
+      "path": "skills/activity-log",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Append structured events to a local append-only JSONL activity log (~/.copilot/activity-log.jsonl). Use after creating a pull request, committing or pushing code, triggering CI workflows, or when the user asks to log meaningful work, decisions, or findings.",
+      "description_ja": ""
+    },
+    {
       "name": "ad-campaign-analyzer",
       "source": "github-awesome-copilot",
       "path": "skills/ad-campaign-analyzer",
@@ -430,6 +442,24 @@
       "invocation": "auto",
       "categories": [],
       "description": "Automate Addresszen tasks via Rube MCP (Composio). Always search tools first for current schemas.",
+      "description_ja": ""
+    },
+    {
+      "name": "adobe-after-effects-integrations",
+      "source": "github-awesome-copilot",
+      "path": "skills/adobe-after-effects-integrations",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Build, package, install and debug components that run beside or inside Adobe After Effects, and choose between them. Covers CEP extension panels (CSXS/manifest.xml, CSInterface.evalScript, Node.js in a panel, .debug files, PlayerDebugMode, ZXP signing and UPIA installs, and CEP''s retirement schedule), UXP plugins (After Effects beta from 27.0), C++ effect, AEGP and AEIO plugins on the After Effects SDK (PiPL, entry points, Multi-Frame Rendering, SmartFX, GPU, AEGP_ExecuteScript, idle hooks), and MCP servers or other bridges that let an AI agent, a pipeline or another application drive After Effects (command-line scripts, file mailboxes polled with app.scheduleTask, loopback servers in a CEP panel, AEGP sockets). Use when deciding how an outside program reaches After Effects, or when building, installing or fixing one of these components. For the ExtendScript or expressions such a component runs inside After Effects, use adobe-after-effects-scripting.",
+      "description_ja": ""
+    },
+    {
+      "name": "adobe-after-effects-scripting",
+      "source": "github-awesome-copilot",
+      "path": "skills/adobe-after-effects-scripting",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Automate Adobe After Effects and write, edit, debug or review its scripts and expressions. Covers ExtendScript (.jsx, .jsxbin) and its ECMAScript 3 limits, the object model (app, project, items, folders, compositions, layers, properties, keyframes, effects, text), undo groups, the render queue and the hand-off to Adobe Media Encoder, ScriptUI panels, the Scripts, ScriptUI Panels, Startup and Shutdown folders, running a script from outside with AfterFX.exe -r and -s or AppleScript DoScriptFile, rendering with aerender, and expressions on both expression engines. Use for any code that After Effects itself runs. For CEP or UXP panels, C++ SDK plugins, or an MCP server or other bridge that drives After Effects from another process, use adobe-after-effects-integrations instead; the ExtendScript such a component sends into After Effects is still this skill.",
       "description_ja": ""
     },
     {
@@ -966,6 +996,16 @@
       "description_ja": ""
     },
     {
+      "name": "AnnualReports",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/AnnualReports",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Aggregate several hundred cybersecurity annual reports from CrowdStrike, Mandiant, IBM, Verizon, Microsoft, CISA, OWASP, Wiz, Palo Alto across 19+ categories (threat intel, ransomware, breaches, AppSec, cloud, AI, identity, pentest). Intents: UPDATE, ANALYZE, FETCH. USE WHEN annual reports, threat reports, vendor reports, ransomware trends, breach stats, DBIR, IBM Cost of Breach, threat landscape, CISO report, CVE trends. NOT FOR real-time threat feeds or live CVE lookup.",
+      "description_ja": "",
+      "version": "1.0.0.11"
+    },
+    {
       "name": "anonyflow-automation",
       "source": "composio-awesome",
       "path": "composio-skills/anonyflow-automation",
@@ -1020,7 +1060,7 @@
       "categories": [],
       "description": "3-pass scope oscillation that holds a question constant while shifting zoom — narrow/tactical, wide/strategic, then synthesis — to surface design tensions, scope recommendations, and coherence assessments invisible at any single zoom level. USE WHEN aperture oscillation, oscillate scope, zoom in and out, tactical vs strategic, scope framing, design tension, system coherence check, local vs global design, wrong scope, scope negotiation. NOT FOR lens rotation across angles (use IterativeDepth).",
       "description_ja": "",
-      "version": "1.0.9"
+      "version": "1.0.0.17"
     },
     {
       "name": "apex27-automation",
@@ -1037,9 +1077,9 @@
       "path": "LifeOS/install/skills/Aphorisms",
       "invocation": "auto",
       "categories": [],
-      "description": "Curated aphorism collection with CRUD — content-based matching, themed search, thinker research, DB maintenance. Quotes organized by author/theme/context/usage to prevent repetition. Four workflows: FindAphorism, AddAphorism, ResearchThinker, SearchAphorisms. Themes: Stoicism, Wisdom, Truth-seeking, Excellence, Resilience, Curiosity. USE WHEN aphorism, quote, find a quote, research thinker, add aphorism, quote for newsletter, what did X say about, quote bank. NOT FOR creative writing or social posts.",
+      "description": "Curated aphorism collection with CRUD: content-based matching, themed search, thinker research, and usage tracking to avoid repeating quotes. USE WHEN aphorism, quote, find a quote, research thinker, add aphorism, quote for newsletter, what did X say about, quote bank. NOT FOR creative writing, social posts, or the principal's own published words.",
       "description_ja": "Aphorisms",
-      "version": "1.1.20"
+      "version": "1.0.1.33"
     },
     {
       "name": "api-bible-automation",
@@ -1372,9 +1412,19 @@
       "path": "LifeOS/install/skills/Art",
       "invocation": "auto",
       "categories": [],
-      "description": "Static visual content across 20+ formats — diagrams, mermaid, infographics, D3 dashboards, comics, icons, wallpaper — via Nano Banana Pro (default), Nano Banana, and Flux. USE WHEN art, illustration, diagram, flowchart, infographic, header image, blog social thumbnail, visualize, generate image, mermaid, architecture diagram, comic, icon, blog art, framework diagram, D3 chart, remove background, wallpaper. NOT FOR locked house-style YouTube/channel/video thumbnails, video or animation (use Remotion), or web UI design and integrated frontend layout (use Webdesign).",
+      "description": "Static visual content in 20+ formats (diagrams, infographics, comics, icons, wallpaper) via Nano Banana by default, Nano Banana Pro, and Flux, technical diagrams and essay illustrations that draw themselves as looping GIFs, and every operation on an existing image (cut-outs, region edits, upscales, layer splits, masks, depth and normal maps). USE WHEN art, illustration, diagram, flowchart, animated diagram, diagram GIF, animated essay image, animated header, infographic, header image, blog social thumbnail, generate image, mermaid, comic, icon, blog art, framework diagram, D3 chart, wallpaper, remove background, cut out, transparent PNG, edit this image, change only this part, upscale, split into layers, mask, depth map, normal map, relight, nano banana. NOT FOR any request that says visualize (Visualize owns every \"visualize X\" and may embed Art output), YouTube/video thumbnails (the video skill), other video or animation (HyperFrames), web UI design (Webdesign).",
       "description_ja": "Art",
-      "version": "1.5.23"
+      "version": "1.0.10.1"
+    },
+    {
+      "name": "ArtDirection",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/ArtDirection",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Directs visual quality across images, films, slides, and site captures through a direction council, two vendors' vision judgments against anchored craft criteria, ranked defects, bounded iteration, gated delivery, and recorded human calibration labels. USE WHEN critique this, art direction, quality loop, rate the visuals, is this pro, iterate until it's great, deliver the render, art council. NOT FOR producing the artifact itself (use the appropriate image, motion, story-film, video-essay, web-design, or slide-production capability), for text writing audits, or for rating and rendering an ISA (ISA).",
+      "description_ja": "",
+      "version": "1.0.1.9"
     },
     {
       "name": "artifacts-builder",
@@ -1394,9 +1444,9 @@
       "path": "LifeOS/install/skills/ArXiv",
       "invocation": "auto",
       "categories": [],
-      "description": "Search and retrieve arXiv academic papers by topic, category, or paper ID — with AlphaXiv-enriched AI-generated overviews. Uses arXiv Atom API across cs.AI/cs.LG/cs.CL/cs.CR/cs.MA/cs.SE/cs.IR. Three workflows: Latest, Search, Paper. USE WHEN arxiv, papers, latest papers, research papers, recent ML papers, paper lookup, summarize paper, latest LLM papers, AI safety papers, cs.AI latest. NOT FOR general research (Research), URL parsing, or annual reports.",
+      "description": "Search and retrieve arXiv academic papers by topic, category, or paper ID — with AlphaXiv-enriched AI-generated overviews. Uses arXiv Atom API across cs.AI/cs.LG/cs.CL/cs.CR/cs.MA/cs.SE/cs.IR. Three intents: Latest, Search, Paper. USE WHEN arxiv, papers, latest papers, research papers, recent ML papers, paper lookup, summarize paper, latest LLM papers, AI safety papers, cs.AI latest. NOT FOR general research (Research), URL parsing, or annual reports.",
       "description_ja": "",
-      "version": "1.0.9"
+      "version": "1.0.1.2"
     },
     {
       "name": "aryn-automation",
@@ -1471,6 +1521,16 @@
       "description_ja": ""
     },
     {
+      "name": "Assay",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/Assay",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Assertion-first eval framework: code asserts, calibrated judges, pass@k, A/B comparison, agentic evals, judgment-layer question systems and code-extract-decide-write pipelines. USE WHEN eval, evaluate, benchmark, judge, judge prompt, judge panel, regression test, assert, llm-rubric, calibrate judge, judged residue, pass@k, pass^k, grade output, compare prompts or models, A/B test, which model did we like, model retro, ablation, with/without, test agent, agentic eval, noul/choice/score question, glance row, judged miss, proof this, check the output, did it come out as asked, design judgment questions, question system, design a pipeline, extract values, Clairic, LLM-only baseline, judgment layer status/report/tune, is this caller ready to enforce, model checking, TLA+, interleaving, race condition. NOT FOR scientific-method framing (Science), property/mutation testing (Hardening), live UI verification (Interceptor), non-eval prompts (Prompting), TypeSafe apps outside LifeOS (typesafe-ai).",
+      "description_ja": "",
+      "version": "2.0.10.10"
+    },
+    {
       "name": "assuredworkloads-environment-assessor",
       "source": "google-skills",
       "path": "skills/cloud/assuredworkloads-environment-assessor",
@@ -1521,9 +1581,9 @@
       "path": "LifeOS/install/skills/AudioEditor",
       "invocation": "auto",
       "categories": [],
-      "description": "AI audio editing pipeline: Whisper word-level transcription → Claude segment classification (KEEP/CUT_FILLER/CUT_FALSE_START/CUT_STUTTER/CUT_DEAD_AIR) → ffmpeg with 40ms qsin crossfades and room-tone fill → optional Cleanvoice cloud polish; plus GateScan/GateRepair for noise-gate ticking artifacts. Modes: --preview, --aggressive, --polish. Workflow: Clean. USE WHEN clean audio, edit audio, remove filler words, clean podcast, remove ums, cut dead air, polish audio, trim recording, cut stutters, ticking audio, clicking audio, audio clicks, gate artifacts, popping audio. NOT FOR video composition (use Remotion).",
+      "description": "Cleans spoken audio via Whisper transcription, Claude segment classification, and ffmpeg cuts, plus breath taming and noise-gate artifact repair. USE WHEN clean audio, edit audio, remove filler words, clean podcast, remove ums, cut dead air, polish audio, trim recording, cut stutters, ticking audio, clicking audio, audio clicks, gate artifacts, popping audio, loud breaths, breathing sounds, mouth sounds, mouth clicks, lip smacks, tame the breaths. NOT FOR video composition (HyperFrames) or tight-cutting a podcast or spoken recording for publishing.",
       "description_ja": "",
-      "version": "1.0.27"
+      "version": "1.0.1.10"
     },
     {
       "name": "audit-env-variables",
@@ -1608,6 +1668,15 @@
       "invocation": "auto",
       "categories": [],
       "description": "Sunset stub — use $autoresearch instead",
+      "description_ja": ""
+    },
+    {
+      "name": "awesome-copilot-plugin-review",
+      "source": "github-awesome-copilot",
+      "path": ".github/skills/awesome-copilot-plugin-review",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Review external plugin submissions, plugin-related pull requests, and listed-plugin re-reviews for github/awesome-copilot. Assess shipped value, knowledge uplift, supply-chain and data boundaries, publisher history, and evidence before recommending inclusion.",
       "description_ja": ""
     },
     {
@@ -3699,9 +3768,9 @@
       "path": "LifeOS/install/skills/BeCreative",
       "invocation": "auto",
       "categories": [],
-      "description": "Divergent ideation and corpus expansion via Verbalized Sampling plus extended thinking — single-shot generates several internally diverse candidates and surfaces the strongest, or expands a seed corpus into a diverse dataset for evals and test sets. USE WHEN be creative, brainstorm, divergent ideas, creative solutions, maximum creativity, tree of thoughts, radically different, name this, creative angle, expand this corpus, synthetic data, generate diverse examples, create test set. NOT FOR multi-cycle evolutionary ideation with Lamarckian meta-learning (use Ideate).",
+      "description": "Single-pass divergent ideation via Verbalized Sampling: surfaces the strongest of several diverse candidates, or expands a seed corpus into an eval dataset. USE WHEN be creative, brainstorm, divergent ideas, creative solutions, maximum creativity, tree of thoughts, radically different, name this, creative angle, technical creativity, novel ideas, expand this corpus, synthetic data, generate diverse examples, create test set. NOT FOR evolving ideas over several rounds, multi-cycle ideation, breakthrough ideas, ideate or id8 (HillClimb Ideate), new causal explanations of a phenomenon (Novelty), or adversarial critique (RedTeam).",
       "description_ja": "BeCreative",
-      "version": "1.1.21"
+      "version": "1.0.3.4"
     },
     {
       "name": "beeminder-automation",
@@ -3791,9 +3860,9 @@
       "path": "LifeOS/install/skills/BiasCheck",
       "invocation": "auto",
       "categories": [],
-      "description": "Three-layer bias analysis on any URL, file, or text — auto-fetches the content and any cited study, then audits data-level biases, source conflicts of interest, and journalism-added distortions, separating what the data supports from what's editorialized. USE WHEN bias analysis, analyze bias, bias check, check this study, who funded this, is this source biased, fact-check article, methodological flaws, source credibility, what's wrong with this claim. NOT FOR psychological author analysis, research synthesis (use Research), entity due diligence.",
+      "description": "Three-layer bias analysis of any URL, file, or text: fetches the content and cited studies, then audits data bias, source conflicts, and journalism distortions. USE WHEN bias analysis, analyze bias, bias check, check this study, who funded this, is this source biased, fact-check article, methodological flaws, source credibility, what's wrong with this claim. NOT FOR psychological author analysis, research synthesis (Research), entity due diligence.",
       "description_ja": "",
-      "version": "1.0.3"
+      "version": "1.0.0.11"
     },
     {
       "name": "bidsketch-automation",
@@ -3929,6 +3998,16 @@
       "categories": [],
       "description": "Automate Bitquery tasks via Rube MCP (Composio). Always search tools first for current schemas.",
       "description_ja": ""
+    },
+    {
+      "name": "BitterLessonEngineering",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/BitterLessonEngineering",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Audits any AI instruction set for over-prompting by asking whether a smarter model would make each rule unnecessary, then classifies every rule from CUT to KEEP. USE WHEN BLE, bitter lesson, audit setup, over-prompting, trim instructions, dead weight, simplify setup, clean up CLAUDE.md. NOT FOR attacking logical flaws in ideas (RedTeam).",
+      "description_ja": "",
+      "version": "1.0.4.2"
     },
     {
       "name": "bitwarden-automation",
@@ -4141,6 +4220,16 @@
       "description_ja": ""
     },
     {
+      "name": "Brand",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/Brand",
+      "invocation": "auto",
+      "categories": [],
+      "description": "The principal brand integrity system: sweeps and refreshes brand/focus messaging across every public surface (GitHub profile README, blog, company site, marketing site, repo READMEs, LinkedIn/X/YouTube bios) to current focus, names, star counts, and flagship writing, from one surface inventory in USER config. USE WHEN brand update, update my brand, brand sweep, refresh my profiles, update my GitHub profile, github front page, profile README, my bios are stale, sync my messaging, update my ideas page, refresh the ideas page, ideas page on the blog, update site, update my site, us, refresh the site pages, is my site stale, update the projects page, update my about page. NOT FOR the content registry, writing blog posts, or social post copy.",
+      "description_ja": "",
+      "version": "1.0.2.1"
+    },
+    {
       "name": "brand-guidelines",
       "source": "anthropics-skills",
       "path": "skills/brand-guidelines",
@@ -4250,16 +4339,6 @@
       "description_ja": ""
     },
     {
-      "name": "BrightData",
-      "source": "pai-packs",
-      "path": "LifeOS/install/skills/BrightData",
-      "invocation": "auto",
-      "categories": [],
-      "description": "4-tier progressive web scraping that auto-escalates WebFetch to curl to Interceptor to Bright Data proxy for bot detection and CAPTCHAs, with single-URL and multi-page crawl modes, output as markdown. USE WHEN Bright Data, scrape URL, web scraping, bot detection, crawl site, CAPTCHA, can't access, site blocking, extract page content, scrape whole site, spider domain, convert URL to markdown, getting blocked. NOT FOR simple public content (use WebFetch directly), social platform scraping with named actors (use Apify), or real-Chrome bot bypass with logged-in sessions and zero CDP fingerprint (use Interceptor).",
-      "description_ja": "BrightData",
-      "version": "1.2.20"
-    },
-    {
       "name": "brightdata-automation",
       "source": "composio-awesome",
       "path": "composio-skills/brightdata-automation",
@@ -4285,6 +4364,16 @@
       "categories": [],
       "description": "Automate Brilliant Directories tasks via Rube MCP (Composio). Always search tools first for current schemas.",
       "description_ja": ""
+    },
+    {
+      "name": "Broadcast",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/Broadcast",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Multi-platform social syndication CLI: post text and media to X, LinkedIn, Bluesky, and Instagram from one command, with per-platform limits, --dry-run, status checks; also X Articles, podcast episodes to Omny, newsletter shares. USE WHEN broadcast, post to social media, cross-post, post to all, syndicate, publish to all platforms, post to Instagram, check platform status, post this everywhere, share the newsletter, edition share card, newsletter share card, sponsor thank-you in the share. NOT FOR writing the copy itself, X-only ops (X), Substack.",
+      "description_ja": "",
+      "version": "1.0.7.13"
     },
     {
       "name": "browseai-automation",
@@ -4467,6 +4556,16 @@
       "description_ja": ""
     },
     {
+      "name": "Calibrate",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/Calibrate",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Calibrates any eval against the principal's own taste: takes a task in plain words, finds the eval suites and targets that cover it and offers them as options, then shows N real outputs (images or text, default 16, any count like 4, 24 or 64) on a local review page, collects a 0–10 score per output plus optional typed notes, measures how well the judge agrees, distills a taste profile the judge reads from then on, and rescores to prove the change. USE WHEN calibrate, calibrate 16, calibrate 64, calibrate social posts, calibrate the art judge, calibrate this eval, show me outputs to rate, rate these images, teach the eval what I like, tune the eval to my taste, what does the judge get wrong about my taste, calibration session. NOT FOR measuring a suite's judge against existing labels without a session (Assay Calibrate), recording one verdict on one delivered artifact (ArtDirection Calibrate), or producing the artifacts themselves (Art).",
+      "description_ja": "",
+      "version": "1.0.1.8"
+    },
+    {
       "name": "callerapi-automation",
       "source": "composio-awesome",
       "path": "composio-skills/callerapi-automation",
@@ -4584,6 +4683,16 @@
       "categories": [],
       "description": "Automate Carbone tasks via Rube MCP (Composio). Always search tools first for current schemas.",
       "description_ja": ""
+    },
+    {
+      "name": "CardBenefits",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/CardBenefits",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Tracks the principal's credit cards, their perks and annual credits, and points and miles balances across bank, airline and hotel programs, then turns them into which-card answers, unused-credit sweeps and points redemptions through transfer partners, all from the principal's own card data files. USE WHEN credit card benefits, card perks, which card should I use, annual credits, unused credits, expiring credits, my points, my miles, airline miles, hotel points, update my points balance, redeem points, transfer partners, plan a trip with points, refresh card perks. NOT FOR spending totals, expense tracking or bookkeeping, revenue or payments data, or moving money.",
+      "description_ja": "",
+      "version": "1.0.1.1"
     },
     {
       "name": "cardly-automation",
@@ -5303,6 +5412,16 @@
       "description_ja": ""
     },
     {
+      "name": "Cloudflare",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/Cloudflare",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Deploys and manages Cloudflare Workers, Pages, KV, R2, D1, DNS, and Queues with the cf CLI, converts Wrangler projects to cf, and authors MCP servers as Workers; never call cf or wrangler raw for a write. USE WHEN deploy worker, deploy pages, ship worker, push to cloudflare, wrangler deploy, Cloudflare, Pages, DNS, KV, R2, D1, Queues, Workers AI, worker logs, build an MCP server, write an MCP server, expose this as MCP, MCP server structure, what shape should our MCP server be, MCP spec, server/discover, MCP stateless. NOT FOR non-Cloudflare deploys or MCP servers we only consume.",
+      "description_ja": "",
+      "version": "1.0.2.13"
+    },
+    {
       "name": "Cloudflare Manager",
       "source": "claude-command-suite",
       "path": ".claude/skills/cloudflare-manager",
@@ -5424,7 +5543,7 @@
       "path": "skills/codebase-memory-mcp",
       "invocation": "auto",
       "categories": [],
-      "description": "Use when exploring unfamiliar code, mapping architecture, finding symbols or relationships, tracing callers, callees, data flow or dependencies, assessing impact, auditing dead or complex code, or handling explicit Codebase Memory requests. Otherwise skip tasks confined to a supplied known file, tiny one-file check, exact literal, configuration value, error string, or non-code text.",
+      "description": "Use for code structure, symbol/caller/dependency tracing, impact analysis, or Codebase Memory questions. Skip simple value lookups, exact literals, small supplied files and unrelated memory.",
       "description_ja": ""
     },
     {
@@ -5453,6 +5572,16 @@
       "categories": [],
       "description": "Automate Codereadr tasks via Rube MCP (Composio). Always search tools first for current schemas.",
       "description_ja": ""
+    },
+    {
+      "name": "Coffee",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/Coffee",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Learns the user's coffee taste as a written corpus plus their brewing gear, and uses both to recommend coffees, discover new ones that fit, answer brew questions, and log what they drink. USE WHEN my coffee, coffee taste, what coffee do I like, recommend a coffee, coffee like X, what should I drink, find a coffee, new coffee, discover coffees, beyond my usual roaster, my coffee gear, my grinder, my brewer, my brew setup, how should I brew, brew ratio, add a coffee, log this coffee, update my coffee list. NOT FOR ordering coffee or cafes (Restaurants), audio or studio gear.",
+      "description_ja": "",
+      "version": "1.0.1.0"
     },
     {
       "name": "Coinbase Automation",
@@ -5565,6 +5694,16 @@
       "categories": [],
       "description": "Ensure thorough validation, error recovery, and transparent reasoning in research tasks with multiple tool calls",
       "description_ja": "Comprehensive Research Agent"
+    },
+    {
+      "name": "ComputerUse",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/ComputerUse",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Front door for driving this Mac: anything with a DOM, AX, CLI, or API handle routes to Interceptor; pixel-only GUI work goes to one vision leg, a tool-less Claude acting through Interceptor's bridge, under a deny list, step caps, and a read-back that decides pass/fail. USE WHEN computer use, drive the computer, control the mac, operate this app for me, do it in the GUI, pixel-only app, no API for this, canvas UI. NOT FOR DOM/AX handles or web verification (Interceptor), scraping (Research: its fetch ladder and treg rows).",
+      "description_ja": "",
+      "version": "1.0.2.2"
     },
     {
       "name": "configure-notifications",
@@ -5852,6 +5991,18 @@
       "description_ja": ""
     },
     {
+      "name": "copilot-studio-agent-review",
+      "source": "github-awesome-copilot",
+      "path": "skills/copilot-studio-agent-review",
+      "invocation": "auto",
+      "argumentHint": "[path to an agent solution .zip, an unpacked solution folder, or a Copilot Studio clone folder]",
+      "categories": [],
+      "description": "Review a Microsoft Copilot Studio agent before it goes to production: an exported solution .zip, an unpacked solution (pac CLI / SolutionPackager XML or Dataverse Git integration YAML) or a Copilot Studio VS Code extension clone (*.mcs.yml). Finds security risks (no authentication, maker credentials, hard-coded keys, exposed user tokens, plain HTTP, lowered content moderation, multi-tenant access, web search, custom MCP servers), grounding and instruction problems, generative-orchestration quality issues (missing, misplaced or duplicate descriptions, too many tools, trigger phrase problems), broken references (missing topics, flows and connection references, unknown global variables), reliability gaps (error details shown to users, no hand-off, redirect loops) and environment-specific values. Produces a prioritized AGENT REVIEW report with Microsoft Learn references. Use when asked to review, audit, harden or check a Copilot Studio agent, its topics, tools or knowledge, or whether it is ready to publish.",
+      "description_ja": "",
+      "license": "MIT",
+      "author": "Dhaval Shah (https://www.linkedin.com/in/dhavalshah27/)"
+    },
+    {
       "name": "copilot-usage-metrics",
       "source": "github-awesome-copilot",
       "path": "skills/copilot-usage-metrics",
@@ -5875,11 +6026,10 @@
       "path": "LifeOS/install/skills/Cortex",
       "invocation": "auto",
       "argumentHint": "[search|add|harvest|develop|ingest|distill|recall|contradictions|graph|retrieve|mine|<query>]",
-      "context": "fork",
       "categories": [],
-      "description": "Operate Cortex, the LifeOS memory system — the typed Knowledge Archive (People, Companies, Ideas, Research with typed related: links) plus recall of prior work sessions, ISAs, and conversations. Search, add, harvest, develop, ingest, distill, graph-navigate, recall. USE WHEN cortex, knowledge, knowledge base, search knowledge, what do we know about, archive, harvest, knowledge status, develop note, add to knowledge, ingest, contradictions, knowledge graph, retrieve, mine conversations, distill, weekly digest, cortex digest, context search, prior work, recall, remember, previous sessions, context recovery, what did we do, find session, search history, resume, pick up where we left off, cold start, yesterday's work, last week, the one about. NOT FOR published-content semantic search across blog/newsletter/X/LinkedIn, or one-shot URL/YouTube ingestion via the Arbol harvester pipeline.",
+      "description": "LifeOS memory, prior-session recall, and learning capture. USE WHEN capture this learning, document this learning, what did we learn recently, recent learnings, cortex, knowledge, knowledge base, search knowledge, what do we know about, archive, harvest, knowledge status, develop note, add to knowledge, add a people or company note, ingest, contradictions, knowledge graph, retrieve, mine conversations, distill, daily digest, weekly digest, cortex digest, harvest ideas, ideas from my captures, app ideas, money ideas, ideas from the last month, context search, prior work, recall, remember, remember when we, previous sessions, context recovery, what did we do, what did we do with, we just worked on, didn't we already fix, why did we change, find session, search history, resume, pick up where we left off, cold start, yesterday's work, last week, the one about. NOT FOR published-content search, or mining one piece of content for the system.",
       "description_ja": "",
-      "version": "2.1.2"
+      "version": "2.0.2.12"
     },
     {
       "name": "cosmosdb-datamodeling",
@@ -5895,11 +6045,10 @@
       "source": "pai-packs",
       "path": "LifeOS/install/skills/Council",
       "invocation": "auto",
-      "context": "fork",
       "categories": [],
-      "description": "Multi-agent collaborative debate producing visible round-by-round transcripts with real intellectual friction — members are topic-briefed custom agents, run as a 3-round DEBATE or a 1-round QUICK check, to find the best path. USE WHEN council, debate, multiple perspectives, weigh options, deliberate, get different views, what would experts say, pros and cons. NOT FOR pure adversarial attack (use RedTeam).",
+      "description": "Puts one decision or question to one strong model from each lab (Anthropic, OpenAI, Google, xAI) with the same brief and no personas: a blind first round, cross-examination, an agreement map computed in code, and a verdict naming the recommended path and the disagreement that remains, run as a multi-round DEBATE or a one-round QUICK check. USE WHEN council, debate, multiple perspectives, weigh options, deliberate, get different views, what would experts say, what do the other models think, second opinions from other labs, pros and cons. NOT FOR pure adversarial attack (use RedTeam), or several critics reviewing a finished artifact (the CriticPanel workflow).",
       "description_ja": "Council",
-      "version": "1.1.20"
+      "version": "1.0.2.6"
     },
     {
       "name": "countdown-api-automation",
@@ -6081,7 +6230,7 @@
       "categories": [],
       "description": "Generates production-ready TypeScript CLIs via a 3-tier template system (manual arg parsing, Commander.js, oclif), each shipping full implementation, docs, package.json, strict config, JSON output, and exit-code compliance. USE WHEN create CLI, build CLI, command-line tool, wrap API, add command, upgrade tier, TypeScript CLI. NOT FOR LifeOS skill scaffolding (use CreateSkill).",
       "description_ja": "CreateCLI",
-      "version": "1.1.25"
+      "version": "1.0.1.37"
     },
     {
       "name": "CreateSkill",
@@ -6089,9 +6238,9 @@
       "path": "LifeOS/install/skills/CreateSkill",
       "invocation": "auto",
       "categories": [],
-      "description": "Mandatory orchestrator for all LifeOS skill work — creating, editing, adding a workflow or tool, renaming, validating, or canonicalizing any skill. Handrolling skill files is forbidden; owns the full lifecycle: scaffold, validate, canonicalize, test, improve. USE WHEN create skill, new skill, make a skill, build a skill, set up a skill, private skill, make a X skill, add a workflow, add a tool, edit/change/update/rename a skill, skill frontmatter, validate skill, check skill, canonicalize, scaffold skill, test skill, improve skill, optimize description, skill not triggering, overtriggering. NOT FOR TypeScript CLI generation (use CreateCLI).",
+      "description": "Mandatory orchestrator for all LifeOS skill work: scaffold, edit, validate, canonicalize, test, and improve any skill; handrolling skill files is forbidden. USE WHEN create skill, new skill, make a skill, build a skill, set up a skill, private skill, make a X skill, add an intent, add a tool, edit/change/update/rename a skill, skill frontmatter, validate skill, check skill, canonicalize, scaffold skill, test skill, improve skill, optimize description, skill not triggering, overtriggering. NOT FOR TypeScript CLI generation (CreateCLI).",
       "description_ja": "CreateSkill",
-      "version": "1.1.31"
+      "version": "1.0.2.12"
     },
     {
       "name": "creating-oracle-to-postgres-master-migration-plan",
@@ -6119,6 +6268,16 @@
       "categories": [],
       "description": "Creates integration test cases targeting Oracle for .NET data access artifacts. Tests capture Oracle expected behavior as the authoritative baseline; they are written once and later ported to PostgreSQL by migrating the test project in Phase 6. Use only during Phase 3, before any PostgreSQL migration work has begun. Do not invoke during Phase 6 or against a project that has already been migrated.",
       "description_ja": ""
+    },
+    {
+      "name": "CrimeStats",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/CrimeStats",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Pulls US city crime statistics from public sources (FBI crime data, city police data portals, state open-data portals, rate aggregators): rates per 100K, year-over-year trends, recent incidents and city comparisons, defaulting to a configured home city. USE WHEN crime stats, crime rate, crime trends, violent crime, property crime, recent incidents, neighborhood safety, compare cities, is my city safe. NOT FOR people investigations (an OSINT skill, if installed).",
+      "description_ja": "",
+      "version": "1.0.1.3"
     },
     {
       "name": "crowdin-automation",
@@ -6274,6 +6433,15 @@
       "description_ja": ""
     },
     {
+      "name": "d2-erd-to-entities",
+      "source": "github-awesome-copilot",
+      "path": "skills/d2-erd-to-entities",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Convert a D2 (.d2) database/ER diagram into C# Entity Framework Core entities and create them in the project. Use when the user supplies a D2 ERD (sql_table shapes) and wants EF Core entity classes, configurations, DbContext updates, or migrations generated from it. Inverse of efcore-d2-db-diagram.",
+      "description_ja": ""
+    },
+    {
       "name": "d2lbrightspace-automation",
       "source": "composio-awesome",
       "path": "composio-skills/d2lbrightspace-automation",
@@ -6407,6 +6575,16 @@
       "categories": [],
       "description": "Credit risk data cleaning and variable screening pipeline for pre-loan modeling. Use when working with raw credit data that needs quality assessment,  missing value analysis, or variable selection before modeling. it covers data loading and formatting, abnormal period filtering, missing rate calculation, high-missing variable removal,low-IV variable filtering, high-PSI variable removal, Null Importance denoising, high-correlation variable removal, and cleaning report generation. Applicable scenarios arecredit risk data cleaning, variable screening, pre-loan modeling preprocessing.",
       "description_ja": ""
+    },
+    {
+      "name": "DataRefresh",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/DataRefresh",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Keeps your data-backed public sites and their source datasets current: freshness check, source repull, rebuild, gated deploy, live verify. USE WHEN update our data sites, refresh the data sites, are our datasets stale, data freshness, repull the data, refresh the dataset, update the data and the site, stale data check, which sites need updating, refresh any registered data property by name. NOT FOR system upgrades (Upgrade), uptime/security monitoring (Vigil, Workflows), US economic indicators (USStats), non-data deploys (use your deploy tooling).",
+      "description_ja": "",
+      "version": "1.0.0.11"
     },
     {
       "name": "datarobot-automation",
@@ -6595,9 +6773,9 @@
       "path": "LifeOS/install/skills/DetectAI",
       "invocation": "auto",
       "categories": [],
-      "description": "Detects AI-generated writing four ways — a heuristic audit against a catalog of known AI patterns, deterministic statistical signals (n-gram entropy, burstiness, repetition, stylometry — features never verdicts), an empirical Pangram score calibrated against known-human baselines, and a keyless scan for watermark and steganography signatures (invisible characters, homoglyphs, bidi, odd whitespace) in the bytes. USE WHEN detect AI writing, is this AI, AI detection, AI detector, did an AI write this, does this sound like AI, AI writing score, pangram, scan for AI tells, flag AI patterns, AI-isms, statistical AI signals, burstiness, text entropy, is this watermarked, detect watermark, steganography, zero-width chars, hidden characters, invisible unicode, compare drafts for AI-ness. NOT FOR rewriting prose to strip AI patterns (use a voice/authoring skill), plagiarism detection, detecting AI-generated images/video/code, or judging whether writing is any good.",
+      "description": "Detects AI-generated writing: heuristic audit against known AI patterns, statistical signals (entropy, burstiness), an empirical Pangram score, and a keyless scan for watermark or steganography signatures (invisible characters, homoglyphs, bidi). USE WHEN detect AI writing, is this AI, AI detection, AI detector, did an AI write this, does this sound like AI, pangram, scan for AI tells, AI-isms, burstiness, is this watermarked. NOT FOR rewriting prose (a writing skill), plagiarism, judging quality.",
       "description_ja": "",
-      "version": "1.1.2"
+      "version": "1.0.2.3"
     },
     {
       "name": "detection-engineering-coverage-evaluation",
@@ -6672,6 +6850,16 @@
       "categories": [],
       "description": "Develop AI-powered applications using Genkit in Python. Use when the user asks about Genkit, AI agents, flows, or tools in Python, or when encountering Genkit errors, import issues, or API problems.",
       "description_ja": ""
+    },
+    {
+      "name": "Development",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/Development",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Builds, tests, modifies and checks up on software against its ISA, from a one-file change to a giant system. Build turns intent into ISA criteria and makes them pass; Test proves the ISA is well formed, matches the code, and every criterion's Assay eval passes; Modify changes criteria first, then code; Checkup joins the ISA with production, Vigil, Errata and Achilles, says why each red criterion is red, and repairs the ISA. Each run is sized to the ask: small work inline, wide work a workflow. USE WHEN build an app, site, game, tool, CLI or pipeline, start a new project, implement or change a feature, fix a bug in an app, test the app, is the code in sync with the ISA, run the app evals, catch up an old repo into an ISA, health check, checkup, why are these ISCs red, audit the ISA, sync the ISA with production. NOT FOR editing an ISA's articulation alone (ISA), eval or judge design (Assay), new skills (CreateSkill), workflow definitions (Workflows), slides, images, Visualize, deploying (the project deploy command).",
+      "description_ja": "",
+      "version": "1.0.7.0"
     },
     {
       "name": "devops-rollout-plan",
@@ -6790,6 +6978,16 @@
       "categories": [],
       "description": "Use when facing 2+ independent tasks that can be worked on without shared state or sequential dependencies",
       "description_ja": "Dispatching Parallel Agents"
+    },
+    {
+      "name": "DJSet",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/DJSet",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Watches a DJ set video and reports how much real DJ work is happening and at what level: identifies the gear and what it automates, logs the audible mix events and the hand actions on the controls separately, matches them in code, and returns authenticity, work-rate and skill ratings with timestamped evidence and how much of the set could actually be seen. USE WHEN is this DJ faking, is this DJ really mixing, fake DJ check, rate this DJ set, DJ set analysis, how good is this DJ, is this set pre-recorded, is this DJ miming, DJ skill rating, analyze this DJ video, what gear is this DJ using. NOT FOR music taste or playlists (Music), cleaning audio (AudioEditor), or studio audio gear setup.",
+      "description_ja": "",
+      "version": "1.0.0.2"
     },
     {
       "name": "dnsfilter-automation",
@@ -7001,6 +7199,16 @@
       "categories": [],
       "description": "Automate Doppler Secretops tasks via Rube MCP (Composio). Always search tools first for current schemas.",
       "description_ja": ""
+    },
+    {
+      "name": "Dotfiles",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/Dotfiles",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Manage ~/.zshrc and a chosen set of ~/.config/ directories (you name them in Config.md) against a private GitHub dotfiles repo. Intents: Push (verify private remote, scan secrets), Pull (clone/diff), Sync, Restore (timestamped backup), Status, Backup (local timestamped copy). Security scan blocks .env, secrets, tokens before push. NEVER commits to public repos. USE WHEN dotfiles, push/pull/sync dotfiles, zshrc, restore config, backup config, new machine setup. NOT FOR app configs unrelated to shell/editor/terminal, or provisioning a whole new Mac in one command (a separate provisioning tool).",
+      "description_ja": "",
+      "version": "1.0.3.0"
     },
     {
       "name": "dotnet-best-practices",
@@ -7392,6 +7600,16 @@
       "description_ja": ""
     },
     {
+      "name": "Errata",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/Errata",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Front door to Errata, the complaint ledger: file a complaint, bug, feature request, or praise about LifeOS or one of its apps as one JSONL line with context, list recent entries, or run enrichment and triage now. USE WHEN /er, errata, file feedback, log a complaint, this is broken and I want it recorded, feature request for LifeOS, that answer was wrong log it, review errata, triage errata, what have I complained about. NOT FOR ratings (a bare number is already captured), standing rules (say 'from now on' and the Upgrades store takes it), incident narratives (the incident runbooks), or the Upgrades queue itself (Upgrade).",
+      "description_ja": "",
+      "version": "1.0.2.9"
+    },
+    {
       "name": "esignatures-io-automation",
       "source": "composio-awesome",
       "path": "composio-skills/esignatures-io-automation",
@@ -7519,6 +7737,16 @@
       "description_ja": ""
     },
     {
+      "name": "Excalidraw",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/Excalidraw",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Sketches ideas as hand-drawn Excalidraw diagrams on a live local canvas via the pinned mcp-excalidraw-server CLI, with mermaid conversion, file I/O, and share links. USE WHEN excalidraw, whiteboard, canvas, sketch a diagram, draw this on a canvas, hand-drawn diagram, draw my idea, architecture sketch, live canvas, put this on the whiteboard, read my canvas, organize my whiteboard, .excalidraw file, mermaid to excalidraw. NOT FOR polished images (Art), web UI (Webdesign), video (HyperFrames).",
+      "description_ja": "",
+      "version": "1.0.1.0"
+    },
+    {
       "name": "excalidraw-diagram-generator",
       "source": "github-awesome-copilot",
       "path": "skills/excalidraw-diagram-generator",
@@ -7555,6 +7783,16 @@
       "description_ja": ""
     },
     {
+      "name": "Explain",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/Explain",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Keeps the principal current on the fundamentals of what is going on in the principal's projects, work and technical infrastructure: spoken interactive lessons on the conversation topic, deep explanations of an area's fundamentals read fresh from live sources, and quizzes that remember what the principal missed. USE WHEN teach me, /tm, /teach-me, tutorial, teach me this, walk me through this interactively, learn mode, quiz me, help me actually understand what we just did, explain fundamentals, /ef, what are the fundamentals of, how does this project actually work, catch me up on, refresh me on, quiz fundamentals, /qf, quiz me on the fundamentals, test what I know about, am I still current on. NOT FOR elaborating my last answer, the LifeOS core pitch, story explanations of content (StoryExplanation), designed visual maps (Visualize), discovery interviews on a half-formed idea (/discuss).",
+      "description_ja": "",
+      "version": "2.0.0.7"
+    },
+    {
       "name": "expofp-automation",
       "source": "composio-awesome",
       "path": "composio-skills/expofp-automation",
@@ -7588,9 +7826,9 @@
       "path": "LifeOS/install/skills/ExtractWisdom",
       "invocation": "auto",
       "categories": [],
-      "description": "Content-adaptive wisdom extraction that reads content first, detects which wisdom domains are present, and builds custom sections around them, with five depth levels and mandatory contrarian takes; pulls YouTube via fabric and articles via WebFetch. USE WHEN extract wisdom, analyze video, analyze podcast, extract insights, key takeaways, summarize interview, distill content. NOT FOR static Fabric extract_wisdom pattern (use Fabric).",
+      "description": "Content-adaptive wisdom extraction (sections built around what the content holds, five depth levels, mandatory contrarian takes) and extract alpha (the N highest-alpha, net-new ideas as short ranked bullets) from videos, podcasts, articles, files or text, from the full source. USE WHEN extract wisdom, ew, extract alpha, ea, highest-alpha ideas, what is new in this, analyze video, analyze podcast, extract insights, key takeaways, summarize interview, distill content. NOT FOR static Fabric extract_wisdom pattern (use Fabric), or multi-source web investigation (Research).",
       "description_ja": "",
-      "version": "1.1.16"
+      "version": "1.0.3.2"
     },
     {
       "name": "eyeball",
@@ -7607,9 +7845,9 @@
       "path": "LifeOS/install/skills/Fabric",
       "invocation": "auto",
       "categories": [],
-      "description": "Execute any of 240+ specialized prompt patterns natively across Extraction, Summarization, Analysis, Creation, Improvement, Security, Rating. Common: extract_wisdom, create_threat_model, analyze_claims, improve_writing, review_code, mermaid, youtube_summary. CLI used only for YouTube transcript (-y) and URL fallback (-u). Two workflows: ExecutePattern, UpdatePatterns. USE WHEN fabric, fabric pattern, run fabric, update patterns, threat model, analyze claims, improve writing, review code, mermaid, STRIDE, sigma rules. NOT FOR multi-agent investigation (Research) or content-adaptive extraction (ExtractWisdom).",
+      "description": "Our ideal-state ports of the most-used Fabric patterns, each an intent with its own Assay suite and code checker that beat the upstream prompt head to head (security, reasoning, reading, engineering, writing), plus every other Fabric pattern run natively from Patterns/. USE WHEN word summary, ws, N levels, fabric, fabric pattern, run fabric, update patterns, any Fabric pattern name, threat report, threat scenarios, security finding, analyze logs, malware, incident, semgrep rule, sigma rules, nuclei template, email headers, terraform plan, analyze claims, logical fallacies, falsifiable, compare and contrast, analyze paper, summarize, meeting summary, extract insights, extract ideas, extract references, design document, explain code, review design, pull request description, commit message, code rules, analyze prose, threat model, mermaid, STRIDE. NOT FOR multi-agent investigation (Research) or content-adaptive extraction (ExtractWisdom).",
       "description_ja": "Fabric",
-      "version": "1.1.19"
+      "version": "1.0.4.0"
     },
     {
       "name": "fabric-lakehouse",
@@ -7647,6 +7885,16 @@
       "categories": [],
       "description": "Automate Factorial tasks via Rube MCP (Composio). Always search tools first for current schemas.",
       "description_ja": ""
+    },
+    {
+      "name": "Fal",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/Fal",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Runs fal.ai's hosted media models directly on your own fal key (1,000+ image, video, audio, 3D, speech and trainer endpoints): finds the right model, prices the request before it runs, runs it through the queue and saves the outputs, chains several models in one call with fal workflow endpoints and per-step fallbacks, reads spend and balance, and keeps a dated local mirror of fal's full docs. USE WHEN fal, fal.ai, fal key, run this on fal, fal model, fal workflow, chain models, workflow endpoint, model fallback, LoRA training on fal, train a LoRA, fal pricing, what does this fal model cost, fal balance, fal usage, fal docs, update fal docs, what can fal do, fal MCP, fal Agent, fal Assets, fal Serverless, fal CDN upload. NOT FOR models fal does not host or the treg catalog, our own header images and diagrams (Art), DA voice (ReadIt), songs with lyrics, evals or judges (Assay).",
+      "description_ja": "",
+      "version": "1.0.0.1"
     },
     {
       "name": "feathery-automation",
@@ -7964,7 +8212,7 @@
       "categories": [],
       "description": "Physics-based reasoning framework (Musk methodology) that deconstructs a problem to irreducible fundamental truths, classifies every element as hard constraint, soft constraint, or assumption, then reconstructs the optimal solution from fundamentals alone. USE WHEN first principles, fundamental truths, challenge assumptions, real constraint, rebuild from scratch, start over, physics first, question everything, reasoning by analogy. NOT FOR structural feedback loops (use SystemsThinking).",
       "description_ja": "FirstPrinciples",
-      "version": "1.1.15"
+      "version": "1.0.1.21"
     },
     {
       "name": "fitbit-automation",
@@ -8012,6 +8260,42 @@
       "description_ja": ""
     },
     {
+      "name": "flowstudio-power-apps-canvas-edit",
+      "source": "github-awesome-copilot",
+      "path": "skills/flowstudio-power-apps-canvas-edit",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Build and change Power Apps canvas apps through FlowStudio MCP: create apps, add and restyle screens and controls, write Power Fx, build galleries, and connect Dataverse, SharePoint, connectors and flows, all as named edits the server checks. Load this skill when asked to: create an app, add or change a screen or control, write or fix a Power Fx formula, add a gallery or table, connect a data source or flow, fix a layout, or improve an app's quality score. Requires a FlowStudio MCP subscription; see https://mcp.flowstudio.app",
+      "description_ja": ""
+    },
+    {
+      "name": "flowstudio-power-apps-canvas-mcp",
+      "source": "github-awesome-copilot",
+      "path": "skills/flowstudio-power-apps-canvas-mcp",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Ground rules for Power Apps canvas apps through FlowStudio MCP: the canvas tools, edit sessions, draft versus live, and long calls and timeouts. Load this skill first for any canvas app work, before `flowstudio-power-apps-canvas-read`, `flowstudio-power-apps-canvas-edit` or `flowstudio-power-apps-canvas-ship`, and when a canvas call behaves strangely: a timeout that may still have created something, a push stuck importing, a session that moved, or draft-versus-live confusion. Requires a FlowStudio MCP subscription; see https://mcp.flowstudio.app",
+      "description_ja": ""
+    },
+    {
+      "name": "flowstudio-power-apps-canvas-read",
+      "source": "github-awesome-copilot",
+      "path": "skills/flowstudio-power-apps-canvas-read",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Inspect, audit and diagnose Power Apps canvas apps through FlowStudio MCP: control trees, formulas, data sources and their columns, formula checks, a quality score, version diffs, and what the published app actually contains. Load this skill when asked to: find the formula or control behind a behavior, check formulas for errors, list data sources and columns, score an app's quality, compare versions, find when something broke, or confirm what users are running. Requires a FlowStudio MCP subscription; see https://mcp.flowstudio.app",
+      "description_ja": ""
+    },
+    {
+      "name": "flowstudio-power-apps-canvas-ship",
+      "source": "github-awesome-copilot",
+      "path": "skills/flowstudio-power-apps-canvas-ship",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Push and publish Power Apps canvas app changes through FlowStudio MCP, and get out of trouble: refused pushes, apps that call flows, damaged drafts and Power Apps Studio saving over your work. Load this skill when asked to: push or publish canvas app changes, recover from a push refused because the app moved, fix a push that fails on a deleted flow, spot a damaged draft or restore a good version, or work alongside an open Power Apps Studio session. Requires a FlowStudio MCP subscription; see https://mcp.flowstudio.app",
+      "description_ja": ""
+    },
+    {
       "name": "flowstudio-power-automate-build",
       "source": "github-awesome-copilot",
       "path": "skills/flowstudio-power-automate-build",
@@ -8035,7 +8319,7 @@
       "path": "skills/flowstudio-power-automate-governance",
       "invocation": "auto",
       "categories": [],
-      "description": "Govern Power Automate flows and Power Apps at scale using the FlowStudio MCP cached store. Classify flows by business impact, detect orphaned resources, audit connector usage, enforce compliance standards, manage notification rules, and compute governance scores — all without Dataverse or the CoE Starter Kit. Load this skill when asked to: tag or classify flows, set business impact, assign ownership, detect orphans, audit connectors, check compliance, compute archive scores, manage notification rules, run a governance review, generate a compliance report, offboard a maker, or any task that involves writing governance metadata to flows. Requires a FlowStudio for Teams or MCP Pro+ subscription — see https://mcp.flowstudio.app",
+      "description": "Govern Power Automate flows and Power Apps at scale using the FlowStudio MCP cached store. Classify flows by business impact, detect orphaned resources, audit connector usage, enforce compliance standards, manage notification rules, and compute governance scores — all without Dataverse or the CoE Starter Kit. Load this skill when asked to: tag or classify flows, set business impact, assign ownership, detect orphans, audit connectors, check compliance, compute archive scores, manage notification rules, run a governance review, generate a compliance report, offboard a maker, or any task that involves writing governance metadata to flows. Requires an MCP Pro+ subscription — see https://mcp.flowstudio.app",
       "description_ja": ""
     },
     {
@@ -8053,7 +8337,7 @@
       "path": "skills/flowstudio-power-automate-monitoring",
       "invocation": "auto",
       "categories": [],
-      "description": "Pro+ subscription required. Tenant-wide Power Automate monitoring using the FlowStudio MCP cached store: failure rates, run-health trends, maker/app inventory, inactive owners, and compliance/health reports. Use only for aggregated tenant views. For one environment, one flow, run control, or root-cause debugging, use flowstudio-power-automate-mcp, flowstudio-power-automate-debug, or the server monitor-flow bundle. Requires FlowStudio for Teams or MCP Pro+.",
+      "description": "Pro+ subscription required. Tenant-wide Power Automate monitoring using the FlowStudio MCP cached store: failure rates, run-health trends, maker/app inventory, inactive owners, and compliance/health reports. Use only for aggregated tenant views. For one environment, one flow, run control, or root-cause debugging, use flowstudio-power-automate-mcp, flowstudio-power-automate-debug, or the server monitor-flow bundle. Requires MCP Pro+.",
       "description_ja": ""
     },
     {
@@ -8537,6 +8821,16 @@
       "categories": [],
       "description": "Automate Gift Up tasks via Rube MCP (Composio). Always search tools first for current schemas.",
       "description_ja": ""
+    },
+    {
+      "name": "Gifts",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/Gifts",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Researches special, uncommon, high-quality gift ideas for specific people in the principal's life, from a registry of recipients with ages and interests, using what is trending in each interest right now. USE WHEN gift ideas, gifts for, what should I get, present for, birthday gift, Christmas gift, holiday gift, find a gift, run the gifts workflow, gift ideas for a group, add a gift recipient, new gift person, update their interests. NOT FOR buying or ordering the gift, general product research unrelated to a recipient (Research), looking up who a person is (People via `people who`).",
+      "description_ja": "",
+      "version": "1.0.0.2"
     },
     {
       "name": "gigasheet-automation",
@@ -9972,9 +10266,9 @@
       "path": "LifeOS/install/skills/Hardening",
       "invocation": "auto",
       "categories": [],
-      "description": "Hardens LifeOS tests via property/mutation testing. USE WHEN harden, hardening, property test, property based testing, PBT, fast-check, mutation test, mutation testing, Stryker, CRAP score, CRAP analysis, DRY scan, jscpd, acceptance test mutation, strengthen tests, sharpen ISCs, find bugs example tests miss, universal quantified claim, shrink counterexample, what bugs am I missing, test the tests, test of the test. NOT FOR writing new feature tests (use bun test directly), grading agent output quality (use Evals), UI verification with real Chrome (use Interceptor), finding security vulnerabilities, or building new functionality.",
+      "description": "Hardens LifeOS tests via property-based testing with fast-check. USE WHEN harden, hardening, property test, property based testing, PBT, fast-check, strengthen tests, find bugs example tests miss, universal quantified claim, shrink counterexample, what bugs am I missing, test the tests. NOT FOR new feature tests (bun test directly), grading agent output (Assay), UI verification (Interceptor), finding security vulnerabilities, or building new functionality.",
       "description_ja": "",
-      "version": "1.0.6"
+      "version": "1.0.2.4"
     },
     {
       "name": "harness-engineering",
@@ -9984,6 +10278,16 @@
       "categories": [],
       "description": "Adopt repository-level harness engineering for coding agents. Use when a user wants to prevent repeated AI coding-agent mistakes by turning failures into durable instructions, drift checks, regression tests, failure memory, and adoption reports tailored to the target repository.",
       "description_ja": ""
+    },
+    {
+      "name": "Harvest",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/Harvest",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Mines one piece of content for how it benefits the principal and LifeOS, and/or ingests it into Cortex. USE WHEN harvest, harvest this, /harvest, /ha, mine this for the system, anything useful in this for us, how is this useful to us, does this benefit us, what should we do about this, what can LifeOS take from this, should we adopt anything from this, ingest to knowledge, save to knowledge, drop into knowledge, route to knowledge, add to the knowledge archive, archive this signal, capture this to knowledge, classify and route to knowledge. NOT FOR Cortex note ops, Upgrade / lu scans, Cortex recall, X PullBookmarks sweeps.",
+      "description_ja": "",
+      "version": "1.0.3.13"
     },
     {
       "name": "Harvest Automation",
@@ -10013,6 +10317,16 @@
       "description_ja": ""
     },
     {
+      "name": "Headshot",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/Headshot",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Generates professional AI headshots of the principal via Nano Banana Pro from 1-3 reference images, staged to Downloads for review. USE WHEN headshot, profile picture, avatar, photo of me, LinkedIn photo, profile image, new headshot, portrait, generate my photo, professional photo, casual headshot, update profile pic. NOT FOR general art or diagrams (Art), non-headshot images of the principal (Art with reference images), video avatars (HyperFrames), headshots of anyone else.",
+      "description_ja": "",
+      "version": "1.0.2.9"
+    },
+    {
       "name": "helcim-automation",
       "source": "composio-awesome",
       "path": "composio-skills/helcim-automation",
@@ -10038,6 +10352,16 @@
       "categories": [],
       "description": "Automate Helpwise tasks via Rube MCP (Composio). Always search tools first for current schemas.",
       "description_ja": ""
+    },
+    {
+      "name": "Herdr",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/Herdr",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Operates herdr, the terminal workspace manager for coding agents, through its CLI and socket API, explains and edits the local herdr setup (config.toml key mirror, shell wrapper, terminal passthrough maps, sidebar naming, agent-state integrations), and checks the install against upstream. USE WHEN herdr, herder, herd, herdr command, herdr pane, herdr tab, herdr workspace, herdr worktree, start an agent in a pane, prompt the agent in the other pane, read that pane, what are my other agents doing, herdr config, herdr keybinding, herdr sidebar, herdr integration, herdr docs, update herdr, is herdr up to date, herdr remote, herdr machine. NOT FOR in-harness subagents (Agent or Workflow), the Helm terminal itself outside herdr (Helm docs).",
+      "description_ja": "",
+      "version": "1.0.1.6"
     },
     {
       "name": "here-automation",
@@ -10094,6 +10418,16 @@
       "description_ja": ""
     },
     {
+      "name": "HillClimb",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/HillClimb",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Improves anything in LifeOS (skill, workflow, eval, ISA, prompt, rule, code metric) by experiment, the innovation engine: finds real misses in Errata, Assay and the ISA, dreams changes from varied proposers fed outside ideas (Cortex, people, conversations, untested upgrades, other climbs), keeps only what held-out measurement supports, dreams overnight in sleep mode, lands each catch as a standing check. No target: climbs the steepest hill. USE WHEN hill climb, hc, improve X, make X better, optimize, experiment, run experiments on, iterate, evolve ideas, ideate, dream, daydream, sleep on it, autoresearch, innovation engine, steal ideas, mix ideas, this keeps failing fix it for good, what should we improve, turn this miss into a check, did that fix work, iterate with me. NOT FOR filing a complaint (Errata), one eval suite (Assay), editing an ISA (ISA), skill description tuning (CreateSkill), mining outside content (Upgrade), one-pass brainstorming (BeCreative), diagnosis without an experiment (Science).",
+      "description_ja": "",
+      "version": "1.0.4.10"
+    },
+    {
       "name": "honeybadger-automation",
       "source": "composio-awesome",
       "path": "composio-skills/honeybadger-automation",
@@ -10144,9 +10478,9 @@
       "path": "LifeOS/install/skills/HTML",
       "invocation": "auto",
       "categories": [],
-      "description": "Renders the current session's output (analysis, research, red team, report, plan) as an extremely well-designed, self-contained HTML artifact via a deterministic renderer — the model distills content into typed JSON, the tool owns all layout/typography/color. USE WHEN /HTML, HTML artifact, render this as HTML, make this an HTML page, artifact of this analysis, designed HTML output. NOT FOR deployed websites or web apps (build the project directly), web UI design systems (use Webdesign), static images or diagrams (use Art), or writing the underlying analysis itself (run the analysis first, then /HTML renders it).",
+      "description": "Renders the current session output as a self-contained, designed HTML artifact via a deterministic renderer that owns all layout from typed JSON. USE WHEN /HTML, HTML artifact, render this as HTML, make this an HTML page, artifact of this analysis, designed HTML output. NOT FOR ISAs (ISARender.ts is the canonical ISA renderer), deployed sites or web apps, web UI design systems (Webdesign), static images or diagrams (Art), or writing the analysis itself.",
       "description_ja": "",
-      "version": "1.0.0"
+      "version": "1.0.0.8"
     },
     {
       "name": "html-to-image-automation",
@@ -10210,6 +10544,16 @@
       "categories": [],
       "description": "Automate Hyperbrowser tasks via Rube MCP (Composio). Always search tools first for current schemas.",
       "description_ja": ""
+    },
+    {
+      "name": "HyperFrames",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/HyperFrames",
+      "invocation": "auto",
+      "categories": [],
+      "description": "One-off semantic animations and animated explainers authored as HTML + GSAP on HyperFrames, directed by the meaning layer (MeaningMap then Direction, reviewed before anything animates) and rendered to MP4 through the sandboxed HyperFrames seam, with the ArtDirection quality loop before delivery. USE WHEN animation, animate this, motion graphics, animated explainer, content to video, make a short, generate a video about, launch video, product launch video, launch film, fast video, capability video, feature video, make a video of what we just added, promo video, ad creative video, landing-page hero video, AI video, video overlay, render video, programmatic video, hyperframes, remotion (retired). NOT FOR static images or diagrams, or animated technical diagram GIFs (Art TechnicalDiagrams, which renders through this seam), editing or tight-cutting recorded footage (the video pipeline skill), narrated essays or explainers of a post, idea or feature (the video-essay skill), or audio-only cleaning (AudioEditor).",
+      "description_ja": "",
+      "version": "1.0.6.0"
     },
     {
       "name": "hyperise-automation",
@@ -10436,6 +10780,15 @@
       "description_ja": ""
     },
     {
+      "name": "ingress-nginx-security-backport",
+      "source": "github-awesome-copilot",
+      "path": "skills/ingress-nginx-security-backport",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Backport specific CVE fixes to a selected older Kubernetes ingress-nginx controller release, preparing a maintained fork and PR with a reproducible image build, CI integration tests, and an evidence-based confidence summary. Also use to verify an existing backport.",
+      "description_ja": ""
+    },
+    {
       "name": "insighto-ai-automation",
       "source": "composio-awesome",
       "path": "composio-skills/insighto-ai-automation",
@@ -10481,14 +10834,23 @@
       "description_ja": ""
     },
     {
+      "name": "intent-drift",
+      "source": "github-awesome-copilot",
+      "path": "skills/intent-drift",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Use when the user asks whether current work still matches the original request, or when an agent has made several edits and is about to continue. Compares the working-tree diff against the stated request and lists out-of-scope changes before more edits are made.",
+      "description_ja": ""
+    },
+    {
       "name": "Interceptor",
       "source": "pai-packs",
       "path": "LifeOS/install/skills/Interceptor",
       "invocation": "auto",
       "categories": [],
-      "description": "Real Chrome/Brave + macOS Computer Use from inside the browser — zero CDP fingerprint, real sessions; mandatory for visual deploy verification. Drive clickwork yourself. USE WHEN verify deploy, confirm UI, screenshot verification, computer use, macos automation, debug web, troubleshoot, visual check, motion/animation bug, jank, transition stutter, scrub a flow, console logs/errors, runtime/JS/react errors, mismatch warning, network traffic/log, HAR/pcapng export, hydration/blank-page debug, flash then blank/page broken, why is this not working/what's happening on the page, authenticated page, bot detection bypass, reproduce bug, drive native app, about to ask the operator to click/navigate/fill a form/log in/approve OAuth, OAuth consent flow, complete a web login, do this in your browser. NOT FOR residential-proxy crawling (BrightData) or social actor scraping (Apify).",
+      "description": "Real Chrome plus macOS Computer Use from inside the browser, real sessions; mandatory for visual deploy verification. USE WHEN verify deploy, confirm UI, screenshot verification, debug web, visual check, animation bug, console errors, JS errors, network traffic, HAR export, blank-page debug, what is happening on the page, authenticated page, reproduce bug, drive native app. NOT FOR pixel-only GUI work (ComputerUse), crawling (Research fetch ladder), scraping (Research through treg).",
       "description_ja": "",
-      "version": "4.3.18"
+      "version": "4.0.6.1"
     },
     {
       "name": "internal-comms",
@@ -10504,11 +10866,11 @@
       "name": "Interview",
       "source": "pai-packs",
       "path": "LifeOS/install/skills/Interview",
-      "invocation": "explicitOnly",
+      "invocation": "auto",
       "categories": [],
-      "description": "Evidence-grounded context refresh: reads constitutional files, TELOS, and CURRENT_STATE/IDEAL_STATE dimension files via TelosFreshness, pulls observed data (Oura sleep/HRV, Conduit app-time, work registry, git, expenses via StateEvidence), and drives a peer conversation that opens with claim-vs-evidence contradictions, drafts corrections for ratification, and closes with a ComputeGap-grounded ideal-state review. Routes to ContextCheckin; Phase0Setup on fresh install. USE WHEN /interview, resume interview, context check-in, telos check-in, what's stale, stale data, freshness check, update current state, update my current state, state sync, statusline says interview due, interview due, review TELOS, update ideal state, quarterly context refresh, fresh LifeOS install, configure DA name. NOT FOR single edits (Telos), bulk intake (Migrate), identity-only.",
+      "description": "Refreshes TELOS and current-state claims against observed evidence (Oura, Conduit, git, expenses) and drafts corrections for ratification. USE WHEN /interview, resume interview, context check-in, telos check-in, what's stale, stale data, freshness check, update current state, update my current state, state sync, statusline says interview due, interview due, review TELOS, update ideal state, quarterly context refresh, fresh LifeOS install, configure DA name. NOT FOR single edits (Telos), bulk intake (Migrate), identity-only.",
       "description_ja": "",
-      "version": "1.1.13"
+      "version": "1.0.2.12"
     },
     {
       "name": "interzoid-automation",
@@ -10599,9 +10961,9 @@
       "path": "LifeOS/install/skills/ISA",
       "invocation": "auto",
       "categories": [],
-      "description": "Owns the Ideal State Artifact — the primitive holding a project or task's articulated ideal state; scaffolds, interviews, grills a half-formed idea into shape via checkpointed discovery, scores completeness, reconciles feature excerpts to master, seeds from a repo, and appends decisions/changelog/verification across a locked seventeen-section order. USE WHEN ISA, ISC, ideal state, ideal state criteria, project specification, hill-climb, articulating done, fog, not yet specified, grill me, discovery interview. NOT FOR creating new skills (use CreateSkill).",
+      "description": "Owns the Ideal State Artifact (ISA): scaffolds, restates, interviews, discusses, rates, renders, upgrades, and maintains the articulation of a project's ideal state. USE WHEN ISA, ISC, ideal state, ideal state criteria, ideal state ladder, L1 L2 L3, restate, say it back, what do you think I want, are we building the right thing, drift check, project specification, articulating done, fog, not yet specified, discuss, discovery interview, are we aligned, alignment, questionnaire, articulation, refine the ISA, open questions, ask fence, mid-run question, rate this ISA, score this ISA, ISA quality, ISA format, latest ISA template, upgrade ISAs, isa_format stamp, render an ISA, ISA HTML, open an ISA in the browser, ISA page, view an ISA. NOT FOR creating new skills (CreateSkill), visual quality critique (ArtDirection), or climbing a target to a measured improvement (HillClimb).",
       "description_ja": "",
-      "version": "1.1.2"
+      "version": "1.0.7.15"
     },
     {
       "name": "issue-fields-migration",
@@ -10620,7 +10982,7 @@
       "categories": [],
       "description": "Structured multi-angle exploration running 2-8 sequential passes over the same problem, each through a different scientific lens, to surface hidden requirements and edge cases invisible from one angle; each pass yields new ISC criteria. USE WHEN iterative depth, explore deeper, multi-angle analysis, surface hidden requirements, blind spot check, what am I missing. NOT FOR scope/zoom analysis (use ApertureOscillation).",
       "description_ja": "",
-      "version": "1.1.16"
+      "version": "1.0.2.1"
     },
     {
       "name": "java-add-graalvm-native-image-support",
@@ -11190,12 +11552,22 @@
       "name": "LifeOS",
       "source": "pai-packs",
       "path": "LifeOS/install/skills/LifeOS",
-      "invocation": "explicitOnly",
-      "argumentHint": "[setup|interview|doctor|update|uninstall]",
+      "invocation": "auto",
+      "argumentHint": "[setup|interview|doctor|update|uninstall|report]",
       "categories": [],
-      "description": "Install and onboard a user into LifeOS — the Life Operating System (current state → ideal state via TELOS + the Algorithm). The agentic installer detects your OS + harness, wires hooks with permission, scaffolds your USER tree, pulls in sources you provide, and runs the TELOS / current→ideal interview that seeds your Pulse dashboard. USE WHEN install LifeOS, set up LifeOS, lifeos setup, lifeos-setup, lifeos interview, onboard me, run the interview, integrate LifeOS into my harness, update LifeOS, uninstall LifeOS, first-time setup, lifeos doctor, check my install, what capabilities are broken. NOT FOR building or cutting a LifeOS release (private release tooling), editing TELOS after onboarding (use Telos / Interview), or LifeOS system maintenance (use the private maintenance skill).",
+      "description": "Install and onboard a user into LifeOS — the Life Operating System (current state → ideal state via TELOS + the Algorithm). The agentic installer detects your OS + harness, wires hooks with permission, scaffolds your USER tree, pulls in sources you provide, and runs the TELOS / current→ideal interview that seeds your Pulse dashboard. USE WHEN install LifeOS, set up LifeOS, lifeos setup, lifeos-setup, lifeos interview, onboard me, run the interview, integrate LifeOS into my harness, update LifeOS, uninstall LifeOS, first-time setup, lifeos doctor, check my install, what capabilities are broken, pulse setup, set up pulse, install pulse, audit pulse setup, is Pulse healthy, report a LifeOS bug, file an issue upstream, report this to the project, contribute this fix, open a PR to LifeOS, suggest a feature, ask the LifeOS project. NOT FOR building or cutting a LifeOS release (private release tooling), editing TELOS after onboarding (use Telos / Interview), or LifeOS system maintenance (use the private maintenance skill).",
       "description_ja": "",
-      "version": "1.5.43"
+      "version": "1.0.6.29"
+    },
+    {
+      "name": "LifeOSHooks",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/LifeOSHooks",
+      "invocation": "auto",
+      "categories": [],
+      "description": "The LifeOS function-hook plugin: check it is armed, explain why a line or banner was or was not drawn, regenerate its types after a Claude Code update, sync pure-core copies, run its probes. USE WHEN function hooks, LifeOSHooks, the plugin, hook-drawn lines, banner missing, memory line missing, plugin types, plugin validate, is the plugin loaded, hooks module. NOT FOR the command hooks under hooks/ (edit directly), the Pulse dashboard (Pulse), or Relay diagnostics (the relay skill).",
+      "description_ja": "",
+      "version": "1.0.0.54"
     },
     {
       "name": "lightweight-charts-react-components",
@@ -11917,11 +12289,11 @@
       "name": "Migrate",
       "source": "pai-packs",
       "path": "LifeOS/install/skills/Migrate",
-      "invocation": "explicitOnly",
+      "invocation": "auto",
       "categories": [],
-      "description": "Intakes external content, classifies chunks against LifeOS taxonomy, commits with provenance. Sources: .md/.txt, stdin, LifeOS dirs, CLAUDE.md/Cursor/OpenAI Custom Instructions, Obsidian/Notion/Apple Notes exports. MigrateScan classifies → routing table. MigrateApprove with --approve-all/--approve-target/--review/--dry-run. Confidence ≥70% auto, 40-70% confirm, <40% walk-through. USE WHEN /migrate, migrate content, import from other LifeOS, bring in old notes, import Cursor rules, import CLAUDE.md, bulk import, Obsidian/Notion/Apple Notes import. NOT FOR single-file edits, conversational interviews, identity edits.",
+      "description": "Intakes external content (notes, CLAUDE.md, Cursor rules, Obsidian/Notion/Apple Notes exports), classifies chunks against the LifeOS taxonomy, and commits with provenance after confidence-tiered approval. USE WHEN /migrate, migrate content, import from other LifeOS, bring in old notes, import Cursor rules, import CLAUDE.md, bulk import, Obsidian/Notion/Apple Notes import. NOT FOR single-file edits, conversational interviews, identity edits.",
       "description_ja": "",
-      "version": "1.0.11"
+      "version": "1.0.0.20"
     },
     {
       "name": "migrate-to-codex",
@@ -12166,6 +12538,16 @@
       "categories": [],
       "description": "Automate Mural tasks via Rube MCP (Composio). Always search tools first for current schemas.",
       "description_ja": ""
+    },
+    {
+      "name": "Music",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/Music",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Learns the user's music taste as a written corpus and uses it to build playlists, recommend tracks, and discover adjacent artists. USE WHEN my music, my music taste, what do I like, build me a playlist, make a playlist, playlist for focus or a drive, recommend music, songs like, what should I listen to, new bands, discover new artists, find bands like the ones I have, expand my taste, add to my music, add this band, my favorite bands, music reference, update my music list. NOT FOR song generation, audio editing (AudioEditor), video audio, audio or studio gear.",
+      "description_ja": "",
+      "version": "1.0.1.3"
     },
     {
       "name": "mvvm-toolkit",
@@ -12470,9 +12852,9 @@
       "path": "LifeOS/install/skills/Novelty",
       "invocation": "auto",
       "categories": [],
-      "description": "Evolutionary explanation-discovery engine for hard-to-vary causal theories of unknown phenomena. USE WHEN develop a new theory, explain a mystery, solve an explanatory gap, discover a mechanism, consciousness, origin, or scientific breakthrough. Also use for multi-cycle creative exploration. NOT FOR a single-pass divergent brainstorm (use BeCreative) or delivery validation alone (use Evals).",
+      "description": "Evolutionary explanation-discovery engine for hard-to-vary causal theories of unknown phenomena. USE WHEN develop a new theory, explain a mystery, solve an explanatory gap, discover a mechanism, consciousness, origin, or scientific breakthrough. NOT FOR a single-pass divergent brainstorm (use BeCreative) or delivery validation alone (use Assay).",
       "description_ja": "",
-      "version": "1.1.0"
+      "version": "1.0.2.5"
     },
     {
       "name": "npm-automation",
@@ -12700,6 +13082,16 @@
       "description_ja": ""
     },
     {
+      "name": "OpenSourceManagement",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/OpenSourceManagement",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Triages open issues, pull requests and GitHub Discussions across the principal's own open-source repos (the list in Config.md) via the gh CLI, ranks what needs attention with suggested replies, posts edit-in-place marker comments, diffs new Ollama library models against a local model box, and takes a private repo public (readiness audit, fresh-history export, README and social image), stopping at the principal's go-ahead. USE WHEN open source issues, pull requests, check PRs, review PRs, check issues, community discussions, community activity, what needs attention, open source state, marker comment, triage comment, new open source models, latest open-weight models, what should I pull into Ollama, do we have this model, new Ollama models, local models, is this repo public-ready, take this repo public, open source this, public release on GitHub. NOT FOR triaging repos outside the configured list, LifeOS releases, internal work trackers, or running/prompting local models.",
+      "description_ja": "",
+      "version": "1.0.4.9"
+    },
+    {
       "name": "openweather-api-automation",
       "source": "composio-awesome",
       "path": "composio-skills/openweather-api-automation",
@@ -12725,6 +13117,16 @@
       "categories": [],
       "description": "Automate Optimoroute tasks via Rube MCP (Composio). Always search tools first for current schemas.",
       "description_ja": ""
+    },
+    {
+      "name": "Order",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/Order",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Orders real-world goods and services online through approved providers (DoorDash via dd-cli, Amazon through the principal's own signed-in account) and reads their order status; every purchase is a must-ask with a spend ceiling. USE WHEN order food, order DoorDash, get me lunch, get dinner delivered, reorder my usual, order online, order takeout, place a food order, DoorDash search, buy this online, order from Amazon, buy this on Amazon, Amazon order status, where is my Amazon order, track my package, what's arriving from Amazon, what's in my Amazon cart, search Amazon, is Amazon signed in. NOT FOR phone bookings, where to eat, business search or reviews (a scraping skill or Google Maps), or taste and gear skills.",
+      "description_ja": "",
+      "version": "1.0.2.14"
     },
     {
       "name": "owl-protocol-automation",
@@ -12770,6 +13172,16 @@
       "categories": [],
       "description": "Automate Parallel tasks via Rube MCP (Composio). Always search tools first for current schemas.",
       "description_ja": ""
+    },
+    {
+      "name": "Pareto",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/Pareto",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Maps any topic's zeitgeist and frontier — sweeps YouTube, GitHub, the web and the Research skill, ranks everything down to the vital few by relevance, reach, recency and outlier-ness, then reports the past meta, the current mainstream meta, and where the forward thinkers are heading, every frontier claim linked. USE WHEN pareto, pareto this, run pareto on, zeitgeist, what's the zeitgeist on, what's the meta on, what is the current meta, where is thinking on X heading, who are the forward thinkers on, who is ahead of the curve on, what are the big thinkers saying about, top content on a topic, vital few. NOT FOR answering a specific factual question (Research), which post formats are rising or dying on X (a social-post skill's X meta read), analyzing one piece of content (ExtractWisdom), or AI industry news digests (Upgrade NewsDigest; security news SecurityUpdates).",
+      "description_ja": "",
+      "version": "1.0.1.0"
     },
     {
       "name": "parma-automation",
@@ -13377,6 +13789,18 @@
       "description_ja": ""
     },
     {
+      "name": "power-platform-alm-review",
+      "source": "github-awesome-copilot",
+      "path": "skills/power-platform-alm-review",
+      "invocation": "auto",
+      "argumentHint": "[path to a solution folder, exported .zip, or folder of .zip files]",
+      "categories": [],
+      "description": "Review a source-controlled Microsoft Power Platform solution (Dataverse solution unpacked with pac CLI / SolutionPackager, Dataverse Git integration YAML, or an exported solution .zip) for ALM and deployment readiness. Finds problems with environment variables, connection references, missing and unmanaged dependencies, hard-coded environment URLs and IDs, solution layering, configuration separation, Dev/Test/Prod assumptions, deployment settings, CI/CD pipelines (Azure DevOps Power Platform Build Tools, GitHub powerplatform-actions, pac) and committed secrets. Produces a prioritized ALM REVIEW report with deployment blockers, environment-specific dependencies and remediation steps. Use when asked to review, audit or check a Power Apps, Power Automate, Copilot Studio or Dataverse solution, its pipeline or its deployment settings before promoting it to Test or Production.",
+      "description_ja": "",
+      "license": "MIT",
+      "author": "Dhaval Shah (https://www.linkedin.com/in/dhavalshah27/)"
+    },
+    {
       "name": "power-platform-architect",
       "source": "github-awesome-copilot",
       "path": "skills/power-platform-architect",
@@ -13491,6 +13915,16 @@
       "description_ja": ""
     },
     {
+      "name": "Presentation",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/Presentation",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Makes talks, slide decks and sales pitches: a read-aloud lecture in Keynote or HTML, a cue-card HTML deck, or a pitch from product docs (value story, talking points, charcoal sketch). USE WHEN presentation, make me a deck, slides, slide deck, present on, give a talk on, keynote, speaker notes, present this, serve the deck, presenter mode, lecture, read-aloud talk, script for a talk, turn this essay or dictation into a talk, move this slide, reprocess the talk file, make that slide a diagram, find footage of the films I mention, make the animations autoplay, real book cover, real screenshot, too much white space, image too small, export to PPTX, sales pitch, sales narrative, sales deck, pitch deck, sales package, sales script, sales materials, product pitch, create a sales story, visual for this sales story, elevator pitch, value proposition, turn this into a pitch. NOT FOR images (Art), video (HyperFrames), web design (Webdesign), voice reading (ReadIt).",
+      "description_ja": "",
+      "version": "1.0.4.0"
+    },
+    {
       "name": "printautopilot-automation",
       "source": "composio-awesome",
       "path": "composio-skills/printautopilot-automation",
@@ -13498,6 +13932,16 @@
       "categories": [],
       "description": "Automate Printautopilot tasks via Rube MCP (Composio). Always search tools first for current schemas.",
       "description_ja": ""
+    },
+    {
+      "name": "Prioritize",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/Prioritize",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Turns everything the system is seeing (open work queue, live Achilles entries, the TELOS risk register, Synapse-graded bookmarks and stories, new Cortex notes, TELOS goals) into ranked recommendations of what to work on, shown on the Pulse /prioritize page and re-checked hourly by a cheap OpenAI job. USE WHEN prioritize, what should I work on, what should we work on next, what's most important right now, recommendations, what is the system seeing, run prioritize, refresh priorities, show priorities, why is this recommended, act on a recommendation. NOT FOR creating or triaging work issues, improving LifeOS itself or the upgrade queue (Review), editing TELOS (use `Telos`), or mining one piece of content.",
+      "description_ja": "",
+      "version": "1.0.1.12"
     },
     {
       "name": "prisma-automation",
@@ -13554,6 +13998,16 @@
       "description_ja": ""
     },
     {
+      "name": "Profile",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/Profile",
+      "invocation": "auto",
+      "categories": [],
+      "description": "View, edit, or clear the LifeOS User Model (PRINCIPAL_IDENTITY.md) — persistent identity context loaded at session startup. Three intents: View, Edit (identity, goals, constraints, preferences), Clear (reset). Read by Algorithm OBSERVE and skills for personalization. USE WHEN profile, show profile, view profile, who am I, my profile, edit profile, update profile, clear profile, user model, PRINCIPAL_IDENTITY. NOT FOR settings.json or CLAUDE.md edits (use update-config).",
+      "description_ja": "",
+      "version": "1.0.1.3"
+    },
+    {
       "name": "project-bubble-automation",
       "source": "composio-awesome",
       "path": "composio-skills/project-bubble-automation",
@@ -13595,9 +14049,9 @@
       "path": "LifeOS/install/skills/Prompting",
       "invocation": "auto",
       "categories": [],
-      "description": "Meta-prompting standard library for generating, optimizing, and composing prompts programmatically via Standards, Handlebars Templates, and Tools; output is always a prompt to use elsewhere, not final content. USE WHEN meta-prompting, template generation, prompt optimization, prompt engineering, write a prompt, create system prompt, Handlebars template, eval prompt, judge prompt. NOT FOR generating final content (use the appropriate domain skill).",
+      "description": "Meta-prompting standard library for generating, optimizing, and composing prompts programmatically via Standards, Handlebars Templates, and Tools; output is always a prompt to use elsewhere, not final content. USE WHEN meta-prompting, template generation, prompt optimization, prompt engineering, write a prompt, create system prompt, Handlebars template. NOT FOR generating final content (use the appropriate domain skill), or any eval: judge prompts, rubrics, scoring, grading or comparing outputs all run through Assay, the one eval system.",
       "description_ja": "Prompting",
-      "version": "1.1.27"
+      "version": "1.0.1.49"
     },
     {
       "name": "proofly-automation",
@@ -14353,6 +14807,16 @@
       "description_ja": ""
     },
     {
+      "name": "ReadIt",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/ReadIt",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Reads content aloud in the DA's ElevenLabs voice (an article, a file, pasted text, or what the DA just wrote) as one continuous read that starts within seconds and can be paused or stopped. USE WHEN read it to me, read this to me, read that aloud, read it, ri, /ri, play this, say this out loud, listen to this, read the article, read your write-up, stop reading, pause the read, resume the read. NOT FOR spoken tutorials (the Explain skill's Teach intent), narrated video essays (the video-essay skill), one-line status notifications (the voice endpoint), or the phone and text lines.",
+      "description_ja": "",
+      "version": "1.0.0.14"
+    },
+    {
       "name": "readme-blueprint-generator",
       "source": "github-awesome-copilot",
       "path": "skills/readme-blueprint-generator",
@@ -14422,9 +14886,9 @@
       "path": "LifeOS/install/skills/RedTeam",
       "invocation": "auto",
       "categories": [],
-      "description": "Adversarial analysis deploying parallel expert agents to stress-test ideas, strategies, and plans — decomposes into atomic claims, attacks them, then steelmans and counter-argues, producing severity-ranked findings with remediation. USE WHEN red team, attack idea, counterarguments, critique, stress test, devil's advocate, find weaknesses, break this, poke holes, strongest objection. NOT FOR collaborative debate to find best path (use Council).",
+      "description": "Adversarial analysis deploying parallel expert agents to stress-test ideas, strategies, and plans — attacks atomic claims, then steelmans and counter-argues, with severity-ranked findings and remediation; also tests an idea or investment against 11 persistent world models from 6 months to 50 years (Fast/Standard/Deep), and refreshes and reports on those models. USE WHEN red team, attack idea, counterarguments, critique, stress test, devil's advocate, find weaknesses, break this, poke holes, strongest objection, world threat model, world model, test idea against the future, how will this hold up in 10 or 20 years, time horizon, long-term risk, update world models, show world models. NOT FOR collaborative debate to find best path (use Council), or threat modeling your own estate (ThreatModel).",
       "description_ja": "RedTeam",
-      "version": "1.1.17"
+      "version": "1.0.2.1"
     },
     {
       "name": "refactor",
@@ -14545,6 +15009,16 @@
       "description_ja": ""
     },
     {
+      "name": "Replay",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/Replay",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Front door to Replay, the one append-only record of what happened across LifeOS and every app it runs: checks the record's health, says whether a system, app or site reports into it, writes rows, answers what happened, rebuilds and drills views, rewinds and replays past turns, and onboards a system through the five-step migration. USE WHEN replay, the record, replay logging, is X logging to replay, is my site reporting into replay, is X reporting into the record, full logging for my site, log this to replay, write a replay row, record this, what happened, replay tail, verify the record, record counters, drill, restore drill, rebuild a view, compare a view, rewind a turn, replay a miss, rebuild that turn, onboard X into replay, make X report in, dual-write, register a stream. NOT FOR session status or why is this slow (the s shortcut), posting Vigil events or deciding what to text the principal (Vigil), complaints (Errata), memory recall (Cortex).",
+      "description_ja": "",
+      "version": "1.0.2.0"
+    },
+    {
       "name": "Replicate Automation",
       "source": "composio-awesome",
       "path": "composio-skills/replicate-automation",
@@ -14603,11 +15077,10 @@
       "source": "pai-packs",
       "path": "LifeOS/install/skills/Research",
       "invocation": "auto",
-      "context": "fork",
       "categories": [],
-      "description": "Multi-agent web research with mandatory URL verification, confidence-tagged output, and four depth modes (quick to deep investigation). USE WHEN research, do research, quick research, extensive research, deep investigation, find information, investigate, extract alpha, analyze content, retrieve content, AI trends, enhance content, extract knowledge, web scraping, YouTube extraction, map landscape, competitive analysis, find it, find this, find this product, identify this, what is this, what's that thing, track down, locate, help me find, I can't find X online, can't find it online, source this — never substitute raw WebSearch/WebFetch for a multi-source find/identify/investigate request. NOT FOR people/company/entity deep background, academic papers (use ArXiv), JSON entity extraction, or content-adaptive wisdom extraction (use ExtractWisdom).",
+      "description": "Finds anything about the world: answers at any depth, the truth behind companies, domains and campaigns, ranked lists of customers, leads and sponsors, and what an unknown product, image or account is, with verified sources. USE WHEN research, quick or extensive research, deep investigation, find information, investigate, OSINT, due diligence, vet a startup, who runs this company, who is behind, follow the money, campaign funding, domain lookup, threat intel, map the landscape, find customers, find leads, prospects, sponsor prospecting, companies hiring, enrich a list, identify this, what is this thing, find this product, reverse image, who is this account, username search, find a person, reverse lookup, verify identity, background check, track down, locate, is X open, hours, trip planning, what did people think, scrape or crawl a page, interview prep. NOT FOR papers (ArXiv), one piece of content (ExtractWisdom), X reads (X), media generation, zeitgeist (Pareto), pentests.",
       "description_ja": "Research",
-      "version": "1.5.16"
+      "version": "1.0.9.4"
     },
     {
       "name": "resemble-detect",
@@ -14636,6 +15109,16 @@
       "categories": [],
       "description": "Automate Respond IO tasks via Rube MCP (Composio). Always search tools first for current schemas.",
       "description_ja": ""
+    },
+    {
+      "name": "Restaurants",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/Restaurants",
+      "invocation": "auto",
+      "categories": [],
+      "description": "The household's food and restaurant preferences, used to recommend where and what to eat. USE WHEN where should we eat, restaurant recommendation, what do we like to eat, our favorite restaurants, pick a place for dinner, date night dinner, find a spot for a cuisine, what beer do we like, food preferences, suggest a restaurant near X, best restaurants in <city>, where to eat on our trip, add a favorite restaurant, remember this place. NOT FOR phoning to book a table, ordering delivery, business search or reviews (a scraping skill or Google Maps), groceries or recipes, business research (an OSINT skill, if installed).",
+      "description_ja": "",
+      "version": "1.0.1.3"
     },
     {
       "name": "resx-source-generator-migration",
@@ -14728,6 +15211,16 @@
       "description_ja": ""
     },
     {
+      "name": "RichFormat",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/RichFormat",
+      "invocation": "auto",
+      "categories": [],
+      "description": "The rich-answer rendering mod, a Claude Code function-hooks plugin that draws assistant replies in the terminal with boxed flow diagrams, bar charts, sparklines, trees and timelines, coloured section labels, insight and caution callout bars, red and green diffs, and green and red VERIFY marks, leaving the stored text untouched. USE WHEN rich format, RichFormat, flow diagram not drawn, chart not drawn, bar chart, sparkline, tree chart, timeline chart, diff not coloured, VERIFY marks plain, labels not coloured, turn off rich drawing, answer rendering, render mod, is the render mod loaded. NOT FOR the constitution's marker rules (edit the Format Rules there), the status band, statusline or hook-fed lines (LifeOSHooks), or generated images and diagrams (Art).",
+      "description_ja": "",
+      "version": "1.1.0.3"
+    },
+    {
       "name": "ring_central-automation",
       "source": "composio-awesome",
       "path": "composio-skills/ring_central-automation",
@@ -14786,11 +15279,10 @@
       "source": "pai-packs",
       "path": "LifeOS/install/skills/RootCauseAnalysis",
       "invocation": "auto",
-      "context": "fork",
       "categories": [],
       "description": "Structured incident investigation using Five Whys, Fishbone, blameless Postmortem, Fault Tree, Kepner-Tregoe, and FMEA — traces failures to systemic root causes rather than blaming humans. USE WHEN root cause, RCA, 5 whys, fishbone, postmortem, incident analysis, fault tree, why does this keep failing, blameless, recurring bug. NOT FOR systemic loops (use SystemsThinking).",
       "description_ja": "",
-      "version": "1.0.7"
+      "version": "1.0.1.1"
     },
     {
       "name": "rootly-automation",
@@ -14955,15 +15447,6 @@
       "description_ja": ""
     },
     {
-      "name": "sap-cloud-integration",
-      "source": "github-awesome-copilot",
-      "path": "skills/sap-cloud-integration",
-      "invocation": "auto",
-      "categories": [],
-      "description": "SAP Cloud Integration (CPI, part of SAP Integration Suite) runtime-specific guidance for building and troubleshooting iFlows. Use when writing or reviewing CPI Groovy scripts, choosing headers vs. exchange properties, designing exception subprocesses, JMS retry, idempotency or data store patterns, or diagnosing adapter errors (SFTP, HTTP/OAuth, SOAP, IDoc, OData, AS2, Cloud Connector) from Message Processing Log (MPL) text. Not for SAP PI/PO, ABAP development, or generic Java/Groovy outside CPI.",
-      "description_ja": ""
-    },
-    {
       "name": "sap-successfactors-automation",
       "source": "composio-awesome",
       "path": "composio-skills/sap-successfactors-automation",
@@ -14996,9 +15479,9 @@
       "path": "LifeOS/install/skills/Science",
       "invocation": "auto",
       "categories": [],
-      "description": "The scientific method as a universal problem-solving algorithm — goal-first, plural falsifiable hypotheses, designed experiments, and honest measurement, scaling from TDD to feature validation to MVP launch. USE WHEN think about, figure out, experiment, iterate, optimize, hypothesis, science, full cycle, quick diagnosis, structured investigation, how do we test, analyze results. NOT FOR multi-angle lens passes (use IterativeDepth).",
+      "description": "The scientific method for understanding a problem: a goal locked before evidence, plural falsifiable hypotheses, and the cheapest evidence that tells them apart, from a timeboxed debug to a research-grade investigation. USE WHEN think about, figure out, diagnose, investigate, why is this happening, science, quick diagnosis, structured investigation, define the goal, what are we trying to achieve, research-grade investigation. NOT FOR multi-angle lens passes (IterativeDepth) or measured improvement of a target (HillClimb).",
       "description_ja": "",
-      "version": "1.1.18"
+      "version": "1.0.2.1"
     },
     {
       "name": "scout-issue",
@@ -15211,7 +15694,7 @@
       "categories": [],
       "description": "Query curated cybersecurity market and company intelligence. USE WHEN security market data OR cybersecurity funding OR cyber M&A OR security-company/investor research OR market maps OR deal activity OR Return on Security OR The Signal. NOT FOR vulnerability research, security news, or investment advice.",
       "description_ja": "",
-      "version": "1.0.0"
+      "version": "1.0.1.3"
     },
     {
       "name": "securitytrails-automation",
@@ -15221,6 +15704,16 @@
       "categories": [],
       "description": "Automate Securitytrails tasks via Rube MCP (Composio). Always search tools first for current schemas.",
       "description_ja": ""
+    },
+    {
+      "name": "SecurityUpdates",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/SecurityUpdates",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Aggregates and curates security news from six authoritative sources into a ranked, deduplicated digest across Security News, Research, and Ideas, with stateful tracking to avoid re-surfacing seen items. USE WHEN security news, security updates, breaches, sec updates, tldrsec, Krebs, Schneier, weekly security digest, CISO strategy. NOT FOR stack-specific CVE prioritization against your own tech stack (use your own vulnerability-management tooling), or AI industry news (Upgrade NewsDigest).",
+      "description_ja": "",
+      "version": "1.0.0.16"
     },
     {
       "name": "segmetrics-automation",
@@ -15504,6 +15997,16 @@
       "description_ja": ""
     },
     {
+      "name": "Shortcuts",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/Shortcuts",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Bridges macOS Shortcuts.app into LifeOS: build a Shortcut once via computer use, then call it as a CLI to reach Apple-only capabilities like HomeKit. USE WHEN build a shortcut, create a shortcut, macOS shortcut, shortcuts app, run a shortcut, automate a native mac task, HomeKit automation that needs a shortcut, thermostat shortcuts, control home from CLI, wrap an Apple-only action, no API for this app. NOT FOR keyboard shortcuts, hotkeys or what a key does, web automation (Interceptor), shell-scriptable tasks (Bash), devices reachable by API (Home / Network).",
+      "description_ja": "",
+      "version": "1.0.1.4"
+    },
+    {
       "name": "shorten-rest-automation",
       "source": "composio-awesome",
       "path": "composio-skills/shorten-rest-automation",
@@ -15637,6 +16140,16 @@
       "categories": [],
       "description": "Automate Simplesat tasks via Rube MCP (Composio). Always search tools first for current schemas.",
       "description_ja": ""
+    },
+    {
+      "name": "Simplify",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/Simplify",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Research-first simplification of any file, skill, tool, subsystem or codebase against its ideal state: reads its ISA or derives its purpose, maps every dependent (callers, imports, references, hooks, settings, docs, tests), classifies each element with evidence as load-bearing, duplicate, dead, cruft or over-abstracted, then proposes and applies cuts that keep every behaviour a dependent relies on, proven by before-and-after parity checks. USE WHEN simplify, simplify this, simplify this system, remove cruft, remove duplication, dedupe, dead code, clean this up, this has gotten bloated, too complicated, reduce complexity, consolidate, strip this down without breaking it, what can we delete. NOT FOR always-on context files (Trim), cleanup of just the current diff (/simplify), harmony across many systems (Unify), auditing prompt rules for over-prompting (BitterLessonEngineering), bug hunting (the pre-deploy code review, LIFEOS/TOOLS/Review.ts).",
+      "description_ja": "",
+      "version": "1.0.0.4"
     },
     {
       "name": "sitespeakai-automation",
@@ -15842,6 +16355,16 @@
       "description_ja": ""
     },
     {
+      "name": "Speaking",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/Speaking",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Finds and tracks paid speaking opportunities that fit your own topics by scraping conference CFPs and speaker pages, ranks them by fit and urgency with deadlines, and drafts talk and panel proposals. USE WHEN speaking engagements, speaking opportunities, find speaking, conferences, keynote, CFP, paid speaking, where should I speak, propose talks, panel topics. NOT FOR media appearances, podcasts, or general PR.",
+      "description_ja": "",
+      "version": "1.0.2.7"
+    },
+    {
       "name": "speech",
       "source": "openai-skills",
       "path": "skills/.curated/speech",
@@ -15885,6 +16408,16 @@
       "categories": [],
       "description": "Find which of a GitHub repository's dependencies are sponsorable via GitHub Sponsors. Uses deps.dev API for dependency resolution across npm, PyPI, Cargo, Go, RubyGems, Maven, and NuGet. Checks npm funding metadata, FUNDING.yml files, and web search. Verifies every link. Shows direct and transitive dependencies with OSSF Scorecard health data. Invoke with /sponsor followed by a GitHub owner/repo (e.g. \"/sponsor expressjs/express\").",
       "description_ja": ""
+    },
+    {
+      "name": "Spotify",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/Spotify",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Acts on the principal's Spotify account via a deterministic CLI (Tools/Spotify.ts): search, playlists, now-playing, library, and playback across devices. USE WHEN spotify, play on spotify, add to my spotify, follow this playlist, save playlist, create a spotify playlist, add tracks, what's playing, my playlists, queue this, skip track, set volume, spotify search, control spotify, my spotify library. NOT FOR music taste or recommendations, generating songs, editing audio (AudioEditor).",
+      "description_ja": "",
+      "version": "1.0.0.10"
     },
     {
       "name": "Spotify Automation",
@@ -16022,6 +16555,16 @@
       "description_ja": ""
     },
     {
+      "name": "StateLog",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/StateLog",
+      "invocation": "auto",
+      "categories": [],
+      "description": "State journaling from shorthand like M4, H2, CF5 (H overall, M mood, E energy, S sleep, R relationships, F financial, C creativity, CF creative freedom, W workout, K walk, A affirmation) on 1-5, with freshness resets. USE WHEN a message is only dimension shorthand (M4, e4 cf3, W, K, A), log my state, log my mood, state check-in, how am I tracking, just worked out, went for a walk, did my affirmations. NOT FOR life-goal percentages (use `Telos`), health imports, macOS stats (Vitals).",
+      "description_ja": "",
+      "version": "1.0.2.4"
+    },
+    {
       "name": "statuscake-automation",
       "source": "composio-awesome",
       "path": "composio-skills/statuscake-automation",
@@ -16068,6 +16611,26 @@
       "description_ja": ""
     },
     {
+      "name": "StoryExplanation",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/StoryExplanation",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Generates narrative explanations in the user's first-person voice, from 3-part narrative to CSE numbered points, each a standalone social-ready thought. USE WHEN story explanation, narrative summary, CSE, CSE5, tell as story, explain as a story, create a narrative, story format, summarize as story, explain in my voice, with links, with citations, abridged, explain this YouTube, explain this article. NOT FOR multi-source research (Research), writing original social posts or blog drafts, wisdom extraction (ExtractWisdom).",
+      "description_ja": "",
+      "version": "1.0.1.31"
+    },
+    {
+      "name": "StoryFilm",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/StoryFilm",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Turns a story markdown file into a narrated animated film, a new reading format where the listener is read to and sees the story as it is told: beats from paragraphs, a bible so every character and place looks the same in every shot, one painting per beat in one style, ElevenLabs narration in the story's voice with word timings, a HyperFrames film with camera moves, dissolves, scene breaks, a caption line and title cards, read back and verified. USE WHEN animated reading, story film, film this story, animate this story, illustrated audiobook, narrated story video, turn this story into a movie, storyboard this story, paint the shots, render the story film. NOT FOR the principal's own recordings, argument-first video essays, one-off motion graphics (HyperFrames), single illustrations (Art), writing the story itself (WriteStory).",
+      "description_ja": "",
+      "version": "1.0.1.20"
+    },
+    {
       "name": "strava-automation",
       "source": "composio-awesome",
       "path": "composio-skills/strava-automation",
@@ -16084,6 +16647,16 @@
       "categories": [],
       "description": "Automate Streamtime tasks via Rube MCP (Composio). Always search tools first for current schemas.",
       "description_ja": ""
+    },
+    {
+      "name": "Stripe",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/Stripe",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Runs Stripe billing operations via the Stripe SDK and, when configured, an admin dashboard's cached endpoints: products, prices, subscriptions, MRR and revenue, customers, payments, refunds, coupons, disputes. USE WHEN Stripe, subscriptions, billing, MRR, revenue, customers, invoices, refund, coupon, payment link, charges, subscriber count, earnings. NOT FOR newsletter-platform subscribers billed outside Stripe.",
+      "description_ja": "",
+      "version": "1.0.1.4"
     },
     {
       "name": "structured-autonomy-generate",
@@ -16111,6 +16684,16 @@
       "categories": [],
       "description": "Structured Autonomy Planning Prompt",
       "description_ja": ""
+    },
+    {
+      "name": "StudioLights",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/StudioLights",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Controls Aputure and amaran studio lights via the amaran Desktop WebSocket API: named scenes, per-light brightness and color temp, save the current state. USE WHEN lights recording, lights normal, recording lights, set lights for recording, studio lights, light scene, dim the key light, set the lights, lights too bright, save this lighting, green screen lights. NOT FOR house/Hue lights or thermostat (a home-control skill), studio audio, or video editing.",
+      "description_ja": "",
+      "version": "1.0.1.3"
     },
     {
       "name": "subagent-driven-development",
@@ -16154,9 +16737,9 @@
       "path": "LifeOS/install/skills/SuggestSkills",
       "invocation": "auto",
       "categories": [],
-      "description": "Discover WHICH new skills you should create, from your own work history plus your satisfaction/frustration signals. Read-only and proposal-only: it surfaces recurring pain that no existing skill, loop, or workflow covers, then hands you a ranked shortlist to build with CreateSkill. It never creates or edits a skill itself. Frustration is a first-class signal (a topic can look 'covered' while you keep hitting the same wall inside it), so it reads low ratings and recurrence markers, not just session topics. USE WHEN should I create a skill, what skills do I need, suggest skills, skill gap, based on my recent work, am I missing a skill, what should I build. NOT FOR creating/validating/testing/optimizing an individual skill (use CreateSkill) — this only decides WHAT to build, not how.",
+      "description": "Proposes which new skills to build from work history and frustration signals; read-only, it hands a ranked shortlist to CreateSkill. USE WHEN should I create a skill, what skills do I need, suggest skills, skill gap, based on my recent work, am I missing a skill, what should I build. NOT FOR creating, validating, or optimizing an individual skill (CreateSkill).",
       "description_ja": "",
-      "version": "1.0.0"
+      "version": "1.0.2.3"
     },
     {
       "name": "supabase-rls-policies",
@@ -16184,6 +16767,16 @@
       "categories": [],
       "description": "Automate Superchat tasks via Rube MCP (Composio). Always search tools first for current schemas.",
       "description_ja": ""
+    },
+    {
+      "name": "Superior",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/Superior",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Thinking skill for big problems that swaps the solver: reads the scope it was given, infers the scope the asker most likely means, maps that, then asks how a vastly smarter, fully informed intelligence with none of our habits or invented limits would do it, and turns every gap between its approach and ours into a change we can make. Built for large scope (how a whole system is implemented, an architecture, a strategy); when the intended scope is unclear or too small, a short interview settles it first. USE WHEN superior, how would a smarter intelligence do this, what would a genius or superintelligence do, if you knew everything, are we thinking too small, best possible approach, how should this whole system be built, analyze how this big thing is implemented. NOT FOR constraint teardown (FirstPrinciples), many options (BeCreative), attacking a plan (RedTeam).",
+      "description_ja": "",
+      "version": "1.0.0.7"
     },
     {
       "name": "supportbee-automation",
@@ -16280,11 +16873,10 @@
       "source": "pai-packs",
       "path": "LifeOS/install/skills/SystemsThinking",
       "invocation": "auto",
-      "context": "fork",
       "categories": [],
-      "description": "Structural analysis of complex systems — Iceberg model, Causal Loop feedback diagrams, archetype matching, Meadows leverage points, and concept maps — grounded in the premise that behavior is generated by structure. USE WHEN systems thinking, causal loop, feedback loops, archetypes, leverage points, iceberg model, fix the system, why does this keep happening, recurring problem, second-order effects. NOT FOR incident causal chains (use RootCauseAnalysis).",
+      "description": "Structural analysis of complex systems — Iceberg model, Causal Loop feedback diagrams, archetype matching, Meadows leverage points, concept maps, and DSRP reads (distinctions, systems, relationships, perspectives) — grounded in the premise that behavior is generated by structure. USE WHEN systems thinking, causal loop, feedback loops, archetypes, leverage points, iceberg model, DSRP, whose perspective is missing, what are we not seeing, fix the system, why does this keep happening, recurring problem, second-order effects. NOT FOR incident causal chains (use RootCauseAnalysis).",
       "description_ja": "",
-      "version": "1.0.7"
+      "version": "1.0.2.0"
     },
     {
       "name": "taggun-automation",
@@ -16413,9 +17005,9 @@
       "path": "LifeOS/install/skills/Telos",
       "invocation": "auto",
       "categories": [],
-      "description": "Dual-context skill: Personal TELOS reads and updates goals, beliefs, narratives, strategies, and more with timestamped backups; Project TELOS analyzes .md/.csv directories for dependency chains, bottlenecks, and alignment, generating reports, narrative points, or dashboards. USE WHEN Telos, life goals, projects, dependencies, update TELOS, narrative points, McKinsey report, dashboard, what am I wrong about, life frames, mental models. NOT FOR conversational constitutional review (use Interview).",
+      "description": "Personal TELOS reads and updates goals, beliefs, narratives, and strategies with timestamped backups; Project TELOS analyzes .md/.csv directories for dependencies, bottlenecks, and alignment; StateDelta shows current state against ideal state as a terminal read and a shared visual; CourseCorrect gives a superintelligent verdict on what to start, stop and double down on from TELOS, real activity and where the world is heading. USE WHEN Telos, sd, state delta, current vs ideal state, how far am I from my ideal state, what should I be doing that I'm not, what should I stop doing, course correct, am I working on the right things, life goals, projects, dependencies, update TELOS, narrative points, McKinsey report, dashboard, what am I wrong about, life frames, mental models. NOT FOR conversational constitutional review (Interview).",
       "description_ja": "Telos",
-      "version": "1.0.46"
+      "version": "1.0.3.7"
     },
     {
       "name": "teltel-automation",
@@ -16561,9 +17153,9 @@
       "path": "LifeOS/install/skills/ThreatModel",
       "invocation": "auto",
       "categories": [],
-      "description": "Defensive threat modeling and risk management for your own estate — map where sensitive data lives across your asset graph, run compromise scenarios (what a hacked asset exposes, its blast radius, how you'd respond), and maintain a persistent risk register with likelihood×impact scoring, owners, mitigations, and review cadence via a deterministic CLI. All real data stays in your private USER tree; this skill is code only. USE WHEN threat model, threat modeling, risk register, risk assessment, what if X got hacked, compromise scenario, blast radius, sensitive data map, where is our sensitive data, data classification, risk review, add a risk, accept a risk, security risk posture. NOT FOR active pentesting or exploitation (use an offensive-security skill), world-scale futures stress-testing of ideas (use WorldThreatModel), or executing incident response (use your incident-response runbooks — this skill plans them).",
+      "description": "Defensive threat modeling of your own estate: sensitive-data map, trust boundaries, compromise scenarios, a scored risk register via CLI. USE WHEN run a full security audit, security audit, how exposed am I, threat model, risk register, risk assessment, external risk assessment, era, comprehensive risk assessment, cra, external attack surface, how do we look from the outside, what if X got hacked, compromise scenario, blast radius, sensitive data map, data classification, add a risk, accept a risk, injection surfaces, trust boundaries, lethal trifecta. NOT FOR pentesting (a private-only offensive skill), futures or stress-testing an idea (RedTeam, Research), running IR.",
       "description_ja": "",
-      "version": "1.0.1"
+      "version": "1.0.5.0"
     },
     {
       "name": "ticketmaster-automation",
@@ -16770,9 +17362,9 @@
       "path": "LifeOS/install/skills/Trim",
       "invocation": "auto",
       "categories": [],
-      "description": "Reduces an always-on LifeOS context file that has grown too big via a human-gated pass — deterministic GC of stale entries first, then semantic merges and relocations — never dropping a directive and committing every change reversibly. USE WHEN /trim, trim the context, trim OPERATIONAL_RULES, this file is too big, reduce a doctrine file, prune an always-loaded file, fold the proposal inbox, shrink CLAUDE.md or DA_IDENTITY. NOT FOR general code refactoring, trimming video or audio media (use AudioEditor for audio files), or removing AI writing patterns from prose.",
+      "description": "Shrinks an always-on LifeOS context file through a human-gated pass: deterministic GC of stale entries, then semantic merges and relocations, never dropping a directive. USE WHEN /trim, trim the context, trim PREFERENCES, this file is too big, reduce a doctrine file, prune an always-loaded file, fold the proposal inbox, shrink CLAUDE.md or DA_IDENTITY. NOT FOR code refactoring, trimming audio or video media (AudioEditor for audio), removing AI patterns from prose.",
       "description_ja": "",
-      "version": "1.0.4"
+      "version": "1.0.1.6"
     },
     {
       "name": "tripadvisor-content-api-automation",
@@ -16865,7 +17457,7 @@
       "path": "skills/typescript-mcp-server-generator",
       "invocation": "auto",
       "categories": [],
-      "description": "Generate a complete MCP server project in TypeScript using the MCP TypeScript SDK v2 (@modelcontextprotocol/server) with tools, resources, and proper configuration",
+      "description": "Use this skill when the user wants to create a new Model Context Protocol (MCP) server in TypeScript or Node.js. Also use it to expose TypeScript code, an API, or a database to AI clients as MCP tools. The skill makes an npm project with the MCP TypeScript SDK 2.x, Vitest tests, and client configuration. Do not use it for an MCP client or for a server in another language.",
       "description_ja": ""
     },
     {
@@ -16950,6 +17542,16 @@
       "description_ja": ""
     },
     {
+      "name": "Unify",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/Unify",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Harmony analysis across any set of inputs (systems, rules, skills, goals, documents, plans), defaulting to all of LifeOS and its subcomponents when none are named. Extracts each input's core principles and ultimate aim, maps where they reinforce, pull in productive tension, duplicate, or work against each other, runs FirstPrinciples, Superior and SystemsThinking (plus other thinking skills as fit) to find the real conflicts, and recommends ranked changes that bring the whole into unity. Read-only; recommends, never edits. USE WHEN unify, harmonize, harmony check, are these in harmony, are these working against each other, do these conflict, where do these contradict, coherence check, unify LifeOS, is LifeOS coherent, are my systems fighting each other, alignment across components, bring these into unity. NOT FOR attacking one plan (RedTeam), feedback loops of one system (SystemsThinking), trimming prompt rules (BitterLessonEngineering), climbing one target (HillClimb), editing personal goals (use Telos).",
+      "description_ja": "",
+      "version": "1.0.0.4"
+    },
+    {
       "name": "unione-automation",
       "source": "composio-awesome",
       "path": "composio-skills/unione-automation",
@@ -17027,9 +17629,9 @@
       "path": "LifeOS/install/skills/Upgrade",
       "invocation": "auto",
       "categories": [],
-      "description": "Improve LifeOS from what the best practitioners are shipping around AI harnesses — Anthropic first (changelogs, docs, releases), then trusted creators, trending repos, and the system's own reflections — extracting concrete techniques and filtering them against verified current state so nothing already-done or rejected is re-recommended. USE WHEN upgrade, system upgrade, check Anthropic, new Claude features, algorithm upgrade, LifeOS upgrade, mine reflections.",
+      "description": "Improve LifeOS from what the best practitioners are shipping around AI harnesses — Anthropic first (changelogs, docs, releases), then trusted creators, trending repos, and the system's own reflections — extracting concrete techniques and filtering them against verified current state so nothing already-done or rejected is re-recommended; also digests AI industry news, tracks AI competitors, and watches peer personal agents for features worth adding. USE WHEN upgrade, system upgrade, check Anthropic, new Claude features, algorithm upgrade, LifeOS upgrade, mine reflections, upgrade models, update models, latest models, model freshness, model profiles, which model for what, AI news, what's new in AI, smol.ai, AINews, Wes Roth, competitor tracking, what are OpenAI and Google doing, agent watch, aw, what are other agents doing, peer agents, Hermes Agent, features our agent should add. NOT FOR mining one piece of content (Harvest), releases or repo ops, or security news (SecurityUpdates).",
       "description_ja": "",
-      "version": "1.1.26"
+      "version": "1.0.6.6"
     },
     {
       "name": "Uploadcare Automation",
@@ -17086,6 +17688,16 @@
       "categories": [],
       "description": "Use when starting any conversation - establishes how to find and use skills, requiring skill invocation before ANY response including clarifying questions",
       "description_ja": ""
+    },
+    {
+      "name": "USStats",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/USStats",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Query the configured long-run US almanac (90+ annual series on economy, debt, cost of living, health, crime, family, trust, energy, many back to the 1940s: trends, verdicts, movers, correlations, freshness vs source datasets), and pull 66 current indicators from FRED, EIA and Treasury into the local US-Common-Metrics dataset for a 10y/5y/2y/1y read of the economy now. USE WHEN usstats, US stats, US indicators, long-run US trends, is X getting better or worse in America, US crime trend, wage trend, inflation history, correlate US indicators, compare decades, is the usstats data fresh, how is the economy, economic overview, economic metrics, economic trends, GDP, inflation, unemployment, gas prices, mortgage rates, FRED, US metrics, refresh data, refresh the economic data, refresh US-Common-Metrics. NOT FOR pathogen surveillance, personal finances or investments, rebuilding or publishing the almanac site itself, refreshing our data sites (DataRefresh).",
+      "description_ja": "",
+      "version": "1.0.2.4"
     },
     {
       "name": "v-development",
@@ -17206,6 +17818,26 @@
       "description_ja": ""
     },
     {
+      "name": "VideoEssay",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/VideoEssay",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Turns content plus a stance into a video essay narrated by the DA, any post, idea or feature plus a length into a short DA-narrated explainer video, or the author's own audio reading of their blog post (a recording or their voice clone) into a finished video of that post, with scripted visuals rendered on HyperFrames, presence layer, rendered and read back. USE WHEN video essay, explainer video, short video about this post, N-minute video of my blog post, make a video about this, respond to this video, argue against this in a video, debate this, video response, DA video, narrated video, turn this essay into a video, react to this interview, make a video from my audio, I recorded myself reading the post, turn this post into a video, video from my voice clone, audio to video. NOT FOR the user's camera footage or clips, audio-only cleanup (AudioEditor), one-off animation (HyperFrames).",
+      "description_ja": "",
+      "version": "1.0.4.0"
+    },
+    {
+      "name": "Vigil",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/Vigil",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Front door to Vigil, the always-on monitoring layer: every subsystem and scheduled job logs events in one format, a five-minute tick routes them by severity to a text, the digest, or the dashboard, and this skill reads or feeds that log. USE WHEN what is going on, what's happening right now, anything I should know, vigil, vigil status, is the tick alive, heartbeat, post an event, log this to vigil, emit an event, pending digest, what got held, install vigil, vigil policy. NOT FOR filing a complaint about a system (Errata), standing questions and their answers (the Socrates ledger), or the vulnerability registry itself (Achilles).",
+      "description_ja": "",
+      "version": "1.0.1.8"
+    },
+    {
       "name": "virustotal-automation",
       "source": "composio-awesome",
       "path": "composio-skills/virustotal-automation",
@@ -17233,14 +17865,24 @@
       "description_ja": ""
     },
     {
+      "name": "Visualize",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/Visualize",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Visualizes anything at all and never declines — a codebase, a physical setup, a timeline, a process, finances, a comparison, a concept, a URL, a dataset — as a short console summary plus a designed HTML page, every fact labelled with where it came from (a file quote, a URL, the principal's words, or general knowledge). USE WHEN visualize, visualize this, visualize my <anything>, visualize <project>, show me this visually, draw it, map it, lay it out, how does X work, explain this architecture, map this system, system map, architecture map, what are the moving parts, draw my setup, show me my plan, walk me through this codebase, diagram this project or ISA. NOT FOR a standalone generated illustration or header image with no visualize ask (Art), rendering an ISA page (ISA), turning session output into an artifact (HTML), or hand-drawn sketches (Excalidraw).",
+      "description_ja": "",
+      "version": "1.0.2.9"
+    },
+    {
       "name": "Vitals",
       "source": "pai-packs",
       "path": "LifeOS/install/skills/Vitals",
       "invocation": "auto",
       "categories": [],
-      "description": "macOS system performance diagnostics — see how the machine is running and what's slowing it down: CPU/GPU/memory/energy hogs, thermal throttling, memory and swap pressure, disk usage, Spotlight indexing, launchd/startup load, via a deterministic read-only CLI with known-process interpretation (kernel_task, WindowServer, mds_stores). USE WHEN mac slow, system slow, what's slowing down my mac, computer is slow, what's eating CPU, CPU usage, GPU usage, what's using the GPU, memory pressure, RAM usage, swap, runaway process, fans loud, mac running hot, thermal throttling, system health, check my mac, how's my system running, top processes, energy hogs, activity monitor, startup items, launch agents load, system taxed. NOT FOR network/wifi diagnostics, website or deployed-app health monitoring, or security scanning.",
+      "description": "macOS performance diagnostics via a read-only CLI (CPU/GPU/memory hogs, throttling, swap, disk) and an approval-gated cleanup of unused apps and their leftovers. USE WHEN mac slow, system slow, what's slowing down my mac, computer is slow, what's eating CPU, CPU usage, GPU usage, what's using the GPU, memory pressure, RAM usage, swap, runaway process, fans loud, mac running hot, thermal throttling, system health, check my mac, how's my system running, top processes, energy hogs, activity monitor, startup items, launch agents load, system taxed, mac cleanup, clean up my mac, unused apps, apps I never use, uninstall leftovers, remove an app completely, junk in privacy permissions, stale login items. NOT FOR network/wifi, deployed-app health, or security scanning.",
       "description_ja": "",
-      "version": "1.0.0"
+      "version": "1.0.2.2"
     },
     {
       "name": "vscode-ext-commands",
@@ -17295,6 +17937,16 @@
       "categories": [],
       "description": "Automate Wakatime tasks via Rube MCP (Composio). Always search tools first for current schemas.",
       "description_ja": ""
+    },
+    {
+      "name": "WastewaterCA",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/WastewaterCA",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Pull California population-level pathogen surveillance from CDC NWSS and CDPH/CHHS Open Data — SARS-CoV-2, Influenza A/B, RSV, Mpox, Norovirus, H5, Candida auris from CA wastewater plants, statewide or for a configured region. Intents: GetCovidData (CDC viral activity level per site, week-over-week trend), GetWastewaterData (multi-pathogen panel). Leads clinical 4-7 days. USE WHEN wastewater, California COVID, viral load, COVID status, COVID levels near me, flu data, RSV, pathogen tracking, outbreak monitoring. NOT FOR national or non-CA surveillance.",
+      "description_ja": "",
+      "version": "1.0.3.4"
     },
     {
       "name": "wati-automation",
@@ -17352,6 +18004,15 @@
       "description_ja": "Web Design Reviewer"
     },
     {
+      "name": "web-performance-investigation",
+      "source": "github-awesome-copilot",
+      "path": "skills/web-performance-investigation",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Audit web performance experiments and choose a first optimization from traces. Use for matched control and treatment runs, startup and readiness critical paths, Web Vitals tradeoffs, or lazy-loading decisions. Distinguishes causal evidence from release or smoke comparisons. Not a tool-specific guide to capturing traces.",
+      "description_ja": ""
+    },
+    {
       "name": "webapp-testing",
       "source": "anthropics-skills",
       "path": "skills/webapp-testing",
@@ -17367,10 +18028,10 @@
       "path": "LifeOS/install/skills/Webdesign",
       "invocation": "auto",
       "categories": [],
-      "description": "Design and integrate web interfaces via three paths: DirectDesign (write design inline with Anthropic frontend-design philosophy — the default workhorse), native /design + /design-sync Claude Code commands (preferred for code integration and design-system sync), or ClaudeDesign (drive claude.ai/design through Interceptor — experimental visual-review fallback). USE WHEN web design, UI design, create prototype, design system, design sync, redesign site, mockup, landing page, dashboard design, design-to-code, frontend design, polish UI, design audit, brutalist/editorial/retro UI. NOT FOR illustrations/logos (use Art) or video (use Remotion).",
+      "description": "Designs and integrates web interfaces via DirectDesign (inline, Anthropic frontend-design philosophy, the default) or NativeDesign (/design artboards plus /design-sync design-system sync). USE WHEN web design, UI design, artboards, design variants, create prototype, design system, design sync, redesign site, mockup, landing page, dashboard design, design-to-code, frontend design, polish UI, design audit, brutalist/editorial/retro UI. NOT FOR illustrations/logos (Art), video (HyperFrames).",
       "description_ja": "",
       "license": "Complete terms in LICENSE.txt",
-      "version": "1.2.3"
+      "version": "1.0.3.10"
     },
     {
       "name": "Webex Automation",
@@ -17546,6 +18207,16 @@
       "description_ja": ""
     },
     {
+      "name": "Workflows",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/Workflows",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Authors and operates Workflows v2 definitions through the `workflow` CLI: scaffold a definition, validate it until clean, graph it, run it locally, put a schedule on it, link workflows with after triggers or workflow steps, and inspect definitions and runs. USE WHEN new workflow, create a workflow, make a workflow, I want a workflow for, workflow for doing this, define a workflow, remind me, set a reminder, follow up on, check back on, scheduled task, recurring job, schedule this, run this every, run it nightly, run workflow, run the workflow, link these workflows, chain workflows, run after, when this finishes run, validate workflow, workflow graph, list workflows, what workflows do I have, did the workflow run, pause workflow. NOT FOR the inventory of everything LifeOS runs, missing or orphaned jobs and acknowledgements (use Workflows.ts in LIFEOS/WORKFLOWS), Cloudflare Worker deploys (Cloudflare), or building a whole skill (CreateSkill).",
+      "description_ja": "",
+      "version": "1.0.1.8"
+    },
+    {
       "name": "workiom-automation",
       "source": "composio-awesome",
       "path": "composio-skills/workiom-automation",
@@ -17614,9 +18285,19 @@
       "path": "LifeOS/install/skills/WriteStory",
       "invocation": "auto",
       "categories": [],
-      "description": "Scaffolding that helps a writer build a story they already want to tell — fills in structure, hidden wound, theme, and prose from the writer's own material across seven narrative layers, deriving the spine from their notes as proposals they ratify. Bans generic AI patterns; scales short story to multi-book series. USE WHEN write story, fiction, novel, chapter, story bible, character arc, plot outline, creative writing, worldbuilding, draft story, help me write my story, develop my novel, layer my story, build out my book, I have notes for a story. NOT FOR narrative summaries of real content.",
+      "description": "Scaffolds a story the writer already wants to tell, deriving structure, wound, theme, and prose from their own notes across seven narrative layers, short story to series. USE WHEN write story, fiction, novel, chapter, story bible, character arc, plot outline, creative writing, worldbuilding, draft story, help me write my story, develop my novel, layer my story, build out my book, I have notes for a story. NOT FOR narrative summaries of real content, or voice audits and AI-pattern cleanup (Writing).",
       "description_ja": "",
-      "version": "1.1.10"
+      "version": "1.0.3.8"
+    },
+    {
+      "name": "Writing",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/Writing",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Authors and assembles prose from the principal's material, audits AI patterns, and scores with Pangram. USE WHEN assemble a transcript, shape dictated notes, organize rough spoken material, write as me, write in my voice, sound like me, this does not sound like me, fix the voice, remove AI-isms, audit writing, clean up AI writing, check for AI patterns, sound less like AI, show me the draft, preview the article, open the draft properly. NOT FOR detection only (DetectAI), fiction (WriteStory), placing a finished blog post, or writing social posts.",
+      "description_ja": "",
+      "version": "1.0.3.9"
     },
     {
       "name": "writing-plans",
@@ -17635,6 +18316,16 @@
       "categories": [],
       "description": "Use when creating new skills, editing existing skills, or verifying skills work before deployment",
       "description_ja": "Writing Skills"
+    },
+    {
+      "name": "X",
+      "source": "pai-packs",
+      "path": "LifeOS/install/skills/X",
+      "invocation": "auto",
+      "categories": [],
+      "description": "Runs all X (Twitter) operations via X API v2 and the xurl CLI: post tweets and threads with media, publish X Articles, search, fetch bookmarks, sweep new bookmarks into idea-issues with LifeOS Upgrade analysis, look up profiles, read tweets. USE WHEN post to X, tweet, post thread, search X, search Twitter, X bookmarks, fetch bookmarks, pull bookmarks, check bookmarks, twitter bookmarks, what have I bookmarked, bookmarks for upgrades, tb, bookmark sweep, bookmark ideas, read tweet, X article, X profile, Twitter profile, lookup user, who is on X, authorize X. NOT FOR posting the same content to several platforms at once, writing social copy, Instagram/LinkedIn/TikTok data (Research, through treg per its Rules.md § Platforms), bulk reads beyond what the X API plan allows (use your own exported data or a data product X licenses).",
+      "description_ja": "",
+      "version": "1.0.4.12"
     },
     {
       "name": "x-twitter-scraper",
