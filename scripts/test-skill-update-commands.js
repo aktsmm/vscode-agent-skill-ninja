@@ -118,6 +118,8 @@ async function scenario({
   cancelRecoveryCheck,
   reviewRecovery = false,
 }) {
+  // 固定 SHA の fixture を使い回すので、snapshot を前の場面から持ち越さない
+  updates.clearSkillSnapshotCache();
   const commands = new Map();
   const installed = [];
   const installedRenamed = [];
@@ -1190,8 +1192,8 @@ async function main() {
   assert.strictEqual(result.requests, 2);
   assert.strictEqual(
     await result.repeat(),
-    4,
-    "a later invocation must fetch a fresh snapshot",
+    3,
+    "a later invocation re-reads the branch head and reuses the immutable tree",
   );
   const changed = entry("changed");
   changed.meta.sourceRevision.contentSha = "d".repeat(40);

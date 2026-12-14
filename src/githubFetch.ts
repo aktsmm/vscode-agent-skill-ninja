@@ -1,5 +1,6 @@
 import { createHash } from "crypto";
 import { resolveGitHubTokenAfterFailure } from "./githubAuth";
+import { recordGitHubResponse } from "./githubUsage";
 import {
   classifyGitHubFailure,
   type GitHubFailureKind,
@@ -250,7 +251,9 @@ export async function fetchGitHubWithTimeout(
   }, timeoutMs);
 
   try {
-    return await fetch(url, { ...init, signal: controller.signal });
+    const response = await fetch(url, { ...init, signal: controller.signal });
+    recordGitHubResponse(url, response);
+    return response;
   } catch (error) {
     if (timedOut) {
       // 分類器が transient と見分けられるよう code を付けて再 throw する

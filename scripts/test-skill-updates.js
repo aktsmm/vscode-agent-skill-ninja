@@ -46,6 +46,8 @@ vm.runInNewContext(
 );
 const {
   createSkillRevisionResolver,
+  clearSkillSnapshotCache,
+  listSnapshotDirectory,
   classifySkillUpdate,
   findRenamedSkillRevision,
   readSkillRemoteFiles,
@@ -88,6 +90,8 @@ const routes = () => ({
   ]),
 });
 function mock(values, expectedSignal) {
+  // 固定 SHA の fixture を使い回すので、snapshot を前の場面から持ち越さない
+  clearSkillSnapshotCache();
   const calls = [];
   const request = async (url, options) => {
     calls.push(url);
@@ -544,6 +548,86 @@ async function main() {
   );
   assert.equal(remoteFiles.sizes.get("SKILL.md"), 12);
   assert.equal(remoteFiles.sizes.has("unknown-size.bin"), false);
+
+  const snapshotMock = mock({
+    "commits/feature%2Ftest": commit(),
+    [`git/trees/${rootSha}?recursive=1`]: tree(rootSha, [
+      entry("skills", "tree", hash("e")),
+      entry("skills/example", "tree", folderSha),
+      { ...entry("skills/example/SKILL.md", "blob", blobSha), size: 5 },
+      entry("skills/example/assets", "tree", hash("1")),
+      entry("skills/example/assets/a.txt", "blob", hash("2")),
+      entry("skills/example/links", "tree", hash("3")),
+      { ...entry("skills/example/links/shortcut", "blob", hash("4")), mode: "120000" },
+    ]),
+  });
+  const snapshotFolder = await createSkillRevisionResolver(
+    "test-token",
+    undefined,
+    snapshotMock.request,
+  )(target);
+  assert.equal(snapshotMock.calls.length, 2);
+  const listed = listSnapshotDirectory(
+    "Owner",
+    "Repo",
+    snapshotFolder.commitSha,
+    "skills/example",
+  );
+  assert.deepEqual(
+    [...listed.map((item) => [item.name, item.type])].sort(),
+    [
+      ["SKILL.md", "file"],
+      ["assets", "dir"],
+      ["links", "dir"],
+    ],
+  );
+  assert.equal(
+    listed.find((item) => item.name === "SKILL.md").download_url,
+    `https://raw.githubusercontent.com/Owner/Repo/${commitSha}/skills/example/SKILL.md`,
+  );
+  assert.deepEqual(
+    [
+      ...listSnapshotDirectory(
+        "Owner",
+        "Repo",
+        commitSha,
+        "skills/example/assets",
+      ).map((item) => item.name),
+    ],
+    ["a.txt"],
+  );
+  assert.equal(
+    listSnapshotDirectory("Owner", "Repo", commitSha, "skills/example/links"),
+    undefined,
+    "a symlink needs the Contents API to resolve its target",
+  );
+  assert.equal(
+    listSnapshotDirectory("Owner", "Repo", commitSha, "skills/missing"),
+    undefined,
+  );
+  assert.equal(
+    listSnapshotDirectory("Owner", "Repo", hash("9"), "skills/example"),
+    undefined,
+  );
+  const fromSnapshot = await readSkillRemoteFiles(
+    snapshotFolder,
+    "test-token",
+    undefined,
+    async () => {
+      throw new Error("the snapshot must make this request unnecessary");
+    },
+  );
+  assert.deepEqual([...fromSnapshot.files.keys()].sort(), [
+    "SKILL.md",
+    "assets/a.txt",
+    "links/shortcut",
+  ]);
+  assert.equal(fromSnapshot.sizes.get("SKILL.md"), 5);
+  clearSkillSnapshotCache();
+  assert.equal(
+    listSnapshotDirectory("Owner", "Repo", commitSha, "skills/example"),
+    undefined,
+  );
   const fileRequests = [];
   const fileRequest = async (url, requestOptions) => {
     fileRequests.push({ url, token: requestOptions.token });

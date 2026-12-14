@@ -14,6 +14,9 @@ Module._load = function patchedLoad(request, parent, isMain) {
   if (request === "vscode") {
     return {};
   }
+  if (request === "./githubUsage") {
+    return { recordGitHubResponse() {} };
+  }
   if (request === "./githubResponse") {
     if (!githubResponseModule) {
       githubResponseModule = requireTypeScriptModule(

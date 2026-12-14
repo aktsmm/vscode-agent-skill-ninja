@@ -8,6 +8,7 @@ import { encodeGitRef } from "./sourceRefs";
 import { synchronizeSkillGitignore } from "./gitignoreManager";
 import {
   createSkillRevisionResolver,
+  listSnapshotDirectory,
   readSkillRemoteFiles,
   type SkillDownloadTarget,
   type SkillSourceRevision,
@@ -589,15 +590,21 @@ async function downloadDirectory(
     `[Skill Ninja] Downloading directory: ${owner}/${repo}/${remotePath} (branch: ${branch}, depth: ${depth})`,
   );
 
-  const entries = await listGitHubDirectory(
-    owner,
-    repo,
-    remotePath,
-    branch,
-    token,
-    undefined,
-    signal,
-  );
+  // pinned は commit 固定なので、解決済みの tree から一覧を作れれば API を呼ばない
+  const snapshotEntries = pinned
+    ? listSnapshotDirectory(owner, repo, branch, remotePath)
+    : undefined;
+  const entries =
+    snapshotEntries ??
+    (await listGitHubDirectory(
+      owner,
+      repo,
+      remotePath,
+      branch,
+      token,
+      undefined,
+      signal,
+    ));
   console.log(`[Skill Ninja] Found ${entries.length} entries`);
 
   // ファイルとディレクトリを分離し、ファイルを先にダウンロード

@@ -7,6 +7,7 @@ import {
   GitHubResponseError,
   isGitHubResponseError,
 } from "./githubResponse";
+import type { GitHubDirectoryEntry } from "./githubDirectoryTraversal";
 
 export interface SkillSourceRevision {
   owner: string;
@@ -114,12 +115,125 @@ interface TreeEntry {
   path: string;
   sha: string;
   type: "tree" | "blob" | "commit";
+  mode: string;
   size?: number;
 }
 
 interface Tree {
   entries: TreeEntry[];
   truncated: boolean;
+}
+
+/**
+ * commit と tree は SHA で内容が決まるので、同じ値を API で取り直さない。
+ * 大きい repo の tree を抱え込まないよう、少数だけ新しい順に保持する。
+ */
+const MAX_SNAPSHOT_TREES = 4;
+const MAX_SNAPSHOT_COMMITS = 64;
+const snapshotTrees = new Map<string, Tree>();
+const snapshotRootByCommit = new Map<string, string>();
+
+function snapshotKey(owner: string, repo: string, id: string): string {
+  return `${owner.toLowerCase()}/${repo.toLowerCase()}@${id.toLowerCase()}`;
+}
+
+function rememberSnapshot(
+  owner: string,
+  repo: string,
+  commitSha: string,
+  rootSha: string,
+  rootTree: Tree,
+): void {
+  const treeKey = snapshotKey(owner, repo, rootSha);
+  snapshotTrees.delete(treeKey);
+  snapshotTrees.set(treeKey, rootTree);
+  snapshotRootByCommit.set(snapshotKey(owner, repo, commitSha), rootSha);
+  while (snapshotTrees.size > MAX_SNAPSHOT_TREES) {
+    const oldest = snapshotTrees.keys().next().value;
+    if (oldest === undefined) {
+      break;
+    }
+    snapshotTrees.delete(oldest);
+  }
+  while (snapshotRootByCommit.size > MAX_SNAPSHOT_COMMITS) {
+    const oldest = snapshotRootByCommit.keys().next().value;
+    if (oldest === undefined) {
+      break;
+    }
+    snapshotRootByCommit.delete(oldest);
+  }
+}
+
+function getSnapshotTree(
+  owner: string,
+  repo: string,
+  commitSha: string,
+): Tree | undefined {
+  const rootSha = snapshotRootByCommit.get(
+    snapshotKey(owner, repo, commitSha),
+  );
+  const tree = rootSha
+    ? snapshotTrees.get(snapshotKey(owner, repo, rootSha))
+    : undefined;
+  return tree && !tree.truncated ? tree : undefined;
+}
+
+export function clearSkillSnapshotCache(): void {
+  snapshotTrees.clear();
+  snapshotRootByCommit.clear();
+}
+
+/**
+ * 解決済みの commit の tree から、1 つのフォルダ直下の一覧を Contents API と同じ形で返す。
+ * tree に無い・symlink を含む・tree が途中で切れている場合は undefined を返し、
+ * 呼び出し側は従来どおり API で取得する。
+ */
+export function listSnapshotDirectory(
+  owner: string,
+  repo: string,
+  commitSha: string,
+  dirPath: string,
+): GitHubDirectoryEntry[] | undefined {
+  if (!sha(commitSha)) {
+    return undefined;
+  }
+  const tree = getSnapshotTree(owner, repo, commitSha);
+  if (!tree) {
+    return undefined;
+  }
+  const dir = dirPath.replace(/^\/+|\/+$/g, "");
+  const prefix = dir ? `${dir}/` : "";
+  if (dir && !tree.entries.some((e) => e.path === dir && e.type === "tree")) {
+    return undefined;
+  }
+
+  const children: GitHubDirectoryEntry[] = [];
+  for (const entry of tree.entries) {
+    if (!entry.path.startsWith(prefix)) {
+      continue;
+    }
+    const name = entry.path.slice(prefix.length);
+    if (!name || name.includes("/")) {
+      continue;
+    }
+    if (entry.type === "tree") {
+      children.push({ name, type: "dir", download_url: null });
+    } else if (entry.type === "blob") {
+      if (entry.mode === "120000") {
+        return undefined;
+      }
+      children.push({
+        name,
+        type: "file",
+        download_url: `https://raw.githubusercontent.com/${owner}/${repo}/${commitSha}/${entry.path
+          .split("/")
+          .map(encodeURIComponent)
+          .join("/")}`,
+      });
+    }
+  }
+  // 空の tree は実在しない（git は空フォルダを持たない）ので、不整合とみなして API に任せる
+  return children.length > 0 ? children : undefined;
 }
 
 function parseTree(
@@ -166,6 +280,7 @@ function parseTree(
       path: entry.path,
       sha: entry.sha.toLowerCase(),
       type: entry.type as TreeEntry["type"],
+      mode: entry.mode as string,
       ...(typeof entry.size === "number" ? { size: entry.size } : {}),
     };
   });
@@ -244,11 +359,12 @@ export function createSkillRevisionResolver(
             throw failure();
           }
           const rootSha = commit.commit.tree.sha.toLowerCase();
-          return {
-            commitSha: commit.sha.toLowerCase(),
-            rootSha,
-            tree: await tree(base, rootSha, true),
-          };
+          const commitSha = commit.sha.toLowerCase();
+          const rootTree =
+            snapshotTrees.get(snapshotKey(owner, repo, rootSha)) ??
+            (await tree(base, rootSha, true));
+          rememberSnapshot(owner, repo, commitSha, rootSha, rootTree);
+          return { commitSha, rootSha, tree: rootTree };
         })();
         snapshots.set(key, snapshot);
       }
@@ -256,7 +372,7 @@ export function createSkillRevisionResolver(
       assertActive(signal);
       let selected: TreeEntry | undefined =
         target.remotePath === ""
-          ? { path: "", sha: current.rootSha, type: "tree" }
+          ? { path: "", sha: current.rootSha, type: "tree", mode: "040000" }
           : undefined;
       if (target.remotePath && current.tree.truncated) {
         let parentSha = current.rootSha;
@@ -539,6 +655,27 @@ export async function readSkillRemoteFiles(
     };
   }
   assertActive(signal);
+  const snapshot = getSnapshotTree(target.owner, target.repo, target.commitSha);
+  if (snapshot) {
+    const prefix = target.remotePath ? `${target.remotePath}/` : "";
+    const blobs = snapshot.entries.filter(
+      (entry) => entry.type === "blob" && entry.path.startsWith(prefix),
+    );
+    return {
+      files: new Map(
+        blobs.map((entry) => [entry.path.slice(prefix.length), entry.sha]),
+      ),
+      sizes: new Map(
+        blobs
+          .filter(
+            (entry): entry is TreeEntry & { size: number } =>
+              entry.size !== undefined,
+          )
+          .map((entry) => [entry.path.slice(prefix.length), entry.size]),
+      ),
+      truncated: false,
+    };
+  }
   const response = await request(
     `https://api.github.com/repos/${target.owner.toLowerCase()}/${target.repo.toLowerCase()}/git/trees/${target.contentSha.toLowerCase()}?recursive=1`,
     { accept: "application/vnd.github.v3+json", token, retry: { signal } },

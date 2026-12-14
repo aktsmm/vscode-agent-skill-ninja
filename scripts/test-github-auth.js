@@ -115,6 +115,9 @@ Module._load = function patchedLoad(request, parent, isMain) {
   if (request === "./i18n") {
     return i18nMock;
   }
+  if (request === "./githubUsage") {
+    return { recordGitHubResponse() {} };
+  }
   if (request === "./githubAuth" && githubAuthModule) {
     return githubAuthModule;
   }

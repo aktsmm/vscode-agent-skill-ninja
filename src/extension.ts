@@ -204,6 +204,7 @@ import {
 import { isGitHubResponseError } from "./githubResponse";
 import { createAuthRecovery } from "./authRecovery";
 import { resetGitHubSsoCache } from "./githubFetch";
+import { formatGitHubUsageSummary } from "./githubUsage";
 import {
   getSourceIndexUpdateRetryEntries,
   runSourceIndexUpdateBatch,
@@ -6823,6 +6824,7 @@ Add examples here
       if (githubAuth.source === "secret") {
         lines.push("GitHub Auth Help : skillNinja.clearGitHubToken");
       }
+      lines.push(`GitHub API Usage : ${formatGitHubUsageSummary()}`);
 
       const rejectedSharedSources = getLastRejectedSharedSources();
       if (rejectedSharedSources.length > 0) {

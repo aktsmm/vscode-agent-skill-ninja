@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Installing And Updating Skills Uses Far Fewer GitHub API Calls** - A skill installed from a resolved commit no longer calls the Contents API once per folder: the file list is derived from the repository tree that the update check already fetched, and the files are downloaded from raw.githubusercontent.com as before. The tree for a skill's file list is also reused instead of being fetched again, and an unchanged repository tree is reused when the update check runs again. Folders that contain symbolic links, or a tree that GitHub truncated, still use the Contents API. Verified on aktsmm/Agent-Skills: the derived listing matched the Contents API for every folder checked / 解決済みの commit からスキルをインストールするとき、フォルダごとに Contents API を呼ばなくなりました。ファイル一覧は更新確認で取得済みのリポジトリ tree から作り、ファイル本体はこれまでどおり raw.githubusercontent.com から取得します。スキルのファイル一覧用の tree の再取得をやめ、更新確認を繰り返すときは変更のないリポジトリ tree を再利用します。シンボリックリンクを含むフォルダと、GitHub が途中で切った tree は引き続き Contents API を使います。aktsmm/Agent-Skills で、導出した一覧が確認した全フォルダで Contents API と一致することを確認しました。
+
+### Added
+
+- **GitHub API Usage In Skill State** - Skill State now prints `GitHub API Usage`: the number of API calls made in this window by endpoint (contents, trees, commits, repos, search), raw downloads (which do not use the API quota), and the last remaining/limit and reset time reported by GitHub / Skill State に `GitHub API Usage` を表示します。このウィンドウで行った API 呼び出し数をエンドポイント別（contents、trees、commits、repos、search）に、API の枠を使わない raw ダウンロード数、GitHub が最後に返した残り回数・上限・リセット時刻を示します。
+
+### Fixed
+
+- **Partial Install Warning Names The Rate Limit** - When some files of a skill could not be downloaded because of the GitHub rate limit, the warning now says so, shows when the limit resets, mentions a slow gh CLI when that was the cause, and advises reinstalling after the reset, instead of only saying that some files are missing (#32) / GitHub のレート制限でスキルの一部のファイルを取得できなかったとき、ファイルが足りないとだけ表示せず、レート制限が原因であること、リセット時刻、gh CLI の遅延が原因だった場合はその旨を表示し、リセット後の再インストールを案内します（#32）。
+
 ## [0.9.69] - 2026-12-02
 
 ### Fixed

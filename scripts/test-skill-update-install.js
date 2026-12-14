@@ -433,6 +433,40 @@ async function main() {
       env.unchanged();
     });
   }
+  await test("fresh pinned install lists the skill from the resolved tree", async (env) => {
+    const blob = (name, digit) => ({
+      path: `${skill.path}/${name}`,
+      sha: digit.repeat(40),
+      type: "blob",
+      mode: "100644",
+    });
+    env.state.revisionEntries = [
+      treeEntry,
+      blob("SKILL.md", "1"),
+      blob("new.txt", "2"),
+      {
+        path: `${skill.path}/assets`,
+        sha: "3".repeat(40),
+        type: "tree",
+        mode: "040000",
+      },
+      blob("assets/nested.txt", "4"),
+    ];
+    const result = await env.runFresh();
+    assert.equal(result.status, "ok");
+    assert.ok(
+      env.requests.every((url) => !url.includes("/contents/")),
+      "a resolved tree makes the Contents API unnecessary",
+    );
+    const installed = path.join(env.rootPath, result.installedPath);
+    assert.ok(fs.existsSync(path.join(installed, "SKILL.md")));
+    assert.equal(
+      fs.readFileSync(path.join(installed, "new.txt"), "utf8"),
+      "upstream companion",
+    );
+    assert.ok(fs.existsSync(path.join(installed, "assets", "nested.txt")));
+    assert.ok(env.requests.slice(2).every((url) => url.includes(sha)));
+  });
   for (const failure of [403, 404, 429, 500, "malformed", "network"]) {
     await test(`revision ${failure} preserves legacy install without a baseline`, async (env) => {
       env.state.fetchHook = (url) => {

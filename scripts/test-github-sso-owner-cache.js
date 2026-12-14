@@ -16,6 +16,9 @@ Module._load = function patchedLoad(request, parent, isMain) {
   if (request === "vscode") {
     return {};
   }
+  if (request === "./githubUsage") {
+    return { recordGitHubResponse() {} };
+  }
   if (request === "./githubAuth") {
     return {
       resolveGitHubTokenAfterFailure: async (_failedToken, alreadyTried) => {
