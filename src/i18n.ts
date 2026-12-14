@@ -172,6 +172,8 @@ const jaMessages = {
     'スキル "{0}" のインストールが完了していません。SKILL.md の内容を取得できなかったため、仮の内容だけが保存されています。',
   installPartial:
     'スキル "{0}" の一部のファイルを取得できませんでした。SKILL.md は正常にインストールされています。',
+  installPartialRateLimitAdvice:
+    "リセット後に再インストールすると、残りのファイルを取得できます。",
   installTargetConflictPrompt:
     'インストール先フォルダ "{0}" は別のソース ({1}) のスキルが使用中です。上書きすると既存フォルダとローカルの変更は削除され、ソース {2} の内容で入れ直します。続行しますか？',
   installTargetUnknownOwner: "不明",
@@ -617,6 +619,8 @@ const enMessages: MessageDictionary = {
     'Skill "{0}" was not installed completely. SKILL.md content could not be downloaded, so only placeholder text was saved.',
   installPartial:
     'Some files for skill "{0}" could not be downloaded. SKILL.md was installed successfully.',
+  installPartialRateLimitAdvice:
+    "Reinstall after the limit resets to fetch the remaining files.",
   installTargetConflictPrompt:
     'The install folder "{0}" is already used by a skill from another source ({1}). Overwriting deletes the existing folder and any local changes, then reinstalls it from source {2}. Continue?',
   installTargetUnknownOwner: "unknown",
@@ -1130,6 +1134,8 @@ export const messages = {
   actionRemoveSkill: () => localize("actionRemoveSkill"),
   installIncomplete: (name: string) => localize("installIncomplete", name),
   installPartial: (name: string) => localize("installPartial", name),
+  installPartialRateLimitAdvice: () =>
+    localize("installPartialRateLimitAdvice"),
   installTargetConflictPrompt: (
     folderName: string,
     existingSource: string,

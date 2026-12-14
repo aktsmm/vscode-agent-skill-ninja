@@ -90,11 +90,15 @@ function createResponse({
   statusText = "OK",
   json,
   text,
+  headers = {},
 }) {
   return {
     ok,
     status,
     statusText,
+    headers: {
+      get: (name) => headers[name.toLowerCase()] ?? null,
+    },
     async json() {
       return json;
     },
@@ -116,6 +120,7 @@ function createResponse({
 function loadModule(options = {}) {
   const moduleExports = {};
   const errorMessages = options.errorMessages || [];
+  const warningMessages = options.warningMessages || [];
   const executedCommands = options.executedCommands || [];
   const openedUrls = options.openedUrls || [];
   const skillIndex = options.skillIndex || { skills: [], sources: [] };
@@ -157,7 +162,8 @@ function loadModule(options = {}) {
         errorMessages.push(args);
         return options.errorMessageChoice;
       },
-      async showWarningMessage() {
+      async showWarningMessage(message) {
+        warningMessages.push(message);
         return undefined;
       },
       async showInformationMessage() {
@@ -171,6 +177,7 @@ function loadModule(options = {}) {
       },
     },
     env: {
+      language: "en",
       async openExternal(uri) {
         openedUrls.push(uri.toString());
         return true;
@@ -233,6 +240,22 @@ function loadModule(options = {}) {
         });
       }
 
+      if (
+        url ===
+        "https://raw.githubusercontent.com/MicrosoftDocs/Agent-Skills/main/skills/rate-limited-skill/SKILL.md"
+      ) {
+        return createResponse({
+          text: [
+            "---",
+            "name: rate-limited-skill",
+            "description: Skill whose directory listing hits the rate limit",
+            "---",
+            "",
+            "# Rate Limited Skill",
+          ].join("\n"),
+        });
+      }
+
       return createResponse({
         ok: false,
         status: 404,
@@ -266,6 +289,10 @@ function loadModule(options = {}) {
               `Skill "${name}" was not installed completely.`,
             installPartial: (name) =>
               `Some files for skill "${name}" could not be downloaded.`,
+            installPartialRateLimitAdvice: () => "Reinstall after reset.",
+            githubRateLimitReason: () => "GitHub API rate limit exceeded",
+            githubRateLimitResetAt: (resetAt) => `retry after ${resetAt}`,
+            ghCliTimeoutRateLimitHint: () => "gh CLI was slow.",
             installTargetUnknownOwner: () => "unknown",
             installTargetConflictOverwrite: () => "Overwrite",
             installTargetConflictPrompt: (folder, existing, incoming) =>
@@ -280,6 +307,7 @@ function loadModule(options = {}) {
         return {
           getGitHubToken: async () => options.token,
           hasStoredGitHubToken: async () => options.hasStoredToken === true,
+          getLastGhCliFailure: () => options.ghCliFailure,
         };
       }
       if (request === "./installedSkillIndex") {
@@ -335,6 +363,18 @@ function loadModule(options = {}) {
                 ok: false,
                 status: 403,
                 statusText: "Forbidden",
+              });
+            }
+
+            if (
+              url ===
+              "https://api.github.com/repos/MicrosoftDocs/Agent-Skills/contents/skills/rate-limited-skill?ref=main"
+            ) {
+              return createResponse({
+                ok: false,
+                status: 429,
+                statusText: "Too Many Requests",
+                headers: { "x-ratelimit-reset": "1797233110" },
               });
             }
 
@@ -542,6 +582,34 @@ async function main() {
     console.log(
       "PASS installSkill recovers primary SKILL.md when directory listing fails",
     );
+
+    const rateLimitWarnings = [];
+    const { installSkill: rateLimitedInstall } = loadModule({
+      warningMessages: rateLimitWarnings,
+      ghCliFailure: "timeout",
+    });
+    const rateLimitedResult = await rateLimitedInstall(
+      {
+        name: "rate-limited-skill",
+        source: "MicrosoftDocs/Agent-Skills",
+        path: "skills/rate-limited-skill",
+        categories: [],
+        description: "Skill whose directory listing hits the rate limit",
+        url: "https://github.com/MicrosoftDocs/Agent-Skills/tree/main/skills/rate-limited-skill",
+        rawUrl:
+          "https://raw.githubusercontent.com/MicrosoftDocs/Agent-Skills/main/skills/rate-limited-skill/SKILL.md",
+      },
+      makeUri(tmp),
+      { globalStorageUri: makeUri(path.join(tmp, "storage")) },
+    );
+    assert.strictEqual(rateLimitedResult.status, "partial");
+    assert.strictEqual(rateLimitWarnings.length, 1);
+    assert.match(rateLimitWarnings[0], /could not be downloaded/);
+    assert.match(rateLimitWarnings[0], /rate limit exceeded \(retry after /);
+    assert.match(rateLimitWarnings[0], /gh CLI was slow/);
+    assert.match(rateLimitWarnings[0], /Reinstall after reset/);
+
+    console.log("PASS partial install warning names the rate limit cause");
 
     await assert.rejects(
       installSkill(

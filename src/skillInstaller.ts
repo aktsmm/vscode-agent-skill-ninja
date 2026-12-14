@@ -13,7 +13,12 @@ import {
   type SkillSourceRevision,
 } from "./skillUpdates";
 import { isJapanese, messages } from "./i18n";
-import { getGitHubToken, hasStoredGitHubToken } from "./githubAuth";
+import {
+  getGitHubToken,
+  getLastGhCliFailure,
+  hasStoredGitHubToken,
+} from "./githubAuth";
+import { formatSourceIndexResetAt } from "./sourceIndexUpdatePresentation";
 import {
   needsRepair,
   normalizeInstalledSkillSource,
@@ -80,6 +85,35 @@ export interface SkillInstallFailure {
   message: string;
   kind: SkillInstallFailureKind;
   path?: string;
+  /** rate-limit のとき、GitHub が返したリセット時刻 (ISO) */
+  resetAt?: string;
+}
+
+function getErrorResetAt(error: unknown): string | undefined {
+  return isGitHubResponseError(error) ? error.resetAt : undefined;
+}
+
+/** 一部のファイルだけ取れなかったときに、rate limit が原因なら理由とリセット時刻を示す */
+function buildPartialInstallWarning(
+  skillName: string,
+  failures: readonly SkillInstallFailure[],
+): string {
+  const base = messages.installPartial(skillName);
+  const rateLimited = failures.find((failure) => failure.kind === "rate-limit");
+  if (!rateLimited) {
+    return base;
+  }
+
+  const reason = rateLimited.resetAt
+    ? `${messages.githubRateLimitReason()} (${messages.githubRateLimitResetAt(
+        formatSourceIndexResetAt(rateLimited.resetAt, vscode.env.language),
+      )})`
+    : messages.githubRateLimitReason();
+  const ghHint =
+    getLastGhCliFailure() === "timeout"
+      ? ` ${messages.ghCliTimeoutRateLimitHint()}`
+      : "";
+  return `${base} ${reason}.${ghHint} ${messages.installPartialRateLimitAdvice()}`;
 }
 
 /**
@@ -482,9 +516,10 @@ async function downloadDirectory(
     message: string,
     kind: SkillInstallFailureKind,
     failurePath?: string,
+    resetAt?: string,
   ) => {
     errors.push(message);
-    failures.push({ message, kind, path: failurePath });
+    failures.push({ message, kind, path: failurePath, resetAt });
   };
 
   // GitHub のファイル名はディレクトリ区切りを含みうる。
@@ -586,7 +621,12 @@ async function downloadDirectory(
     } catch (error) {
       const msg = `Failed to download file ${entry.name}: ${error instanceof Error ? error.message : String(error)}`;
       console.error(`[Skill Ninja] ${msg}`);
-      recordFailure(msg, classifySkillInstallFailure(error), entry.name);
+      recordFailure(
+        msg,
+        classifySkillInstallFailure(error),
+        entry.name,
+        getErrorResetAt(error),
+      );
     }
   }
 
@@ -644,7 +684,12 @@ async function downloadDirectory(
     } catch (error) {
       const msg = `Failed to download directory ${entry.name}: ${error instanceof Error ? error.message : String(error)}`;
       console.error(`[Skill Ninja] ${msg}`);
-      recordFailure(msg, classifySkillInstallFailure(error), entry.name);
+      recordFailure(
+        msg,
+        classifySkillInstallFailure(error),
+        entry.name,
+        getErrorResetAt(error),
+      );
       // サブディレクトリのエラーは致命的ではない - 続行
     }
   }
@@ -1738,9 +1783,10 @@ async function installSkillCore(
     message: string,
     kind: SkillInstallFailureKind,
     failurePath?: string,
+    resetAt?: string,
   ) => {
     downloadErrors.push(message);
-    downloadFailures.push({ message, kind, path: failurePath });
+    downloadFailures.push({ message, kind, path: failurePath, resetAt });
   };
 
   const skillsRootUri = resolveSkillsRootUri(workspaceUri, targetRoot?.rootUri);
@@ -1986,7 +2032,12 @@ async function installSkillCore(
                 options?.signal,
               );
         if (primary?.ok) {
-          recordInstallFailure(errorMsg, failureKind, remotePath);
+          recordInstallFailure(
+            errorMsg,
+            failureKind,
+            remotePath,
+            getErrorResetAt(error),
+          );
         } else if (
           failureKind === "not-found" &&
           primary?.failure.kind === "not-found"
@@ -2240,7 +2291,9 @@ async function reportInstallResult(
 
   if (result.status === "partial") {
     if (options.interactive) {
-      vscode.window.showWarningMessage(messages.installPartial(skill.name));
+      vscode.window.showWarningMessage(
+        buildPartialInstallWarning(skill.name, result.failures),
+      );
     }
     return undefined;
   }
