@@ -208,8 +208,20 @@ try {
 ### 6. Marketplace 公開
 
 ```bash
-npx vsce publish --packagePath artifacts/vsix/agent-skill-ninja-X.X.X.vsix  # Marketplace に公開
+npx vsce publish --packagePath artifacts/vsix/agent-skill-ninja-X.X.X.vsix  # Marketplace に公開（PAT）
 ```
+
+#### Trusted Publishing（OIDC、PAT 不要）
+
+グローバル Azure DevOps PAT は 2027-01-27 に使えなくなるので、通常はこちらで公開する。Marketplace の publisher `yamapan` に、`aktsmm/vscode-agent-skill-ninja` の `publish.yml` を対象にしたポリシー（`agent-skill-ninja release`）を作成済みで、2026-12-14 に `Last used` が更新されて有効になった。ワークフロー名を変えるとポリシーが外れる。
+
+1. ローカルで品質 gate、VSIX の作成・検査・install 検証を済ませる。
+2. `gh release create vX.Y.Z <vsix> ...` で VSIX を Release asset に載せる（ワークフローは Release asset を取得して公開するため、この経路では Release が先になる）。
+3. `gh workflow run publish.yml -R aktsmm/vscode-agent-skill-ninja --ref master -f tag=vX.Y.Z` を実行し、`gh run watch` で成功を確認する。
+4. 失敗して Marketplace に載らなかった場合は、`gh release edit vX.Y.Z --draft` で Release を非公開へ戻してから原因を直す。
+5. 公開完了は、下の「成果物のハッシュで行う」3 経路照合で判定する。
+
+認証の証明は、公開済みの版を指定した実行では不十分（2026-12-14 は `already exists` で失敗しつつポリシーが有効化されただけ）。**未公開の版を実際に公開できた時点**を初回の成功とし、それまでは `VSCE_PAT`（2027-01-13 失効）を残す。成功したら PAT を失効し、User 環境変数 `VSCE_PAT` を削除する。
 
 対象バージョンの publish が `already exists` を返した場合、そのバージョンは Marketplace 側で公開済みと扱ってよい。ただし Marketplace metadata は反映遅延することがあるため、GitHub Release、VSIX asset、必要なら後続の `vsce show` で別経路確認を続ける（2026-05-11 / GitHub Copilot）。
 
