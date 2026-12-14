@@ -1,0 +1,44 @@
+name: Publish to Marketplace
+
+# Publishes the VSIX that was already built and verified locally and attached to a GitHub Release.
+# Authentication is Marketplace Trusted Publishing (OIDC); no PAT is stored anywhere.
+# The workflow file name is part of the Marketplace policy, so do not rename this file.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag whose VSIX asset is published (for example v0.9.71)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Download the verified VSIX from the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*.vsix' --dir vsix
+
+      - name: Check that the VSIX version matches the tag
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          vsix=$(ls vsix/*.vsix)
+          actual=$(unzip -p "$vsix" extension/package.json | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).version')
+          test "$actual" = "${TAG#v}"
+          sha256sum "$vsix"
+
+      - name: Publish with Trusted Publishing
+        run: npx --yes @vscode/vsce@4 publish --packagePath vsix/*.vsix --oidc
