@@ -178,6 +178,16 @@ export function isGitHubQuotaLow(now: number = Date.now()): boolean {
   return remaining <= Math.max(10, Math.floor(limit * 0.01));
 }
 
+/** 観測した枠がまだリセットされていないとき、そのリセット時刻（ISO）を返す */
+export function getGitHubQuotaResetAt(
+  now: number = Date.now(),
+): string | undefined {
+  if (resetAt === undefined || Date.parse(resetAt) <= now) {
+    return undefined;
+  }
+  return resetAt;
+}
+
 /** Skill State など診断出力向けの 1 行 */
 export function formatGitHubUsageSummary(
   snapshot: GitHubUsageSnapshot = getGitHubUsageSnapshot(),

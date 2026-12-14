@@ -204,7 +204,11 @@ import {
 import { isGitHubResponseError } from "./githubResponse";
 import { createAuthRecovery } from "./authRecovery";
 import { resetGitHubSsoCache } from "./githubFetch";
-import { formatGitHubUsageSummary, isGitHubQuotaLow } from "./githubUsage";
+import {
+  formatGitHubUsageSummary,
+  getGitHubQuotaResetAt,
+  isGitHubQuotaLow,
+} from "./githubUsage";
 import {
   getSourceIndexUpdateRetryEntries,
   runSourceIndexUpdateBatch,
@@ -363,20 +367,28 @@ function formatRateLimitStoppedSuffix(
     getLastGhCliFailure() === "timeout"
       ? ` ${messages.ghCliTimeoutRateLimitHint()}`
       : "";
+  const resetAt = getGitHubQuotaResetAt();
+  const resetNote = resetAt
+    ? ` ${
+        isJapanese()
+          ? `リセット時刻: ${formatSourceIndexResetAt(resetAt, vscode.env.language)}。`
+          : `The limit resets at ${formatSourceIndexResetAt(resetAt, vscode.env.language)}.`
+      }`
+    : "";
 
   if (count <= 0) {
     return `${
       isJapanese()
         ? "（GitHub の rate limit に達しました。リセット後に再実行してください）"
         : " (GitHub rate limit reached; retry after it resets)"
-    }${cause}`;
+    }${resetNote}${cause}`;
   }
 
   return `${
     isJapanese()
       ? `（GitHub の rate limit に達したため残り ${count} 件は未試行です。リセット後に再実行してください）`
       : ` (${count} remaining skill(s) not attempted because the GitHub rate limit was reached; retry after it resets)`
-  }${cause}`;
+  }${resetNote}${cause}`;
 }
 
 interface BulkInstallItem {

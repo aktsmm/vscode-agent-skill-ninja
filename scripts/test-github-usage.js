@@ -27,6 +27,7 @@ const {
   resetGitHubUsage,
   formatGitHubUsageSummary,
   isGitHubQuotaLow,
+  getGitHubQuotaResetAt,
   resetGitHubQuota,
 } = moduleExports;
 
@@ -118,6 +119,15 @@ quota(11, 60, future);
 assert.equal(isGitHubQuotaLow(), false);
 quota(1, 5000, Math.floor(Date.now() / 1000) - 10);
 assert.equal(isGitHubQuotaLow(), false, "a passed reset makes the old count stale");
+assert.equal(getGitHubQuotaResetAt(), undefined, "a passed reset is not shown");
+resetGitHubUsage();
+assert.equal(getGitHubQuotaResetAt(), undefined, "nothing observed yet");
+quota(500, 5000, future);
+assert.equal(
+  getGitHubQuotaResetAt(),
+  new Date(future * 1000).toISOString(),
+  "the pending reset time is exposed for stop messages",
+);
 resetGitHubUsage();
 
 console.log("PASS github usage counter");

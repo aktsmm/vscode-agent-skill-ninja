@@ -193,6 +193,7 @@ function harness() {
       },
     },
     env: {
+      language: "en",
       openExternal: async (uri) => {
         state.events.push("external");
         state.external.push(uri);
@@ -235,6 +236,7 @@ function harness() {
       ),
     ...loadSrcModule("./bulkInstall"),
     ...loadSrcModule("./githubUsage"),
+    formatSourceIndexResetAt: (resetAt) => `RESET<${resetAt}>`,
     ...loadSrcModule("./bulkRetry"),
     ...loadSrcModule("./issueReport"),
     isJapanese: () => false,
@@ -425,6 +427,32 @@ async function main() {
       /resets\).*Cause: slow gh CLI\.$/i,
     );
     assert.equal(state.api.formatRateLimitStoppedSuffix(2, false), "");
+
+    const usage = loadSrcModule("./githubUsage");
+    const resetSeconds = Math.floor(Date.now() / 1000) + 1800;
+    usage.recordGitHubResponse("https://api.github.com/repos/o/r/commits/main", {
+      status: 200,
+      headers: {
+        get: (name) =>
+          ({
+            "x-ratelimit-remaining": "5",
+            "x-ratelimit-limit": "5000",
+            "x-ratelimit-reset": String(resetSeconds),
+          })[name.toLowerCase()] ?? null,
+      },
+    });
+    try {
+      assert.match(
+        state.api.formatRateLimitStoppedSuffix(2, true),
+        new RegExp(
+          `not attempted.*resets at RESET<${new Date(resetSeconds * 1000).toISOString()}>\\.`,
+          "i",
+        ),
+        "the stop message tells when the limit resets",
+      );
+    } finally {
+      usage.resetGitHubUsage();
+    }
   });
 
   await test("actual extension: rate limit during auto retry stops further retry actions", async () => {
