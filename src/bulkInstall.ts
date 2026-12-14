@@ -96,6 +96,10 @@ export async function runBulkInstallPlan<TItem>(
     if (isCancelled()) {
       return outcomes;
     }
+    if (options.isQuotaLow?.()) {
+      // 再試行も API を使うので、残り枠が少ないときは始めない（手動の再試行は残る）
+      return outcomes;
+    }
 
     options.reportProgress(options.retryMessage(options.label(outcome.item)));
     const retried = await attempt(outcome.item, {

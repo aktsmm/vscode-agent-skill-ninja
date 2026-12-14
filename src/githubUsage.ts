@@ -44,7 +44,20 @@ let byCategory = createCounts();
 let remaining: number | undefined;
 let limit: number | undefined;
 let resetAt: string | undefined;
+let quotaObservedAt = 0;
 let since = new Date().toISOString();
+
+const QUOTA_OBSERVATION_TTL_MS = 5 * 60 * 1000;
+/**
+ * 残り回数は最後に使った認証の枠を指す。認証が変わったら、前の枠の値で
+ * 一括操作を止めないよう、残り回数だけを捨てる（呼び出し数の集計は残す）。
+ */
+export function resetGitHubQuota(): void {
+  remaining = undefined;
+  limit = undefined;
+  resetAt = undefined;
+  quotaObservedAt = 0;
+}
 
 export function classifyGitHubUsageUrl(
   url: string,
@@ -118,6 +131,7 @@ export function recordGitHubResponse(
   );
   if (nextRemaining !== undefined) {
     remaining = nextRemaining;
+    quotaObservedAt = Date.now();
     limit = readNumberHeader(response.headers, "x-ratelimit-limit") ?? limit;
     const reset = readNumberHeader(response.headers, "x-ratelimit-reset");
     if (reset !== undefined && reset > 0) {
@@ -142,18 +156,20 @@ export function resetGitHubUsage(): void {
   apiCalls = 0;
   notModified = 0;
   byCategory = createCounts();
-  remaining = undefined;
-  limit = undefined;
-  resetAt = undefined;
+  resetGitHubQuota();
   since = new Date().toISOString();
 }
 
 /**
  * 残り枠が少ないとき true。一括操作が枠を 0 まで使い切らず、他のツールの分を残して止まるために使う。
- * リセット時刻を過ぎていれば、古い残り回数は判断に使わない。
+ * 止まっている間は新しい応答が来ず値が更新されないので、観測から一定時間たった値は使わない
+ * （次の 1 回が通り、その応答で値が更新される）。リセット時刻を過ぎた値も使わない。
  */
 export function isGitHubQuotaLow(now: number = Date.now()): boolean {
   if (remaining === undefined || limit === undefined) {
+    return false;
+  }
+  if (now - quotaObservedAt > QUOTA_OBSERVATION_TTL_MS) {
     return false;
   }
   if (resetAt !== undefined && Date.parse(resetAt) <= now) {

@@ -27,6 +27,7 @@ const {
   resetGitHubUsage,
   formatGitHubUsageSummary,
   isGitHubQuotaLow,
+  resetGitHubQuota,
 } = moduleExports;
 
 const api = "https://api.github.com/repos/o/r";
@@ -103,6 +104,14 @@ quota(51, 5000, future);
 assert.equal(isGitHubQuotaLow(), false);
 quota(50, 5000, future);
 assert.equal(isGitHubQuotaLow(), true);
+assert.equal(
+  isGitHubQuotaLow(Date.now() + 6 * 60 * 1000),
+  false,
+  "an old observation must not block forever; the next request refreshes it",
+);
+resetGitHubQuota();
+assert.equal(isGitHubQuotaLow(), false, "a changed credential drops the old quota");
+assert.equal(getGitHubUsageSnapshot().remaining, undefined);
 quota(10, 60, future);
 assert.equal(isGitHubQuotaLow(), true, "the unauthenticated limit keeps a floor");
 quota(11, 60, future);

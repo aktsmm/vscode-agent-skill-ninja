@@ -150,6 +150,23 @@ async function main() {
     assert.deepStrictEqual(Array.from(outcomes[2].failureKinds), ["rate-limit"]);
   });
 
+  await test("a low remaining quota skips the automatic retry pass", async () => {
+    const attempts = [];
+    let low = false;
+    const { options } = createPlanOptions({ isQuotaLow: () => low });
+    const outcomes = await runBulkInstallPlan(
+      [{ label: "a" }],
+      async (item) => {
+        attempts.push(item.label);
+        low = true;
+        return { status: "failed", retryable: true, unsafeSkips: 0 };
+      },
+      options,
+    );
+    assert.deepStrictEqual(Array.from(attempts), ["a"]);
+    assert.strictEqual(outcomes[0].retryable, true, "left for a manual retry");
+  });
+
   await test("a rate limit during auto retry stops later retries", async () => {
     const attempts = [];
     const { options } = createPlanOptions();

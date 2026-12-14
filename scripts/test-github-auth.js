@@ -108,6 +108,7 @@ const i18nMock = {
 };
 
 const originalLoad = Module._load;
+let quotaResets = 0;
 Module._load = function patchedLoad(request, parent, isMain) {
   if (request === "vscode") {
     return vscodeMock;
@@ -116,7 +117,12 @@ Module._load = function patchedLoad(request, parent, isMain) {
     return i18nMock;
   }
   if (request === "./githubUsage") {
-    return { recordGitHubResponse() {} };
+    return {
+      recordGitHubResponse() {},
+      resetGitHubQuota() {
+        quotaResets += 1;
+      },
+    };
   }
   if (request === "./githubAuth" && githubAuthModule) {
     return githubAuthModule;
@@ -349,6 +355,23 @@ async function main() {
       token: "env-token",
       source: "env",
     });
+  });
+
+  await test("changing the resolved credential drops the previous quota reading", async () => {
+    process.env.GH_TOKEN = "quota-token-a";
+    await auth.resolveGitHubToken();
+    const afterFirst = quotaResets;
+    await auth.resolveGitHubToken();
+    assert.strictEqual(quotaResets, afterFirst, "same credential keeps the quota");
+    process.env.GH_TOKEN = "quota-token-b";
+    await auth.resolveGitHubToken();
+    assert.strictEqual(quotaResets, afterFirst + 1);
+    await auth.resolveGitHubToken({ excludeSources: ["env"] });
+    assert.strictEqual(
+      quotaResets,
+      afterFirst + 1,
+      "a fallback walk past a failing credential must not decide ownership",
+    );
   });
 
   await test("GH_TOKEN wins over GITHUB_TOKEN", async () => {

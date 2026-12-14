@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
 import { messages } from "./i18n";
+import { resetGitHubQuota } from "./githubUsage";
 
 export type GitHubTokenSource = "secret" | "config" | "env" | "gh-cli" | "none";
 
@@ -537,6 +538,30 @@ function getEnvToken(): string | undefined {
 /** SecretStorage / 環境変数 / gh CLI / 互換設定 の順でトークンを解決 */
 export async function resolveGitHubToken(
   options: ResolveGitHubTokenOptions = {},
+): Promise<{
+  token: string | undefined;
+  source: GitHubTokenSource;
+}> {
+  const resolved = await resolveGitHubTokenFromSources(options);
+  // 失敗した資格情報を飛ばす探索中の呼び出しでは、枠の持ち主が入れ替わるので判定に使わない
+  if (!options.excludeSources?.length) {
+    noteResolvedToken(resolved.token);
+  }
+  return resolved;
+}
+
+let lastResolvedToken: string | undefined;
+
+/** 使う資格情報が変わったら、前の資格情報の残り回数で一括操作を止めないよう捨てる */
+function noteResolvedToken(token: string | undefined): void {
+  if (token !== lastResolvedToken) {
+    lastResolvedToken = token;
+    resetGitHubQuota();
+  }
+}
+
+async function resolveGitHubTokenFromSources(
+  options: ResolveGitHubTokenOptions,
 ): Promise<{
   token: string | undefined;
   source: GitHubTokenSource;
