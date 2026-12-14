@@ -234,6 +234,7 @@ function harness() {
         ({ kind }) => kind === "transport" || kind === "server-error",
       ),
     ...loadSrcModule("./bulkInstall"),
+    ...loadSrcModule("./githubUsage"),
     ...loadSrcModule("./bulkRetry"),
     ...loadSrcModule("./issueReport"),
     isJapanese: () => false,
