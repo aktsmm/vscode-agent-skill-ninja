@@ -62,7 +62,9 @@ applyTo: "**/resources/skill-index.json"
 - 未指定のときだけ repo 名ベースの legacy 判定へ落ちる。この判定は rename で黙って外れるため、プリセット source では依存しない
 - `skill-md` 以外を指定した source は `scripts/update-preset-index.js` で再生成できない（SKILL.md が 0 件のとき明示的に失敗する）。その場合は拡張機能側から更新する
 - スキルの `invocation` / `argumentHint` / `context` は SKILL.md の frontmatter から生成される。手で書かない。`path` の直後に置く（末尾へ足すと全エントリの直前行にカンマが入り diff が倍になる）
-- スクリプトが組織の SAML 強制（Tree API の 403）で止まる場合、`GITHUB_TOKEN` / `GH_TOKEN` を外した匿名実行なら通ることがある（公開 repo のみ）
+- スクリプトが Tree API の 403 で止まるときは、原因を切り分ける。組織の SAML 強制なら、`GITHUB_TOKEN` / `GH_TOKEN` を外した匿名実行なら通ることがある（公開 repo のみ）。匿名の 60 回/時が尽きたのが原因なら逆に通らず、`$env:GH_TOKEN = (gh auth token)` を**そのコマンドの process にだけ**設定して実行し、終わったら削除する（`audit-skill-installability.js` も匿名だと `Falling back to main ... HTTP 403` を出して精度が落ちるので同様）
+- `update-preset-index.js` は `version` / `lastUpdated` と `package.nls*.json` の版情報（Skill Index 版・Last Updated・Skills 件数）を更新しない。再生成後に手で揃え、`retiredSources` が残っていることも確認する（`test-update-preset-index.js` が一致を検査する）
+- 監査が上流の削除で `missing raw path` になったら、その source を `SKILL_NINJA_SOURCES` で再生成する。ファイル名の大文字小文字が違う `Skill.md` が、スキルではなくワークフロー文書として SKILL.md 扱いされ誤登録されるときは（検出は大文字小文字を区別しない）、その source に `excludePaths` を足して再生成する
 - 上流の増減を混ぜずにフィールドだけ足したいときは、再生成結果から既存エントリへ該当フィールドだけ移し、`version` と `lastUpdated` は変えない（ソース単位の再生成と同じ扱い）
 
 ## 更新時のチェックリスト
@@ -71,6 +73,7 @@ applyTo: "**/resources/skill-index.json"
 - [ ] 個人リポジトリが含まれていないか
 - [ ] バージョン番号を更新したか
 - [ ] lastUpdated を現在の日付に更新したか
+- [ ] `package.nls.json` / `package.nls.ja.json` の Skill Index 版・日付・Skills 件数を揃えたか
 
 ## ソース削除時の対応
 
