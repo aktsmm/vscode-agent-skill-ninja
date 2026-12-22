@@ -4161,17 +4161,15 @@ export function activate(
       assess: (target) =>
         assessUninstall(target, index, {
           folderName: resolveSkillFolderName,
+          // そのフォルダ自体が管理ルートの場合も、中のスキルが別に並ぶ
           rootsInside: (skillDir) =>
             roots
-              .filter(
+              .filter((root) => isInsidePath(skillDir, root.rootPath))
+              .map(
                 (root) =>
-                  root.rootPath !== skillDir &&
-                  isInsidePath(skillDir, root.rootPath),
-              )
-              .map((root) =>
-                path.relative(skillDir, root.rootPath).replace(/\\/g, "/"),
-              )
-              .filter(Boolean),
+                  path.relative(skillDir, root.rootPath).replace(/\\/g, "/") ||
+                  ".",
+              ),
           detectEdits: async (skillDir, meta) =>
             isGitHubQuotaLow()
               ? "unverified"

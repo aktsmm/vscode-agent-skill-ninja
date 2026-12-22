@@ -56,6 +56,8 @@ export function pinnedRevision(
     : undefined;
 }
 
+const SPECIAL = "special-file";
+
 /**
  * 中身の控えと、独立したメタを持つ内側のスキルを調べる。
  * 更新日時ではなく内容で比べるので、同じ内容の書き直しは変化とみなさない
@@ -82,6 +84,14 @@ async function scanSkillDir(
     }
     if (relative && entry.name === ".skill-meta.json") {
       result.nested.push(relative);
+    }
+    // 名前付きパイプなどは読むと止まるので開かない
+    if (!entry.isFile()) {
+      const link = await fs
+        .readlink(path.join(root, child))
+        .catch(() => undefined);
+      result.files.push(link === undefined ? `${child}:${SPECIAL}` : `${child}:${link}`);
+      continue;
     }
     const content = await fs
       .readFile(path.join(root, child))
@@ -170,6 +180,9 @@ export async function assessUninstall(
   // 独自の使いどころは、後で入れ直すと消えるので編集とみなす
   if (deps.hasUnsavedEdits(target.skillDir) || meta.customWhenToUse) {
     return { state: "edited", reinstall, nested };
+  }
+  if (before.files.some((file) => file.endsWith(`:${SPECIAL}`))) {
+    return { state: "unverified", reinstall, nested };
   }
   const edits = await deps.detectEdits(target.skillDir, meta);
   // 内側のスキルは入れ直しても戻らないことがあるので、確認なしにはしない
