@@ -56,6 +56,7 @@ const updates = load("skillUpdates", {
   "./githubFetch": {},
   "./githubResponse": githubResponse,
 });
+const skillRedirects = load("skillRedirects", {});
 
 class IncompleteInstall extends Error {
   constructor(kinds) {
@@ -105,6 +106,8 @@ async function scenario({
   missingPath = Boolean(renameRevision),
   indexedNewPath = false,
   indexSources = [],
+  redirects,
+  keepReused = false,
   disappear,
   item = { skillRoot: root },
   all = false,
@@ -207,6 +210,12 @@ async function scenario({
         ) {
           return Promise.resolve(retryFlow?.cancel ? undefined : choices[0]);
         }
+        if (
+          options?.modal &&
+          choices.includes("Replace with New Content")
+        ) {
+          return Promise.resolve(keepReused ? undefined : choices[0]);
+        }
         if (!options?.modal && retryFlow && !retrySelected) {
           const label = [options, ...choices].find((item) =>
             retryLabels.includes(item),
@@ -283,6 +292,12 @@ async function scenario({
     "./i18n": load("i18n", { vscode }),
     "./githubResponse": githubResponse,
     "./installedSkillIndex": load("installedSkillIndex", {}),
+    "./skillRedirects": skillRedirects,
+    "./upstreamSkillStatus": load("upstreamSkillStatus", {
+      "./githubFetch": {},
+      "./skillRedirects": skillRedirects,
+      "./skillUpdates": updates,
+    }),
     "./skillUpdateRecovery": {
       SkillUpdateRecoveryStoreError: RecoveryStoreError,
       assertNoSkillUpdateRecovery: async (_, target) => {
@@ -421,7 +436,7 @@ async function scenario({
     context: { subscriptions: [] },
     getRoots: async () => (disappear && rootReads++ > 0 ? [] : roots),
     getUpgradeRoots: async () => upgradeRoots,
-    getIndex: async () => ({ sources: indexSources }),
+    getIndex: async () => ({ sources: indexSources, redirects }),
     getEntries: async (installRoot, _index, options) => {
       if (upgrade) assert.strictEqual(options.strict, true);
       if (cancelEntries) cancel();
@@ -1506,6 +1521,33 @@ async function main() {
   });
   assert.strictEqual(result.installed.length, 0);
   assert.strictEqual(result.summary.deferred, 2);
+  const swapped = {
+    entries: [changedEntry("project-workspace")],
+    indexSources: [{ id: "source", url: "https://github.com/owner/repo" }],
+    redirects: [
+      {
+        source: "source",
+        from: "project-workspace",
+        to: "poc-workspace",
+        date: "2026-12-15",
+      },
+    ],
+  };
+  const reuseDialog = (result) =>
+    result.notifications.filter(({ choices }) =>
+      choices.includes("Replace with New Content"),
+    );
+  result = await scenario({ ...swapped, keepReused: true });
+  assert.strictEqual(result.installed.length, 0, "a swapped path is held");
+  assert.strictEqual(result.summary.deferred, 1);
+  assert.strictEqual(reuseDialog(result).length, 1);
+  assert.match(reuseDialog(result)[0].options.detail, /poc-workspace/);
+  result = await scenario(swapped);
+  assert.strictEqual(result.installed.length, 1, "the user can still replace");
+  result = await scenario({ ...swapped, upgrade: true });
+  assert.strictEqual(result.installed.length, 0);
+  assert.strictEqual(reuseDialog(result).length, 0, "upgrade never asks");
+  console.log("PASS skill update controller: a reused upstream path is held");
   console.log(
     "PASS skill update controller: grouped fresh checks, no-op, confirmation, metadata, cancellation, failure, current roots and overlaps",
   );

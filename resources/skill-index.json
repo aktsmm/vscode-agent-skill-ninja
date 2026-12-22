@@ -6,6 +6,68 @@
       "id": "openai-codex"
     }
   ],
+  "redirects": [
+    {
+      "source": "aktsmm-Agent-Skills",
+      "from": "x-hashtag-research",
+      "to": "x-post-research",
+      "date": "2026-09-24"
+    },
+    {
+      "source": "aktsmm-Agent-Skills",
+      "from": "report-poc-to-requester",
+      "to": "reply-test-to-requester",
+      "date": "2026-11-12"
+    },
+    {
+      "source": "aktsmm-Agent-Skills",
+      "from": "repurpose-deck-from-reference",
+      "to": "deck-brand",
+      "date": "2026-12-04"
+    },
+    {
+      "source": "aktsmm-Agent-Skills",
+      "from": "powerpoint-planning",
+      "to": "deck-plan",
+      "date": "2026-12-04"
+    },
+    {
+      "source": "aktsmm-Agent-Skills",
+      "from": "context-to-video",
+      "to": "video-context",
+      "date": "2026-12-04"
+    },
+    {
+      "source": "aktsmm-Agent-Skills",
+      "from": "explainer-video-generic",
+      "to": "video-explainer",
+      "date": "2026-12-04"
+    },
+    {
+      "source": "aktsmm-Agent-Skills",
+      "from": "release-hype-video",
+      "to": "video-hype",
+      "date": "2026-12-04"
+    },
+    {
+      "source": "aktsmm-Agent-Skills",
+      "from": "azure-advisor-report",
+      "to": "azure-brief-report",
+      "date": "2026-12-08"
+    },
+    {
+      "source": "aktsmm-Agent-Skills",
+      "from": "project-workspace",
+      "to": "poc-workspace",
+      "date": "2026-12-15"
+    },
+    {
+      "source": "aktsmm-Agent-Skills",
+      "from": "customer-workspace",
+      "to": "project-workspace",
+      "date": "2026-12-15"
+    }
+  ],
   "sources": [
     {
       "id": "anthropics-skills",

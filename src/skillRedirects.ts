@@ -67,6 +67,14 @@ function parseRedirect(raw: unknown): SkillRedirect | undefined {
     : undefined;
 }
 
+/** インストール済みと上流の SKILL.md が別のスキルかを比べるための frontmatter name */
+export function readSkillFrontmatterName(content: string): string | undefined {
+  const frontmatter = content.match(/^\uFEFF?---\r?\n([\s\S]*?)\r?\n---/)?.[1];
+  const value = frontmatter?.match(/^name:[ \t]*(.+?)[ \t]*$/m)?.[1];
+  const name = value?.replace(/^(["'])(.*)\1$/, "$2").trim();
+  return name || undefined;
+}
+
 export function parseSkillRedirects(entries: unknown): SkillRedirect[] {
   if (!Array.isArray(entries)) {
     return [];

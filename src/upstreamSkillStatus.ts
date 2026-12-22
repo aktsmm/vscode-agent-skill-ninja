@@ -107,7 +107,9 @@ export function createUpstreamInspector(
     return findDeclaredRedirect(
       [
         ...(await fetchRepositoryRedirects(repo, ref)),
-        ...(bundled || []).filter((entry) => entry.source === sourceId),
+        ...(bundled || []).filter(
+          (entry) => entry.source.toLowerCase() === sourceId.toLowerCase(),
+        ),
       ],
       path,
       installedAt,

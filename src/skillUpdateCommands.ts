@@ -24,9 +24,16 @@ import {
   classifySkillUpdate,
   createSkillRevisionResolver,
   findRenamedSkillRevision,
+  readSkillRemoteFile,
   SkillSourcePathMissingError,
   type SkillSourceRevision,
 } from "./skillUpdates";
+import { readSkillFrontmatterName } from "./skillRedirects";
+import {
+  buildCommitUrl,
+  createUpstreamInspector,
+  parseGitHubRepo,
+} from "./upstreamSkillStatus";
 import { resolveCurrentSkillRoot } from "./treeProvider";
 import {
   assertNoSkillUpdateRecovery,
@@ -276,86 +283,200 @@ export function registerSkillUpdateCommands(
             ? messages.updateNestedModified()
             : messages.updateNestedUnverified()
         : kinds;
+    let upstream:
+      | {
+          inspector: ReturnType<typeof createUpstreamInspector>;
+          resolve: ReturnType<typeof createSkillRevisionResolver>;
+        }
+      | undefined;
+    const getUpstream = async (signal: AbortSignal) => {
+      if (!upstream) {
+        const resolve = createSkillRevisionResolver(await getToken(), signal);
+        upstream = {
+          resolve,
+          inspector: createUpstreamInspector(
+            await getToken(),
+            signal,
+            undefined,
+            resolve,
+          ),
+        };
+      }
+      return upstream;
+    };
+    const upstreamLocation = (entry: SkillUpdateEntry, index: SkillIndex) => {
+      const source = index.sources.find(
+        (candidate) => candidate.id === entry.meta.source,
+      );
+      const repo = source && parseGitHubRepo(source.url);
+      const remotePath = entry.meta.remotePath;
+      const previous = entry.meta.sourceRevision;
+      if (
+        !source ||
+        !repo ||
+        !remotePath ||
+        (previous &&
+          (previous.remotePath !== remotePath ||
+            !matchesSourceRepository(source.url, previous)))
+      ) {
+        return undefined;
+      }
+      return {
+        source,
+        repo,
+        remotePath,
+        previous,
+        ref: previous?.ref || source.branch || "HEAD",
+      };
+    };
+    type UpstreamLocation = NonNullable<ReturnType<typeof upstreamLocation>>;
+    const resolveAt = async (
+      location: UpstreamLocation,
+      remotePath: string,
+      signal: AbortSignal,
+    ) => {
+      const { resolve } = await getUpstream(signal);
+      try {
+        return await resolve({
+          owner: location.repo.owner,
+          repo: location.repo.repo,
+          branch: location.ref,
+          remotePath,
+        });
+      } catch (error) {
+        if (error instanceof SkillSourcePathMissingError) return undefined;
+        throw error;
+      }
+    };
+    const declaredMove = async (
+      location: UpstreamLocation,
+      entry: SkillUpdateEntry,
+      index: SkillIndex,
+      signal: AbortSignal,
+    ) =>
+      (await getUpstream(signal)).inspector.declaredRedirect(
+        location.repo,
+        location.ref,
+        location.source.id,
+        index.redirects,
+        location.remotePath,
+        entry.meta.installedAt,
+      );
+    /** 移動先を別スキルとして入れるときに、旧コピーや既存フォルダを壊さないか */
+    const inspectMoveTarget = async (
+      entry: SkillUpdateEntry,
+      root: SkillRoot,
+      revision: SkillSourceRevision,
+    ): Promise<
+      | { name: string; blocked?: "same-folder" | "installed" }
+      | undefined
+    > => {
+      const name = revision.remotePath.split("/").at(-1);
+      if (!name || !/^[a-zA-Z0-9_.-]+$/.test(name)) return undefined;
+      const oldTarget = resolveManagedSkillDirUri(
+        root.rootUri,
+        entry.meta.relativePath || "",
+      );
+      const newTarget = resolveManagedSkillDirUri(
+        root.rootUri,
+        resolveSkillFolderName({
+          name,
+          source: entry.meta.source,
+          path: revision.remotePath,
+        }),
+      );
+      const normalize = (value: string) =>
+        process.platform === "win32" ? value.toLowerCase() : value;
+      if (normalize(oldTarget.fsPath) === normalize(newTarget.fsPath)) {
+        return { name, blocked: "same-folder" };
+      }
+      try {
+        await vscode.workspace.fs.stat(newTarget);
+        return { name, blocked: "installed" };
+      } catch (error) {
+        if (
+          !(error instanceof vscode.FileSystemError) ||
+          error.code !== "FileNotFound"
+        ) {
+          throw error;
+        }
+      }
+      return { name };
+    };
     const offerRename = async (
       entry: SkillUpdateEntry,
       root: SkillRoot,
       index: SkillIndex,
       signal: AbortSignal,
+      pathMissing: boolean,
     ): Promise<boolean> => {
-      const previous = entry.meta.sourceRevision;
-      const source = index.sources.find(
-        (candidate) => candidate.id === entry.meta.source,
-      );
-      if (
-        previous?.kind !== "tree" ||
-        previous.remotePath !== entry.meta.remotePath ||
-        !matchesSourceRepository(source?.url, previous)
-      ) {
+      const location = upstreamLocation(entry, index);
+      if (!location) {
         return false;
       }
       try {
-        const revision = await findRenamedSkillRevision(
-          previous,
-          await getToken(),
-          signal,
-        );
+        const declared = await declaredMove(location, entry, index, signal);
+        let revision = declared
+          ? await resolveAt(location, declared.to, signal)
+          : undefined;
+        if (!revision && location.previous?.kind === "tree") {
+          revision = await findRenamedSkillRevision(
+            location.previous,
+            await getToken(),
+            signal,
+          );
+        }
+        let removedUrl: string | undefined;
+        if (!revision) {
+          const history = await (await getUpstream(signal)).inspector
+            .pathHistory(location.repo, location.ref, location.remotePath)
+            .catch(() => undefined);
+          if (history?.to) {
+            revision = await resolveAt(location, history.to, signal);
+          } else if (history && pathMissing) {
+            removedUrl = buildCommitUrl(location.repo, history.commitSha);
+          }
+        }
         if (signal.aborted) return false;
-        const name = revision?.remotePath.split("/").at(-1);
-        if (
-          revision &&
-          name &&
-          /^[a-zA-Z0-9_.-]+$/.test(name) &&
-          name !== entry.meta.name
-        ) {
-          const oldTarget = resolveManagedSkillDirUri(
-            root.rootUri,
-            entry.meta.relativePath || "",
-          );
-          const newTarget = resolveManagedSkillDirUri(
-            root.rootUri,
-            resolveSkillFolderName({
-              name,
-              source: entry.meta.source,
-              path: revision.remotePath,
-            }),
-          );
-          const normalize = (value: string) =>
-            process.platform === "win32" ? value.toLowerCase() : value;
-          if (normalize(oldTarget.fsPath) === normalize(newTarget.fsPath)) {
+        const target = revision
+          ? await inspectMoveTarget(entry, root, revision)
+          : undefined;
+        if (revision && target) {
+          if (target.blocked === "same-folder") {
             defer(
               [entry],
               text(
-                "renamed upstream, but the new install would replace the old copy",
-                "配布元で名前が変わりましたが、旧コピーを上書きするため保留しました",
+                `moved upstream to ${revision.remotePath}, but the new install would replace the old copy`,
+                `配布元で ${revision.remotePath} へ移動しましたが、旧コピーを上書きするため保留しました`,
               ),
             );
-            return true;
-          }
-          try {
-            await vscode.workspace.fs.stat(newTarget);
+          } else if (target.blocked === "installed") {
             defer(
               [entry],
               text(
-                `renamed upstream to ${name}, which is already installed`,
-                `配布元で ${name} に名前が変わりましたが、インストール済みです`,
+                `renamed upstream to ${target.name}, which is already installed`,
+                `配布元で ${target.name} に名前が変わりましたが、インストール済みです`,
               ),
             );
-            return true;
-          } catch (error) {
-            if (
-              !(error instanceof vscode.FileSystemError) ||
-              error.code !== "FileNotFound"
-            ) {
-              throw error;
-            }
+          } else {
+            if (signal.aborted) return false;
+            renameOffers.push({ ...entry, root, name: target.name, revision });
+            defer(
+              [entry],
+              text(
+                `renamed upstream to ${target.name}; install the new skill separately`,
+                `配布元で ${target.name} に名前が変わりました。新しいスキルを別途インストールできます`,
+              ),
+            );
           }
-          if (signal.aborted) return false;
-          renameOffers.push({ ...entry, root, name, revision });
+          return true;
+        }
+        if (removedUrl) {
           defer(
             [entry],
             text(
-              `renamed upstream to ${name}; install the new skill separately`,
-              `配布元で ${name} に名前が変わりました。新しいスキルを別途インストールできます`,
+              `removed upstream; see ${removedUrl}`,
+              `配布元で削除されました。変更内容: ${removedUrl}`,
             ),
           );
           return true;
@@ -368,6 +489,61 @@ export function registerSkillUpdateCommands(
         }
       }
       return false;
+    };
+    /** 同じパスに別のスキルが入った疑いがあれば、上書きせず確認する */
+    const detectPathReuse = async (
+      entry: Candidate,
+      index: SkillIndex,
+      revision: SkillSourceRevision,
+      signal: AbortSignal,
+    ): Promise<
+      | { reason: string; movedTo?: SkillSourceRevision }
+      | undefined
+    > => {
+      const location = upstreamLocation(entry, index);
+      const declared = location
+        ? await declaredMove(location, entry, index, signal)
+        : undefined;
+      if (location && declared) {
+        return {
+          reason: messages.updatePathReusedMoved(declared.to),
+          movedTo: await resolveAt(location, declared.to, signal).catch(
+            () => undefined,
+          ),
+        };
+      }
+      try {
+        const remoteName = readSkillFrontmatterName(
+          Buffer.from(
+            await readSkillRemoteFile(
+              revision,
+              "SKILL.md",
+              await getToken(),
+              signal,
+            ),
+          ).toString("utf8"),
+        );
+        if (!remoteName) return undefined;
+        const localName = readSkillFrontmatterName(
+          Buffer.from(
+            await vscode.workspace.fs.readFile(
+              vscode.Uri.joinPath(
+                resolveManagedSkillDirUri(
+                  entry.root.rootUri,
+                  entry.meta.relativePath || "",
+                ),
+                "SKILL.md",
+              ),
+            ),
+          ).toString("utf8"),
+        );
+        return localName && localName.toLowerCase() !== remoteName.toLowerCase()
+          ? { reason: messages.updatePathReusedName(remoteName) }
+          : undefined;
+      } catch {
+        // 読めないだけでは別物と判断しない
+        return undefined;
+      }
     };
     try {
       const currentRoots = await deps.getRoots();
@@ -657,7 +833,9 @@ export function registerSkillUpdateCommands(
                       }
                     }
                     missingUpstream = true;
-                    if (await offerRename(entry, root, index, abort.signal)) {
+                    if (
+                      await offerRename(entry, root, index, abort.signal, true)
+                    ) {
                       continue;
                     }
                     if (!active()) {
@@ -744,6 +922,11 @@ export function registerSkillUpdateCommands(
               );
             };
             const planned: Planned[] = [];
+            const held: Array<{
+              entry: Planned;
+              reason: string;
+              movedTo?: SkillSourceRevision;
+            }> = [];
             for (const [position, candidate] of candidates.entries()) {
               if (!active()) {
                 summary.cancelled = true;
@@ -795,6 +978,7 @@ export function registerSkillUpdateCommands(
                       candidate.root,
                       index,
                       abort.signal,
+                      false,
                     ))
                   ) {
                     continue;
@@ -857,6 +1041,25 @@ export function registerSkillUpdateCommands(
                       continue;
                     }
                   }
+                  const reused = await detectPathReuse(
+                    candidate,
+                    index,
+                    revision,
+                    abort.signal,
+                  );
+                  if (!active()) {
+                    summary.cancelled = true;
+                    defer(
+                      [...planned, ...candidates.slice(position)],
+                      text("cancelled", "中断"),
+                    );
+                    return;
+                  }
+                  if (reused) {
+                    missingUpstream = true;
+                    held.push({ entry: { ...candidate, revision, state }, ...reused });
+                    continue;
+                  }
                   planned.push({ ...candidate, revision, state });
                 }
               } catch (error) {
@@ -877,6 +1080,7 @@ export function registerSkillUpdateCommands(
                       candidate.root,
                       index,
                       abort.signal,
+                      true,
                     ))
                   ) {
                     continue;
@@ -906,8 +1110,49 @@ export function registerSkillUpdateCommands(
             }
             if (!active()) {
               summary.cancelled = true;
-              defer(planned, text("cancelled", "中断"));
+              defer(
+                [...planned, ...held.map(({ entry }) => entry)],
+                text("cancelled", "中断"),
+              );
               return;
+            }
+            if (held.length) {
+              for (const { entry, movedTo } of held) {
+                const target = movedTo
+                  ? await inspectMoveTarget(entry, entry.root, movedTo)
+                  : undefined;
+                if (movedTo && target && !target.blocked) {
+                  renameOffers.push({
+                    ...entry,
+                    name: target.name,
+                    revision: movedTo,
+                  });
+                }
+              }
+              // アップグレード時の自動更新では聞かずに保留する
+              const replaceAction = messages.updatePathReusedReplace();
+              const choice = upgradeWorkspaceUri
+                ? undefined
+                : await vscode.window.showWarningMessage(
+                    messages.updatePathReusedConfirm(held.length),
+                    {
+                      modal: true,
+                      detail: held
+                        .slice(0, 8)
+                        .map(
+                          ({ entry, reason }) => `${label(entry)}: ${reason}`,
+                        )
+                        .join("\n"),
+                    },
+                    replaceAction,
+                  );
+              if (choice === replaceAction && active()) {
+                planned.push(...held.map(({ entry }) => entry));
+              } else {
+                for (const { entry, reason } of held) {
+                  defer([entry], messages.updatePathReusedKept(reason));
+                }
+              }
             }
             if (!planned.length) {
               return;

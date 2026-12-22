@@ -81,6 +81,12 @@ const jaMessages = {
   missingSkillsSourceUnregistered:
     "配布元が登録されていません: {0}。インデックスを更新しても解決しません。",
   actionShowUpstreamChange: "配布元の変更を表示",
+  updatePathReusedConfirm:
+    "{0} 件のスキルは、配布元の同じ場所に別のスキルが入っている可能性があります。新しい内容に置き換えますか？",
+  updatePathReusedReplace: "新しい内容に置き換える",
+  updatePathReusedMoved: "以前のスキルは {0} へ移動しました",
+  updatePathReusedName: "同じ場所のスキル名が {0} に変わりました",
+  updatePathReusedKept: "現在の内容を保持しました（{0}）",
   actionStopChecking: "今後確認しない",
   sourceIndexSourceUnavailable:
     "「{0}」を更新できません: {1}。同じ原因では再通知せず、自動更新は 7 日に 1 回だけ再試行します。",
@@ -538,6 +544,12 @@ const enMessages: MessageDictionary = {
   missingSkillsSourceUnregistered:
     "Source not registered: {0}. Updating the index will not resolve this.",
   actionShowUpstreamChange: "Show Upstream Change",
+  updatePathReusedConfirm:
+    "{0} skill(s) may now hold a different skill at the same upstream path. Replace them with the new content?",
+  updatePathReusedReplace: "Replace with New Content",
+  updatePathReusedMoved: "the previous skill moved to {0}",
+  updatePathReusedName: "the path now holds a skill named {0}",
+  updatePathReusedKept: "kept the current copy ({0})",
   actionStopChecking: "Do Not Check Again",
   sourceIndexSourceUnavailable:
     'Cannot update "{0}": {1}. This is not shown again for the same cause, and automatic updates retry only once every 7 days.',
@@ -1067,6 +1079,15 @@ export const messages = {
   missingSkillsSourceUnregistered: (names: string) =>
     localize("missingSkillsSourceUnregistered", names),
   actionShowUpstreamChange: () => localize("actionShowUpstreamChange"),
+  updatePathReusedConfirm: (count: number) =>
+    localize("updatePathReusedConfirm", count),
+  updatePathReusedReplace: () => localize("updatePathReusedReplace"),
+  updatePathReusedMoved: (path: string) =>
+    localize("updatePathReusedMoved", path),
+  updatePathReusedName: (name: string) =>
+    localize("updatePathReusedName", name),
+  updatePathReusedKept: (reason: string) =>
+    localize("updatePathReusedKept", reason),
   actionStopChecking: () => localize("actionStopChecking"),
   sourceIndexSourceUnavailable: (name: string, reason: string) =>
     localize("sourceIndexSourceUnavailable", name, reason),
