@@ -91,6 +91,7 @@ function calculateSearchScore(skill: Skill, keywords: string[]): number {
 export function searchSkills(
   index: SkillIndex | undefined,
   query: string,
+  limit: number = MAX_SEARCH_RESULTS,
 ): SearchSkillsResult {
   const skills = Array.isArray(index?.skills) ? index.skills : [];
   const sources = Array.isArray(index?.sources) ? index.sources : [];
@@ -106,10 +107,10 @@ export function searchSkills(
     });
     return {
       items: sorted
-        .slice(0, MAX_SEARCH_RESULTS)
+        .slice(0, limit)
         .map((skill) => skillToQuickPickItem(skill)),
       totalMatches: sorted.length,
-      truncated: sorted.length > MAX_SEARCH_RESULTS,
+      truncated: sorted.length > limit,
     };
   }
 
@@ -138,13 +139,13 @@ export function searchSkills(
     return a.skill.name.localeCompare(b.skill.name);
   });
 
-  // 最大100件に制限
+  // 上限件数に制限
   return {
     items: scoredSkills
-      .slice(0, MAX_SEARCH_RESULTS)
+      .slice(0, limit)
       .map(({ skill }) => skillToQuickPickItem(skill)),
     totalMatches: scoredSkills.length,
-    truncated: scoredSkills.length > MAX_SEARCH_RESULTS,
+    truncated: scoredSkills.length > limit,
   };
 }
 
@@ -155,6 +156,29 @@ const INSTALLED_SCOPE_LABELS = {
   builtIn: () => messages.installedScopeBuiltIn(),
 };
 
+/** 複数の workspace フォルダの走査結果をまとめる。共有 root は 1 件にし、複数あればフォルダ名を添える */
+export function mergeInstalledSkills(
+  scans: ReadonlyArray<{ folderName?: string; skills: LocalSkill[] }>,
+): LocalSkill[] {
+  const byPath = new Map<string, LocalSkill>();
+  for (const { folderName, skills } of scans) {
+    for (const skill of skills) {
+      if (byPath.has(skill.fullPath)) {
+        continue;
+      }
+      byPath.set(
+        skill.fullPath,
+        scans.length > 1 && folderName && skill.scope === "workspace"
+          ? { ...skill, displayPath: `${folderName}/${skill.displayPath}` }
+          : skill,
+      );
+    }
+  }
+  return [...byPath.values()];
+}
+
+const asText = (value: unknown) => (typeof value === "string" ? value : "");
+
 /**
  * インストール済みスキルを検索する。採点は索引の検索と同じで、ソース種別では並べ替えない。
  * 同名スキルを見分けられるよう、置き場所を表示する。
@@ -163,16 +187,40 @@ export function searchInstalledSkills(
   skills: LocalSkill[],
   query: string,
 ): SearchSkillsResult {
+  // .skill-meta.json の値は型が保証されないので、採点前に文字列へ揃える
+  const originals = new Map<Skill, LocalSkill>(
+    skills.map((skill) => [
+      {
+        ...skill,
+        source: asText(skill.source),
+        description: asText(skill.description),
+        description_ja: asText(skill.description_ja) || undefined,
+        categories: Array.isArray(skill.categories)
+          ? skill.categories.filter((item) => typeof item === "string")
+          : [],
+      },
+      skill,
+    ]),
+  );
   const result = searchSkills(
-    { version: "", lastUpdated: "", sources: [], categories: [], skills },
+    {
+      version: "",
+      lastUpdated: "",
+      sources: [],
+      categories: [],
+      skills: [...originals.keys()],
+    },
     query,
+    // 手元の一覧なので件数を打ち切らない
+    Number.POSITIVE_INFINITY,
   );
   return {
     ...result,
     items: result.items.map((item) => {
-      const skill = item.skill as LocalSkill;
+      const skill = originals.get(item.skill)!;
       return {
         ...item,
+        skill,
         description: `${item.description} • ${INSTALLED_SCOPE_LABELS[skill.scope]()}`,
         detail: `$(folder) ${skill.displayPath} · ${item.detail}`,
         // 複数キーワードの一致を VS Code 側の絞り込みで消さない

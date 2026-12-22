@@ -28,6 +28,7 @@ import {
   type GitignoreSyncResult,
 } from "./gitignoreManager";
 import {
+  mergeInstalledSkills,
   searchInstalledSkills,
   searchSkills,
   SkillQuickPickItem,
@@ -3751,27 +3752,31 @@ export function activate(
   const searchInstalledCmd = vscode.commands.registerCommand(
     "skillNinja.searchInstalledSkills",
     async () => {
-      // ビューの絞り込みに関係なく、インストール済みのすべてから探す
-      const skills = await scanVisibleSkills(getActiveWorkspaceUri());
+      // ビューの絞り込みに関係なく、すべての workspace フォルダのインストール済みから探す
+      const folders = vscode.workspace.workspaceFolders ?? [];
+      const skills = mergeInstalledSkills(
+        await Promise.all(
+          (folders.length ? folders : [undefined]).map(async (folder) => ({
+            folderName: folder?.name,
+            skills: await scanVisibleSkills(folder?.uri),
+          })),
+        ),
+      );
       if (skills.length === 0) {
         vscode.window.showInformationMessage(messages.noInstalledSkills());
         return;
       }
 
       const quickPick = vscode.window.createQuickPick<SkillQuickPickItem>();
+      // 採点順を VS Code のラベル順に並べ替えさせない。未公開の設定なので失敗は無視する
+      try {
+        (quickPick as unknown as { sortByLabel: boolean }).sortByLabel = false;
+      } catch {
+        // 並び順がラベル順になるだけ
+      }
+      quickPick.placeholder = messages.searchInstalledPlaceholder();
       const update = (value: string): void => {
-        const result = searchInstalledSkills(skills, value);
-        quickPick.items = result.items;
-        quickPick.placeholder = result.truncated
-          ? `${messages.searchInstalledPlaceholder()} ${
-              value.trim()
-                ? messages.searchResultsLimited(
-                    MAX_SEARCH_RESULTS,
-                    result.totalMatches,
-                  )
-                : messages.browseResultsLimited(MAX_SEARCH_RESULTS)
-            }`
-          : messages.searchInstalledPlaceholder();
+        quickPick.items = searchInstalledSkills(skills, value).items;
       };
       update("");
       quickPick.onDidChangeValue(update);

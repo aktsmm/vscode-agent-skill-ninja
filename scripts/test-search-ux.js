@@ -42,17 +42,16 @@ test("search skills returns metadata for truncated results", () => {
     "skillSearch should expose metadata for UI state",
   );
   assert.ok(
-    skillSearchSource.includes("export const MAX_SEARCH_RESULTS = 100;"),
-    "skillSearch should centralize the result limit",
+    skillSearchSource.includes("export const MAX_SEARCH_RESULTS = 100;") &&
+      skillSearchSource.includes("limit: number = MAX_SEARCH_RESULTS"),
+    "skillSearch should centralize the default result limit",
   );
   assert.ok(
-    skillSearchSource.includes("truncated: sorted.length > MAX_SEARCH_RESULTS"),
+    skillSearchSource.includes("truncated: sorted.length > limit"),
     "browse results should report truncation",
   );
   assert.ok(
-    skillSearchSource.includes(
-      "truncated: scoredSkills.length > MAX_SEARCH_RESULTS",
-    ),
+    skillSearchSource.includes("truncated: scoredSkills.length > limit"),
     "filtered results should report truncation",
   );
 });

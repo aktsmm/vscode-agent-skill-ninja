@@ -34,7 +34,7 @@ const vscode = {
   env: { language: "en" },
   workspace: { getConfiguration: () => ({ get: () => "auto" }) },
 };
-const { searchInstalledSkills } = load("skillSearch", {
+const { mergeInstalledSkills, searchInstalledSkills } = load("skillSearch", {
   vscode,
   "./i18n": load("i18n", { vscode }),
   "./skillIndex": {
@@ -77,6 +77,35 @@ assert.deepStrictEqual(
 assert.deepStrictEqual(
   Array.from(searchInstalledSkills(skills, "").items, (item) => item.skill.name),
   ["deploy", "notes", "review"],
+);
+
+const broken = { ...skill("broken", "workspace", "x"), description: 42 };
+assert.deepStrictEqual(
+  Array.from(searchInstalledSkills([...skills, broken], "review").items, (item) => item.skill.name),
+  ["review"],
+  "a malformed sidecar must not break the search",
+);
+
+const at = (value, fullPath) => ({ ...value, fullPath });
+const merged = mergeInstalledSkills([
+  { folderName: "web", skills: [at(skills[1], "/home/deploy"), at(skills[0], "/web/notes")] },
+  { folderName: "api", skills: [at(skills[1], "/home/deploy"), at(skills[0], "/api/notes")] },
+]);
+assert.deepStrictEqual(
+  Array.from(merged, (item) => item.displayPath),
+  [
+    "userGlobal/deploy/SKILL.md",
+    "web/workspace/notes/SKILL.md",
+    "api/workspace/notes/SKILL.md",
+  ],
+  "every folder is searched and shared roots appear once",
+);
+
+const many = Array.from({ length: 150 }, (_, i) => skill(`s${i}`, "workspace", "x"));
+assert.strictEqual(
+  searchInstalledSkills(many, "").items.length,
+  150,
+  "installed results are not capped",
 );
 
 const titleMenus = JSON.parse(
