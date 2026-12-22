@@ -133,9 +133,9 @@ Settings → **Output Format** → Select `ref`, `full`, `compact`, or `legacy`
 - **Invalid Index Data** - Malformed local or shared source entries are diagnosed in **Agent Skills Ninja: Source Index**. Invalid scan restrictions do not fall back to unrestricted presets, and invalid local data is not overwritten; repair the affected index or restore a backup before saving changes.
 - **After Extension Upgrades** - With `autoUpdateSkillsOnUpgrade` set to `prompt` or `always`, the extension checks upstream changes for the first workspace and enabled user-global roots, then asks before updating changed skills. Skills without a comparison baseline are deferred; use **Update Changed Skills in All Managed Roots** to choose a first sync. Set `never` to skip this check. If a check, update, or metadata refresh fails, resolve the warning and restore any retained backup first; a successful manual **Update Changed Skills in All Managed Roots** then retries the pending metadata refresh for the original first workspace. If the first workspace changes, the pending recovery and any later upgrade check wait until the original is first again. The startup reminder is shown once per condition. This manual command checks all open managed roots and still asks before replacing skills. Manual forced reinstall remains available for repair.
 - **Reinstall Failed Skills** - After an update, use the result notification to recheck eligible failures in workspace roots and confirm reinstalling just those skills. It does not retry successful items or skills awaiting manual recovery.
-- **Upstream Renames** - If a skill's original path disappears, a unique `SKILL.md` rename verified against its recorded commit and current GitHub revision is offered as a separate install. The old copy stays untouched; no install occurs without confirmation. Ambiguous or unverifiable changes remain deferred. If installation succeeds but view/instruction refresh fails, regenerate skill output; an incomplete installation is reported separately.
+- **Upstream Renames and Removals** - When a skill's path moves or disappears, the extension looks first for a declared redirect (a `skill-redirects.json` file at the source repository root, or the redirects shipped with the bundled index), then for a Git rename of its `SKILL.md`, and otherwise reports it as removed with a link to the commit. A move is only offered as a separate install; the old copy stays untouched and nothing is installed without confirmation. If the same path now holds a different skill (a declared swap, or a different `name` in `SKILL.md`), the update is held and you are asked before it replaces the current copy; automatic upgrade updates never ask and keep it. Ambiguous or unverifiable changes remain deferred. If installation succeeds but view/instruction refresh fails, regenerate skill output; an incomplete installation is reported separately.
 - **Unindexed Installs** - A skill installed under a new name is still checked against its recorded upstream revision even before the source index lists it. Unchanged contents stay unchanged; upstream changes remain deferred until the source index is refreshed.
-- **Reinstall All** - Explicitly force a batch reinstall for repair (with auto index update). Batch reinstalls move each current copy to the trash before installing the new one; use **Reinstall Skill** on a single row to keep the current copy until the new one is verified.
+- **Reinstall All** - Explicitly force a batch reinstall for repair (with auto index update). If any target has local edits (compared with the revision it was installed from) or cannot be checked, you choose whether to overwrite them, leave them out, or cancel. Batch reinstalls move each current copy to the trash before installing the new one; use **Reinstall Skill** on a single row to keep the current copy until the new one is verified.
 - **Source-aware Missing Index Recovery** - When reinstall hits missing index entries, the extension now updates only the affected source when it can be identified, instead of always refreshing every source
 - **Partial Failure Warnings** - Batch reinstall flows now warn with succeeded/failed counts when only part of the selection could be reinstalled
 - **Root-level Inline Actions** - Each writable skill root row exposes inline **Regenerate Skill Output** (regenerates AGENTS.md / copilot-instructions.md / CLAUDE.md or the linked `ref` catalog), and rows that contain at least one remote-backed skill also show **Update Changed Skills in This Root**. Forced reinstall remains in the context menu.
@@ -240,6 +240,7 @@ Preset index includes skills from official, curated, and community sources out o
 - Toolbar: Skill Output / Regenerate Skill Output / Create / Refresh View / Settings
 - Each writable root row also exposes inline **Regenerate Skill Output** on the right edge, and roots with at least one remote-backed skill also show **Update Changed Skills in This Root**
 - If a remote-backed skill is no longer present upstream, reinstall flows can mark it as disabled for future reinstall checks so it no longer blocks batch operations
+- At startup, each installed skill that is missing from the source index is reported only once, across all folders. Skills that upstream removed or renamed are described as such, and **Update Index** is offered only when an update could actually find the skill
 - In the workspace view, **Skill Output** opens the workspace root directly without showing the all-roots picker
 - In `ref` mode, **Skill Output** opens the linked catalog; in `full` / `compact` / `legacy`, it opens the instruction file itself
 - Empty state: Search / Create / Open Skill Output quick links
@@ -433,11 +434,11 @@ Use `@skill` in GitHub Copilot Chat for skill operations:
 | Command           | Description                        |
 | ----------------- | ---------------------------------- |
 | `/search <query>` | Search skills by keyword           |
-| `/install <name>` | Install a skill                    |
+| `/install <name>` | Install the skill with that exact name |
 | `/list`           | List installed skills              |
 | `/recommend`      | Recommendations based on workspace |
 
-> Search results include install buttons for direct installation
+> Search results include install buttons for direct installation. `/install` installs only a single exact name match; partial or duplicate names show install buttons instead, and an installed skill with local edits is not overwritten from chat.
 
 ## 🤖 MCP Tools (Agent Mode)
 
@@ -558,7 +559,8 @@ Native UI verification remains required before release: in an isolated Extension
 
 When `skillNinja.staleSourceIndexUpdateMode` triggers a refresh, Skill Ninja protects the existing index:
 
-- **At most 5 sources per run.** The oldest sources go first and the rest are deferred to a later run, so a single startup cannot exhaust the GitHub rate limit. Deferred sources are listed in the `Agent Skills Ninja: Source Index` output channel.
+- **At most 5 sources per run.** The oldest sources go first and the rest are deferred to a later run, so a single startup cannot exhaust the GitHub rate limit. Deferred sources are listed in the `Agent Skills Ninja: Source Index` output channel. A later startup continues them without notifications, and never does so when the mode is `never` (**Resume Source Index Update** still works).
+- **Changes from other windows are kept.** Before saving, the latest index is read again and only the sources that run changed are replaced; the file is written atomically. A source removed during a scan stays removed.
 - **A scan that returns 0 skills never wipes a source.** The previously indexed skills are kept and the update is reported as failed.
 - **A source that cannot succeed again is reported once.** When the scan finds 0 skills, the repository or branch is no longer reachable (deleted, made private, branch changed), or the URL now points to another repository, the warning is shown once per cause instead of on every startup, and automatic updates retry only once every 7 days. The warning offers **Show Details**, **Open URL**, **Skip from Now On** (stop automatic updates until a manual update of the source succeeds) and **Remove**. Presets listed under `retiredSources` in the bundled index, such as `openai-codex`, are dropped on merge. Failures that may be temporary, such as network errors, rate limits, or `SKILL.md` files that could not be read, keep warning as before.
 - **A renamed repository is followed automatically.** The canonical `owner/repo` is resolved from GitHub and written back to the source URL.
@@ -639,7 +641,15 @@ Local workspace skills managed by Resources Ninja keep `source: "local"` metadat
 
 If the sibling extension is uninstalled, Skill Ninja takes over the same shared block on the next `vscode.extensions.onDidChange` event — no parallel blocks, no orphan markers, no manual cleanup needed in the normal case.
 
-Optional shared source list: enable `skillNinja.useSharedSourcesManifest` when you want Skill Ninja and Agent Resources Ninja to reuse the same remote source definitions through `~/.agent-ninja/sources.json`. This shares the source list only; each extension still refreshes and stores its own index contents.
+Optional shared source list: enable `skillNinja.useSharedSourcesManifest` when you want Skill Ninja and Agent Resources Ninja to reuse the same remote source definitions through `~/.agent-ninja/sources.json`. This shares the source list only; each extension still refreshes and stores its own index contents. Saving never drops entries the other extension added: only sources you remove yourself are deleted from the file. A source that was in the shared file and disappears from it is treated as removed elsewhere and is not added back unless you add it again; local sources that were never shared are kept. Each extension remembers the IDs it has seen in its own `globalStorage`.
+
+Source repositories can declare moved skills with a `skill-redirects.json` at the repository root:
+
+```json
+{ "version": 1, "redirects": [{ "from": "skills/old-name", "to": "skills/new-name", "date": "2026-12-01" }] }
+```
+
+A redirect applies only to copies installed before `date`, and entries dated the same day are treated as one simultaneous swap.
 
 Scan history is not shared. A source the sibling registered but Skill Ninja has never scanned is shown as `not indexed` rather than `0 skills`, and its freshness is judged from Skill Ninja's own scan, not from the other extension's timestamp. Run `Update This Source` on it, or let the stale-source check pick it up, to fill it in. If an entry in the shared file fails validation it is skipped, and `Explain Skill State` reports how many were skipped.
 

@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Upstream Renames And Removals** - Source repositories can declare moved skills in a root `skill-redirects.json`, and the bundled index carries redirects for `aktsmm/Agent-Skills`. Updates follow a declared redirect first, then Git rename history, and otherwise report the removal with a commit link. A move is only proposed, never applied automatically, and an update whose path now holds a different skill is held until you confirm it / 配布元はリポジトリ直下の `skill-redirects.json` でスキルの移動を宣言でき、同梱 index には `aktsmm/Agent-Skills` 分の redirects を収録しました。更新は宣言、次に Git の改名履歴の順で追い、どちらも無ければ削除としてコミットへのリンクを示します。移動は提案するだけで自動では入れ替えず、同じパスに別のスキルが入っている更新は確認するまで保留します。
+- **Pull Request Tests And Publish Audit** - A CI workflow compiles and runs the tests on pull requests, and publishing now stops if a bundled catalog path no longer exists upstream / Pull Request でコンパイルとテストを実行する CI を追加し、同梱カタログのパスが上流に無い場合は公開を止めます。
+
+### Changed
+
+- **Missing Skill Warning Once** - The startup "not found in index" warning appears once per skill across all folders and offers **Update Index** only when an update can resolve it / 起動時の「インデックスに見つからない」警告はスキルごとに全フォルダで一度だけになり、更新で解決できる場合にだけ「インデックス更新」を提案します。
+- **Quiet Carried-over Source Updates** - Source updates deferred from an earlier run continue without notifications and never resume automatically when `staleSourceIndexUpdateMode` is `never` / 前回から持ち越したソース更新は通知を出さずに進め、`staleSourceIndexUpdateMode` が `never` のときは自動で再開しません。
+- **Chat Install Needs An Exact Name** - `@skill /install` installs only a single exact name match and shows buttons for other candidates / `@skill /install` は完全一致が 1 件のときだけインストールし、それ以外は候補のボタンを表示します。
+- **Preset Skill Index v1.37.0** - Test fixtures from `compound-engineering` are excluded, leaving 1993 skills / `compound-engineering` のテスト用フィクスチャを除外し、1993 件になりました。
+
+### Fixed
+
+- **Shared Source List Loses Entries** - With the shared source list on, saving no longer drops sources added by Agent Resources Ninja, enabling it no longer deletes local-only sources, and only sources you remove are deleted from the file / 共有ソース一覧の利用時に、保存で Agent Resources Ninja が追加したソースが消えたり、有効化でローカルだけのソースが削除されたりしないようにしました。ファイルから削除するのは自分で削除したソースだけです。
+- **Index Saves From Several Windows** - Saving re-reads the latest index, replaces only the sources that changed and writes atomically / 保存時に最新のインデックスを読み直し、変更したソースだけを差し替えて原子的に書き込みます。
+- **Local Edits Overwritten Without Notice** - Reinstall, install over an existing copy, chat and MCP installs detect locally edited files and ask, skip or refuse instead of silently overwriting them / 再インストール、上書きインストール、チャットと MCP のインストールで、ローカル編集を検出して確認・除外・拒否し、黙って上書きしないようにしました。
+- **Update Index Reported Success When Every Source Failed** - It now shows the failure and the recovery actions / すべてのソースが失敗しても成功と表示していたのを修正し、失敗と回復手段を表示します。
+- **Paths Containing `#` Or `?`** - GitHub URLs for such skill paths are no longer truncated / `#` や `?` を含むスキルパスの GitHub URL が途中で切れないようにしました。
+- **Commands Without An Implementation** - Removed `Browse by Category` and `Recently Installed`, which failed when run / 実行すると失敗していた「カテゴリで検索」と「最近インストールしたスキル」のコマンドを削除しました。
+
 ## [0.9.70] - 2026-12-14
 
 ### Changed

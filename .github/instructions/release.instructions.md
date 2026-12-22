@@ -217,7 +217,7 @@ npx vsce publish --packagePath artifacts/vsix/agent-skill-ninja-X.X.X.vsix  # Ma
 
 1. ローカルで品質 gate、VSIX の作成・検査・install 検証を済ませる。
 2. `gh release create vX.Y.Z <vsix> ...` で VSIX を Release asset に載せる（ワークフローは Release asset を取得して公開するため、この経路では Release が先になる）。
-3. `gh workflow run publish.yml -R aktsmm/vscode-agent-skill-ninja --ref master -f tag=vX.Y.Z` を実行し、`gh run watch` で成功を確認する。
+3. `gh workflow run publish.yml -R aktsmm/vscode-agent-skill-ninja --ref master -f tag=vX.Y.Z` を実行し、`gh run watch` で成功を確認する。ワークフローは公開前にタグの同梱 index の全 path が上流に存在するかを `audit-skill-installability.js` で確認し、欠けていれば公開せずに失敗する。
 4. 失敗して Marketplace に載らなかった場合は、`gh release edit vX.Y.Z --draft` で Release を非公開へ戻してから原因を直す。
 5. 公開完了は、下の「成果物のハッシュで行う」3 経路照合で判定する。
 
