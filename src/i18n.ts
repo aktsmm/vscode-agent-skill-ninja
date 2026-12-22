@@ -75,7 +75,7 @@ const jaMessages = {
   actionConfigureGitHubAuth: "GitHub 認証を設定",
   actionOpenGitHubSso: "SSO セッションを開く",
   actionClearStoredGitHubToken:
-    "保存済み GitHub トークンをクリア（SecretStorage のみ）",
+    "保存・設定済み GitHub トークンをクリア",
   actionUpdateNow: "今すぐ更新",
   actionLater: "後で",
   actionOpenSourceUrl: "URL を開く",
@@ -151,7 +151,7 @@ const jaMessages = {
     "GitHub Copilot 用の Agent Skills を探したり管理したりできます。\n\n## コマンド\n\n- `/search <query>` - スキルを検索\n- `/install <name>` - スキルをインストール\n- `/list` - インストール済みスキルを一覧\n- `/recommend` - おすすめスキルを表示\n\n必要なことをそのまま書いても、関連するスキルを探します。\n",
   updating: "{0} を更新中...",
   updateSourceSelectRequired:
-    "Remote Skills ビューから更新するソースを選択してください。",
+    "リモートスキル ビューから更新するソースを選択してください。",
   sourceIdNotFound: "ソース ID が見つかりません。",
   copiedToClipboard: "コピーしました",
   copiedToClipboardWithValue: "コピーしました: {0}",
@@ -197,7 +197,7 @@ const jaMessages = {
   actionUpdateIndex: "インデックス更新",
   actionReportBug: "バグ報告",
   actionRetryInstall: "再インストール",
-  actionRemoveSkill: "削除",
+  actionRemoveSkill: "アンインストール",
   installIncomplete:
     'スキル "{0}" のインストールが完了していません。SKILL.md の内容を取得できなかったため、仮の内容だけが保存されています。',
   installPartial:
@@ -251,9 +251,9 @@ const jaMessages = {
   resetAllSettings: "すべての設定をリセット",
   resetAllIncludingToken: "すべての設定をリセット（トークン含む）",
   resetComplete: "✅ 初期化が完了しました。VS Codeを再起動してください。",
-  githubTokenCleared: "SecretStorage の GitHub トークンを削除しました。",
+  githubTokenCleared: "保存・設定済みの GitHub トークンを削除しました。",
   githubTokenNotStored:
-    "SecretStorage に保存された GitHub トークンはありません。",
+    "保存・設定済みの GitHub トークンはありません。",
   githubTokenLegacyPlaintextFound:
     "GitHub トークンを SecretStorage へ移行しました。settings.json に平文のコピーが残っています。",
   githubTokenLegacyPlaintextOnly:
@@ -264,7 +264,7 @@ const jaMessages = {
   githubTokenLegacyPlaintextRemoveFailed:
     "settings.json の平文コピーを削除できませんでした。skillNinja.githubToken を手動で削除してください。",
   githubTokenClearFailed:
-    "SecretStorage の GitHub トークンを削除できませんでした。VS Code を再読み込みして再試行してください。",
+    "GitHub トークンを削除できませんでした。VS Code を再読み込みして再試行してください。",
   authWithGhCli: "gh CLIで認証",
   ghCliTimedOut:
     "gh CLI の起動が時間内に終わらなかったため、GitHub トークンを取得できませんでした。認証なしでは API の上限(1 時間 60 回)にすぐ達します。PC の負荷を確認するか、トークンを拡張機能に保存してください。",
@@ -314,7 +314,7 @@ const jaMessages = {
   installedBadge: "インストール済み",
   installSelectedTitle: "選択したスキル",
   installSelectedNone:
-    "インストールできるスキル行が選択されていません。Browse でスキルを選択してください。",
+    "インストールできるスキル行が選択されていません。リモートスキル ビューでスキルを選択してください。",
   bulkInstallNothing:
     "インストールできるスキルがありません（インストール済み {0} 個、インストール先が重複する {1} 個）",
   bulkInstallConfirm: "{1} のスキル {0} 個をインストールしますか？",
@@ -580,7 +580,7 @@ const enMessages: MessageDictionary = {
   actionConfigureGitHubAuth: "Configure GitHub Authentication",
   actionOpenGitHubSso: "Open SSO Session",
   actionClearStoredGitHubToken:
-    "Clear Stored GitHub Token (SecretStorage only)",
+    "Clear Stored and Configured GitHub Token",
   actionUpdateNow: "Update Now",
   actionLater: "Later",
   actionOpenSourceUrl: "Open URL",
@@ -700,7 +700,7 @@ const enMessages: MessageDictionary = {
   actionUpdateIndex: "Update Index",
   actionReportBug: "Report Bug",
   actionRetryInstall: "Retry Install",
-  actionRemoveSkill: "Remove",
+  actionRemoveSkill: "Uninstall",
   installIncomplete:
     'Skill "{0}" was not installed completely. SKILL.md content could not be downloaded, so only placeholder text was saved.',
   installPartial:
@@ -756,8 +756,8 @@ const enMessages: MessageDictionary = {
   resetAllSettings: "Reset All Settings",
   resetAllIncludingToken: "Reset All Settings (including token)",
   resetComplete: "✅ Reset complete. Please restart VS Code.",
-  githubTokenCleared: "Removed the GitHub token from SecretStorage.",
-  githubTokenNotStored: "No GitHub token is stored in SecretStorage.",
+  githubTokenCleared: "Cleared the stored and configured GitHub token.",
+  githubTokenNotStored: "No GitHub token is stored or configured.",
   githubTokenLegacyPlaintextFound:
     "The GitHub token was migrated to SecretStorage. A plaintext copy is still in settings.json.",
   githubTokenLegacyPlaintextOnly:
@@ -768,7 +768,7 @@ const enMessages: MessageDictionary = {
   githubTokenLegacyPlaintextRemoveFailed:
     "Could not remove the plaintext copy. Please delete skillNinja.githubToken from settings.json manually.",
   githubTokenClearFailed:
-    "Could not remove the GitHub token from SecretStorage. Reload VS Code and try again.",
+    "Could not remove the GitHub token. Reload VS Code and try again.",
   authWithGhCli: "Authenticate with gh CLI",
   ghCliTimedOut:
     "The gh CLI did not finish starting in time, so no GitHub token was available. Without one the API limit (60 requests/hour) is reached quickly. Check the PC load, or store a token in the extension.",

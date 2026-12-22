@@ -232,7 +232,7 @@ Preset index includes skills from official, curated, and community sources out o
 ### Sidebar Operations
 
 1. Click the **spiral shuriken icon** in the Activity Bar
-2. **Installed Skills** - Workspace managed skills grouped by skill root
+2. **Workspace Skills** - Workspace managed skills grouped by skill root
 
 - **Workspace Skills**: managed under `skillNinja.skillsDirectory` (default: `.github/skills`) plus any `skillNinja.additionalSkillRoots`. Each row is labelled with its folder path (for example `.agents/skills`), followed by the skill count
 - Standard folders (`.github/skills`, `.agents/skills`, `.claude/skills`) that contain a `SKILL.md` are listed automatically even when not configured, and appear in the install-target picker. They are not written to the generated skill list and their `.gitignore` is not managed; symbolic-link folders are not detected; add a folder to `skillNinja.additionalSkillRoots` to manage it, or turn detection off with `skillNinja.autoDetectWorkspaceSkillRoots`
@@ -304,12 +304,12 @@ Preset index includes skills from official, curated, and community sources out o
 | `Agent Skills Ninja: Repair Incomplete Skills`                   | Reinstall only the skills recorded as incomplete or partial                                                                                   |
 | `Agent Skills Ninja: Uninstall All Skills`                       | Uninstall all skills (always asks)                                                                                                            |
 | `Agent Skills Ninja: Select and Uninstall`                       | Select skills to uninstall (also in the installed views' `...` menu)                                                                          |
-| `Agent Skills Ninja: Reinstall Multiple Skills`                  | Select multiple skills to reinstall                                                                                                           |
+| `Agent Skills Ninja: Reinstall Selected Skills`                  | Select skills to reinstall                                                                                                                    |
 | `Agent Skills Ninja: Open Skill Output`                          | Choose a managed root, then open the linked catalog in `ref`, or the instruction file in other formats                                        |
 | `Agent Skills Ninja: Regenerate Skill Output`                    | Regenerate the selected root's skill output files manually (`AGENTS.md`, `copilot-instructions.md`, `CLAUDE.md`, or the linked `ref` catalog) |
 | `Agent Skills Ninja: Clean Up Orphan Instruction Block`          | Remove leftover skill-ninja / resource-ninja / agent-ninja marker blocks from the output files                                                |
 | `Agent Skills Ninja: Resume Deferred Source Index Update`        | Resume the source updates a GitHub rate limit or the per-run update cap left pending                                                          |
-| `Agent Skills Ninja: Clear GitHub Token (SecretStorage only)`    | Remove only the GitHub token stored in VS Code SecretStorage so other authentication sources can be retried                                   |
+| `Agent Skills Ninja: Clear Stored and Configured GitHub Token`   | Remove the GitHub token from SecretStorage and `settings.json` so other authentication sources can be retried                                 |
 | `Agent Skills Ninja: Explain Skill State`                        | Show skill registration details and the active GitHub token source without revealing the token value                                          |
 | `Agent Skills Ninja: Show Coexistence Status`                    | Show the coexistence mode and which extension currently writes the output files                                                               |
 | `Agent Skills Ninja: Recompute Coexistence Ownership`            | Re-evaluate coexistence ownership after installing or removing the sibling extension                                                          |
@@ -754,7 +754,7 @@ When this legacy setting is present, Agent Skills Ninja copies the value into VS
 
 `skillNinja.githubToken` is a **machine-scoped** setting, so it cannot be committed through `.vscode/settings.json`. If an older workspace already contains a plaintext entry, Agent Skills Ninja offers to remove it on startup; you can also delete `skillNinja.githubToken` from `.vscode/settings.json` manually. Treat any token that was committed to a repository as leaked and revoke it.
 
-If the SecretStorage token becomes stale or belongs to another account, run `Agent Skills Ninja: Clear GitHub Token (SecretStorage only)`. This removes the SecretStorage copy and any plaintext copy in `settings.json`; environment variables and `gh` CLI authentication remain unchanged.
+If the SecretStorage token becomes stale or belongs to another account, run `Agent Skills Ninja: Clear Stored and Configured GitHub Token`. This removes the SecretStorage copy and any plaintext copy in `settings.json`; environment variables and `gh` CLI authentication remain unchanged.
 
 For private repositories, prefer a fine-grained personal access token limited to the selected repositories with `Contents: read`. Classic personal access tokens need the `repo` scope to read private repositories.
 

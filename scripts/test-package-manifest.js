@@ -1473,11 +1473,11 @@ test("GitHub auth recovery exposes token reset and token source diagnostics", ()
   assert.strictEqual(clearToken.title, "%command.clearGitHubToken%");
   assert.strictEqual(
     packageNls["command.clearGitHubToken"],
-    "Clear GitHub Token (SecretStorage only)",
+    "Clear Stored and Configured GitHub Token",
   );
   assert.strictEqual(
     packageNlsJa["command.clearGitHubToken"],
-    "GitHub トークンをクリア（SecretStorage のみ）",
+    "保存・設定済み GitHub トークンをクリア",
   );
   assert.match(
     extensionSource,
@@ -1517,13 +1517,13 @@ test("GitHub auth recovery exposes token reset and token source diagnostics", ()
   );
   assert.ok(
     readme.includes(
-      "Agent Skills Ninja: Clear GitHub Token (SecretStorage only)",
+      "Agent Skills Ninja: Clear Stored and Configured GitHub Token",
     ),
   );
   assert.ok(readme.includes("Agent Skills Ninja: Explain Skill State"));
   assert.ok(
     readmeJa.includes(
-      "Agent Skills Ninja: GitHub トークンをクリア（SecretStorage のみ）",
+      "Agent Skills Ninja: 保存・設定済み GitHub トークンをクリア",
     ),
   );
   assert.ok(readmeJa.includes("Agent Skills Ninja: スキル状態を診断"));
@@ -1693,7 +1693,7 @@ test("README command palette labels stay aligned with actual command titles", ()
     "Agent Skills Ninja: Reinstall All Skills",
     "Agent Skills Ninja: Uninstall All Skills",
     "Agent Skills Ninja: Select and Uninstall",
-    "Agent Skills Ninja: Reinstall Multiple Skills",
+    "Agent Skills Ninja: Reinstall Selected Skills",
   ]) {
     assert.ok(
       readme.includes(label),
@@ -1720,7 +1720,7 @@ test("README_ja command palette labels match localized command titles", () => {
     "Agent Skills Ninja: 全スキルを再インストール",
     "Agent Skills Ninja: すべてのスキルをアンインストール",
     "Agent Skills Ninja: 選択してアンインストール",
-    "Agent Skills Ninja: 複数スキルを再インストール",
+    "Agent Skills Ninja: 選択したスキルを再インストール",
     "Agent Skills Ninja: スキル出力を開く",
     "Agent Skills Ninja: スキル出力を再生成",
   ]) {
@@ -1848,7 +1848,7 @@ test("shared sources manifest setting is described as a source-list SSOT", () =>
   assert.ok(nls.includes("source definitions only"));
   assert.ok(nlsJa.includes("Agent Resources Ninja"));
   assert.ok(nlsJa.includes("sources.json"));
-  assert.ok(nlsJa.includes("source 定義だけ"));
+  assert.ok(nlsJa.includes("ソースの定義だけ"));
 });
 
 test("tool model descriptions do not hardcode workspace-only skill paths", () => {

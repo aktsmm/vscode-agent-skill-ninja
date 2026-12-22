@@ -119,8 +119,8 @@ test("skill download 404 recovery is centralized and auth-aware", () => {
     "404 guidance should distinguish private repository authentication in both locales",
   );
   assert.ok(
-    i18nSource.includes("Clear Stored GitHub Token") &&
-      i18nSource.includes("保存済み GitHub トークンをクリア"),
+    i18nSource.includes("Clear Stored and Configured GitHub Token") &&
+      i18nSource.includes("保存・設定済み GitHub トークンをクリア"),
     "stored-token recovery action should be localized in both locales",
   );
 });

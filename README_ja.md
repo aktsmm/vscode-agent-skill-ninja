@@ -121,7 +121,7 @@ workspace skills では `skillNinja.refCatalogPath` の相対パスは workspace
 - **instruction file** 自動更新（AGENTS.md / copilot-instructions.md / CLAUDE.md）
 - **テーブル形式** - 「When to Use」列付きの表形式でスキル一覧表示
 - **「When to Use」自動抽出** - SKILL.md の `## When to Use` セクションから自動取得
-- **説明を編集** - 右クリックでスキルの説明をカスタマイズ
+- **使いどころ（When to Use）を編集** - 右クリックで一覧に載せる使いどころをカスタマイズ
 - **アンインストール** - 行のアイコンか右クリックから実行します。Ctrl / Shift クリックで複数選ぶか、一覧の `...` の **選択してアンインストール** でまとめて実行できます。入れ直して元に戻せるスキルは確認せずごみ箱へ移し、通知に **再インストール** ボタンを出します。編集がある、配布元にない（自作、削除・改名、ソースの登録解除）、確認できないスキルは、理由を示して確認します。`skillNinja.uninstallConfirmation`（`auto` / `always` / `never`）で変更できます。リモート接続先のようにごみ箱が使えない環境では、完全に削除するため常に確認します。
 - **変更されたスキルを更新** - ルート行の標準ボタン、またはコマンドパレットの「全管理ルートの変更されたスキルを更新」で配布元を比較します。変更なしならローカル編集・比較情報・出力ファイルを書き直しません。変更分は件数と上書き注意を確認後、一時領域で検証して置き換えます。正常に更新された場合、旧コピーはバックアップとして残りません。
 - **更新結果の確認** - 完了通知に成功したスキル名を最大 3 件と残件数を表示します。［詳細を表示］または出力の「Agent Skills Ninja Skill Updates」で、更新・初回同期の全件と失敗理由を確認できます。通知を閉じても出力は残ります。同名のルートは番号で区別し、パスは出力チャネルだけに表示します。
@@ -229,7 +229,7 @@ ext install yamapan.agent-skill-ninja
 ### サイドバーから操作
 
 1. アクティビティバーの **螺旋手裏剣アイコン** をクリック
-2. **インストール済みスキル** - workspace managed skills を skill root ごとに表示
+2. **ワークスペーススキル** - workspace managed skills を skill root ごとに表示
 
 - **ワークスペース スキル**: `skillNinja.skillsDirectory`（既定: `.github/skills`）と `skillNinja.additionalSkillRoots` 配下の managed skills。各行はフォルダのパス（例: `.agents/skills`）をラベルにし、その後ろに件数を表示します
 - 標準フォルダ（`.github/skills`、`.agents/skills`、`.claude/skills`）に `SKILL.md` があれば、設定していなくても自動で一覧に表示し、インストール先の選択にも出ます。生成されるスキル一覧への出力と `.gitignore` の管理は行わず、シンボリックリンクのフォルダは検出しません。管理したいフォルダは `skillNinja.additionalSkillRoots` に追加し、検出を止めるには `skillNinja.autoDetectWorkspaceSkillRoots` を使います
@@ -300,12 +300,12 @@ ext install yamapan.agent-skill-ninja
 | `Agent Skills Ninja: 不完全なスキルを修復`                          | 不完全 / 一部未取得と記録されたスキルだけを入れ直す                                                                           |
 | `Agent Skills Ninja: すべてのスキルをアンインストール`              | すべてアンインストール（常に確認）                                                                                            |
 | `Agent Skills Ninja: 選択してアンインストール`                      | スキルを選んでアンインストール（インストール済みビューの `...` からも）                                                       |
-| `Agent Skills Ninja: 複数スキルを再インストール`                    | 複数スキルを選択して再インストール                                                                                            |
+| `Agent Skills Ninja: 選択したスキルを再インストール`                | スキルを選んで再インストール                                                                                                  |
 | `Agent Skills Ninja: スキル出力を開く`                              | managed root を選んで、`ref` ではリンク先 catalog、それ以外では instruction file を開く                                       |
 | `Agent Skills Ninja: スキル出力を再生成`                            | 選択した root のスキル出力ファイルを手動で再生成 (`AGENTS.md` / `copilot-instructions.md` / `CLAUDE.md` または `ref` catalog) |
 | `Agent Skills Ninja: 孤児マーカーブロックを掃除`                    | 出力先に残った skill-ninja / resource-ninja / agent-ninja のマーカーブロックを削除する                                        |
 | `Agent Skills Ninja: 中断したソース更新を再開`                      | GitHub のレート制限や 1 回あたりの更新上限で持ち越した source 更新を再開する                                                  |
-| `Agent Skills Ninja: GitHub トークンをクリア（SecretStorage のみ）` | VS Code SecretStorage の GitHub token だけを削除し、ほかの認証元で再試行できるようにする                                      |
+| `Agent Skills Ninja: 保存・設定済み GitHub トークンをクリア`        | SecretStorage と `settings.json` の GitHub token を削除し、ほかの認証元で再試行できるようにする                              |
 | `Agent Skills Ninja: スキル状態を診断`                              | token 値を表示せず、スキルの登録状態と現在の GitHub token source を表示する                                                   |
 | `Agent Skills Ninja: 共存ステータスを表示`                          | Agent Resources Ninja との共存モードと、現在どちらが出力先を書いているかを表示する                                            |
 | `Agent Skills Ninja: 共存オーナーを再評価`                          | 共存オーナーの判定をやり直す（sibling を入れた / 外した直後に使う）                                                           |
@@ -314,7 +314,7 @@ ext install yamapan.agent-skill-ninja
 | `Agent Skills Ninja: ユーザー / グローバルのスキル出力を開く`       | ユーザー / グローバルのスキル出力を直接開く                                                                                   |
 | `Agent Skills Ninja: Built-in Skills を表示`                        | 読み取り専用の built-in スキルをツリーに表示する                                                                              |
 | `Agent Skills Ninja: スキルの絞り込みと並べ替え`                    | Installed と User/Global ビューを、呼び出しモード（自動 / 手動専用 / モデル専用）で絞り込み、名前順・呼び出しモード順に並べ替える |
-| `Agent Skills Ninja: Browse スキルの絞り込みと並べ替え`             | Browse ビューを呼び出しモードで絞り込み、名前順・スター数順に並べ替える                                                       |
+| `Agent Skills Ninja: リモートスキルの絞り込みと並べ替え`            | リモートスキル ビューを呼び出しモードで絞り込み、名前順・スター数順に並べ替える                                               |
 | `Agent Skills Ninja: 複数のスキルをインストール`                    | チェックボックス付きのピッカーで複数のスキルを選んでまとめてインストールする（Browse の絞り込み・並べ替えを反映、インストール済みは選べない） |
 | `Agent Skills Ninja: 設定を開く`                                    | この拡張の設定を開く                                                                                                          |
 | `Agent Skills Ninja: 初期化`                                        | この拡張の設定を既定値へ戻す                                                                                                  |
@@ -335,7 +335,7 @@ ext install yamapan.agent-skill-ninja
 | スキルを再インストール | 導入済みスキルの行         |
 | スキルをプレビュー     | リモートスキルの行         |
 | SKILL.md を開く        | 導入済みスキルの行         |
-| 説明を編集             | 導入済みスキルの行         |
+| 使いどころを編集       | 導入済みスキルの行         |
 | お気に入りを切り替え   | リモートスキルの行         |
 | GitHub で開く          | スキル / ソースの行        |
 | URLをコピー            | スキル / ソースの行        |
@@ -347,7 +347,7 @@ ext install yamapan.agent-skill-ninja
 **スキルを再インストール**は、ローカル編集を上書きする前に確認し、新版を準備してから選択したフォルダーを置き換えます。未保存の編集や処理中の変更を検出した場合は中止します。置き換えに失敗して安全に復元できない場合は旧版を保持し、**詳細を表示**から保存先を確認できます。
 | 呼び出しモードを変更... | 書き込み可能な導入済みスキルの行 |
 
-ビュータイトルの **スキルの絞り込みと並べ替え**（Installed / User/Global）と **Browse スキルの絞り込みと並べ替え**（Browse）で、呼び出しモード（すべて / 自動 / 手動専用 / モデル専用）による絞り込みと並び順（Installed 系は 既定 / 名前順 / 呼び出しモード順、Browse は 既定 / 名前順 / スター数順）を 1 つのピッカーから変えられます。選ぶとすぐ反映され、絞り込みや並べ替え中はアイコンが塗りつぶしになりツリー上部にメッセージが出ます。選択は同じ VS Code プロファイル内でワークスペースをまたいで記憶されます。Browse は別に記憶され、設定の同期は使いません。
+ビュータイトルの **スキルの絞り込みと並べ替え**（Installed / User/Global）と **リモートスキルの絞り込みと並べ替え**（Browse）で、呼び出しモード（すべて / 自動 / 手動専用 / モデル専用）による絞り込みと並び順（Installed 系は 既定 / 名前順 / 呼び出しモード順、Browse は 既定 / 名前順 / スター数順）を 1 つのピッカーから変えられます。選ぶとすぐ反映され、絞り込みや並べ替え中はアイコンが塗りつぶしになりツリー上部にメッセージが出ます。選択は同じ VS Code プロファイル内でワークスペースをまたいで記憶されます。Browse は別に記憶され、設定の同期は使いません。
 
 Browse は、インデックス更新時に各スキルの SKILL.md から `disable-model-invocation` / `user-invocable` / `argument-hint` / `context` を読み取ります。手動専用・モデル専用のスキルは専用アイコンとラベルで区別され、ツールチップに `/name <argument-hint>` の使い方が出ます。自分で追加したソースは **インデックス更新** で呼び出しモードが入ります（同梱インデックスには入っています）。インデックスに情報がない間は、Browse の絞り込みで空のツリーではなくその旨を案内します。スキル検索結果とプレビューにも呼び出しモードを表示し、プレビューには `/name <argument-hint>` の使い方も出ます。
 
@@ -748,7 +748,7 @@ GitHub CLI が入っていれば token は自動取得され、拡張機能側�
 
 `skillNinja.githubToken` は **machine scope** の設定なので、`.vscode/settings.json` 経由で repository にコミットされることはありません。旧い workspace に平文の entry が残っている場合は起動時に削除を提案します。手動で `.vscode/settings.json` から `skillNinja.githubToken` を削除しても構いません。repository へコミット済みの token は漏えいとみなして失効させてください。
 
-SecretStorage の token が古い、または別アカウントのものになった場合は、`Agent Skills Ninja: GitHub トークンをクリア（SecretStorage のみ）` を実行してください。SecretStorage のコピーと `settings.json` の平文コピーが削除され、環境変数と `gh` CLI 認証は変更されません。
+SecretStorage の token が古い、または別アカウントのものになった場合は、`Agent Skills Ninja: 保存・設定済み GitHub トークンをクリア` を実行してください。SecretStorage のコピーと `settings.json` の平文コピーが削除され、環境変数と `gh` CLI 認証は変更されません。
 
 Private repository を読む場合は、対象 repository だけに限定した fine-grained personal access token に `Contents: read` を付与する構成を推奨します。classic personal access token では `repo` scope が必要です。
 

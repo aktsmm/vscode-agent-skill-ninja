@@ -3544,8 +3544,8 @@ export function activate(
       if (!skillRoot || skillRoot.isReadOnly) {
         vscode.window.showErrorMessage(
           isJapanese()
-            ? "このスキルは説明を編集できません"
-            : "This skill description cannot be edited.",
+            ? "このスキルは使いどころを編集できません"
+            : "This skill's When to Use cannot be edited.",
         );
         return;
       }
@@ -3626,11 +3626,11 @@ export function activate(
       // 入力ダイアログを表示
       const newValue = await vscode.window.showInputBox({
         title: isJapanese()
-          ? `${skill.name} の説明を編集`
-          : `Edit description for ${skill.name}`,
+          ? `${skill.name} の使いどころ（When to Use）を編集`
+          : `Edit When to Use for ${skill.name}`,
         prompt: isJapanese()
-          ? "AGENTS.md に表示される説明文を入力してください（空にするとデフォルトに戻ります）"
-          : "Enter the description shown in AGENTS.md (leave empty to reset to default)",
+          ? "AGENTS.md に表示する使いどころを入力してください（空にするとデフォルトに戻ります）"
+          : "Enter the When to Use text shown in AGENTS.md (leave empty to reset to default)",
         value: currentValue,
         placeHolder: isJapanese()
           ? "例: エージェントワークフローの設計・レビュー・改善"
@@ -3664,8 +3664,8 @@ export function activate(
 
       vscode.window.showInformationMessage(
         isJapanese()
-          ? `${skill.name} の説明を更新しました`
-          : `Updated description for ${skill.name}`,
+          ? `${skill.name} の使いどころを更新しました`
+          : `Updated When to Use for ${skill.name}`,
       );
 
       refreshInstalledViews();

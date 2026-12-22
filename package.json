@@ -609,7 +609,7 @@
         "command": "skillNinja.updateRoot",
         "title": "%command.updateRoot%",
         "category": "Agent Skills Ninja",
-        "icon": "$(sync)"
+        "icon": "$(cloud-download)"
       },
       {
         "command": "skillNinja.reviewInterruptedUpdates",
@@ -765,7 +765,7 @@
         "command": "skillNinja.updateInstruction",
         "title": "%command.updateInstruction%",
         "category": "Agent Skills Ninja",
-        "icon": "$(edit)"
+        "icon": "$(sync)"
       },
       {
         "command": "skillNinja.openInstructionFile",
