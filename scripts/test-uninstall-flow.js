@@ -103,6 +103,39 @@ async function testAssessment() {
     assert.strictEqual(result.state, "unavailable", lost.name);
     assert.strictEqual(result.reinstall, undefined);
   }
+
+  // 記録した版が別のパスなら、入れ直しても同じ内容にならない
+  const moved = writeSkill("moved", {
+    ...meta,
+    sourceRevision: { remotePath: "skills/old" },
+  });
+  assert.strictEqual(
+    (await assessUninstall(moved, index, assessDeps({ folderName: () => "moved" })))
+      .state,
+    "unverified",
+  );
+
+  // 内側に別管理のスキルがあれば、確認なしにしない
+  const parent = writeSkill("parent", meta);
+  writeSkill(path.join("parent", "child"), { name: "child", source: "local" });
+  const withChild = await assessUninstall(
+    parent,
+    index,
+    assessDeps({ folderName: () => "parent" }),
+  );
+  assert.strictEqual(withChild.state, "unverified");
+  assert.deepStrictEqual(withChild.nested, ["child"]);
+
+  // 確認後に中身が変わったことが分かる
+  const changing = writeSkill("changing", meta);
+  const assessed = await assessUninstall(
+    changing,
+    index,
+    assessDeps({ folderName: () => "changing" }),
+  );
+  assert.strictEqual(await assessed.unchanged(), true);
+  fs.writeFileSync(path.join(changing.skillDir, "new.md"), "edit");
+  assert.strictEqual(await assessed.unchanged(), false);
 }
 
 async function run(targets, states, options = {}) {
@@ -195,6 +228,16 @@ async function testConfirmation() {
   assert.strictEqual(result.count, 0);
   assert.ok(errors[0].includes("a: locked"));
   assert.strictEqual(toasts.length, 0);
+
+  result = await run(
+    [a],
+    {},
+    {
+      assess: async () => ({ state: "clean", unchanged: async () => false }),
+    },
+  );
+  assert.deepStrictEqual(result.removed, [], "changed skills are kept");
+  assert.ok(errors[0].includes("changed during the check"));
 
   assert.strictEqual(normalizeUninstallConfirmation("never"), "never");
   assert.strictEqual(normalizeUninstallConfirmation("yes"), "auto");

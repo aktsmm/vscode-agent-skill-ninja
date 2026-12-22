@@ -157,6 +157,7 @@ import {
 import {
   assessUninstall,
   normalizeUninstallConfirmation,
+  pinnedRevision,
   runUninstall,
   type UninstallTarget,
 } from "./uninstallFlow";
@@ -2531,7 +2532,7 @@ export function activate(
     await scheduleOutputReconcile();
   }
 
-  async function getManagedInstalledEntries(workspaceUri: vscode.Uri) {
+  async function getManagedInstalledEntries(workspaceUri?: vscode.Uri) {
     return getManagedInstalledSkillsWithMeta(workspaceUri);
   }
 
@@ -3287,9 +3288,18 @@ export function activate(
     const matches = (await getManagedInstalledEntries(wsFolder.uri)).filter(
       (entry) => buildInstalledSkillKey(entry.meta) === key,
     );
+    const normalized = (value: string) =>
+      value.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+    // 配布元で移動した別の版を開かないよう、記録したパスがあれば一致を求める
     const found =
-      matches.find((entry) => entry.meta.remotePath === skill.path) ??
-      matches[0];
+      matches.find(
+        (entry) =>
+          entry.meta.remotePath &&
+          normalized(entry.meta.remotePath) === normalized(skill.path),
+      ) ??
+      (matches.length === 1 && !matches[0].meta.remotePath
+        ? matches[0]
+        : undefined);
     return found
       ? vscode.Uri.joinPath(
           resolveManagedSkillDirUri(
@@ -3321,9 +3331,8 @@ export function activate(
           if (file) {
             await vscode.commands.executeCommand("vscode.open", file);
           } else {
-            vscode.window.showWarningMessage(
-              messages.commandNeedsSkillSelection(),
-            );
+            // 配布元で移った版など、同じものが手元に無ければ内容を見せる
+            await showSkillPreview(skill, context);
           }
           return;
         }
@@ -4139,12 +4148,14 @@ export function activate(
         const restored: SkillRoot[] = [];
         for (const { target, reinstall } of items) {
           try {
-            await restoreUninstalledSkill(
+            const done = await restoreUninstalledSkill(
               reinstall,
               workspaceUriOf(target.root),
               target.root,
             );
-            restored.push(target.root);
+            if (done) {
+              restored.push(target.root);
+            }
           } catch (error) {
             vscode.window.showErrorMessage(
               messages.reinstallFailed(classifySkillInstallFailure(error)),
@@ -4164,10 +4175,19 @@ export function activate(
     { skill, meta }: { skill: Skill; meta: SkillMeta },
     workspaceUri: vscode.Uri,
     root: SkillRoot,
-  ): Promise<void> {
-    const revision = meta.sourceRevision;
-    const pinned =
-      revision && revision.remotePath === skill.path ? revision : undefined;
+  ): Promise<boolean> {
+    // 通知を押すまでに入れ直されていたら、そのコピーを上書きしない
+    const occupied = await vscode.workspace.fs
+      .stat(vscode.Uri.joinPath(root.rootUri, resolveSkillFolderName(skill)))
+      .then(
+        () => true,
+        () => false,
+      );
+    if (occupied) {
+      vscode.window.showWarningMessage(messages.restoreOccupied(skill.name));
+      return false;
+    }
+    const pinned = pinnedRevision(meta, skill);
     const result = await installSkill(
       skill,
       workspaceUri,
@@ -4189,7 +4209,7 @@ export function activate(
       throw new Error("Skill restore was incomplete");
     }
     if (meta.customWhenToUse === undefined && !meta.registrationDisabled) {
-      return;
+      return true;
     }
     const metaUri = vscode.Uri.joinPath(
       root.rootUri,
@@ -4214,6 +4234,7 @@ export function activate(
         "utf-8",
       ),
     );
+    return true;
   }
 
   const uninstallCmd = vscode.commands.registerCommand(
@@ -4240,13 +4261,11 @@ export function activate(
           return;
         }
       } else {
-        const wsFolder = vscode.workspace.workspaceFolders?.[0];
-        if (!wsFolder) {
-          vscode.window.showErrorMessage(messages.noWorkspace());
-          return;
-        }
+        // フォルダを開いていなくても、ユーザー / グローバルのスキルは選べる
         const installedEntries = (
-          await getManagedInstalledEntries(wsFolder.uri)
+          await getManagedInstalledEntries(
+            vscode.workspace.workspaceFolders?.[0]?.uri,
+          )
         ).filter((entry) => !entry.root.isReadOnly);
         if (installedEntries.length === 0) {
           vscode.window.showInformationMessage(messages.noInstalledSkills());
@@ -5290,14 +5309,10 @@ export function activate(
   const uninstallMultipleCmd = vscode.commands.registerCommand(
     "skillNinja.uninstallMultiple",
     async () => {
-      const wsFolder = vscode.workspace.workspaceFolders?.[0];
-      if (!wsFolder) {
-        vscode.window.showErrorMessage(messages.noWorkspace());
-        return;
-      }
-
       const installedEntries = (
-        await getManagedInstalledEntries(wsFolder.uri)
+        await getManagedInstalledEntries(
+          vscode.workspace.workspaceFolders?.[0]?.uri,
+        )
       ).filter((entry) => !entry.root.isReadOnly);
       if (installedEntries.length === 0) {
         vscode.window.showInformationMessage(messages.noInstalledSkills());

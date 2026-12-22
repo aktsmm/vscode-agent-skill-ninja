@@ -240,6 +240,10 @@ const jaMessages = {
   uninstallDeleteForever: "「{0}」を完全に削除しますか？",
   uninstallDeleteManyForever: "{0} 件を完全に削除しますか？",
   uninstallNoTrash: "この環境ではごみ箱を使えないため、元に戻せません。",
+  uninstallNested: "一緒にアンインストールされる内側のスキル: {0}",
+  uninstallChanged: "確認中に内容が変わったため残しました",
+  restoreOccupied:
+    "「{0}」の場所には別のコピーがあるため、再インストールしませんでした。",
   uninstallLostList: "入れ直せないか、元に戻らない可能性があるもの: {0}",
   uninstallLostMore: " ほか {0} 件",
   uninstallChecking: "入れ直せるか確認中...",
@@ -747,6 +751,10 @@ const enMessages: MessageDictionary = {
   uninstallDeleteManyForever: "Delete {0} items permanently?",
   uninstallNoTrash:
     "The Trash is not available here, so this cannot be undone.",
+  uninstallNested: "Nested skills that are uninstalled too: {0}",
+  uninstallChanged: "Kept because it changed during the check",
+  restoreOccupied:
+    "Not reinstalled: another copy of \"{0}\" is already there.",
   uninstallLostList:
     "These cannot be restored by reinstalling, or may not be: {0}",
   uninstallLostMore: " and {0} more",
@@ -1566,6 +1574,9 @@ export const messages = {
   uninstallDeleteManyForever: (count: number) =>
     localize("uninstallDeleteManyForever", count),
   uninstallNoTrash: () => localize("uninstallNoTrash"),
+  uninstallNested: (names: string) => localize("uninstallNested", names),
+  uninstallChanged: () => localize("uninstallChanged"),
+  restoreOccupied: (name: string) => localize("restoreOccupied", name),
   uninstallLostList: (names: string) => localize("uninstallLostList", names),
   uninstallLostMore: (count: number) => localize("uninstallLostMore", count),
   uninstallChecking: () => localize("uninstallChecking"),

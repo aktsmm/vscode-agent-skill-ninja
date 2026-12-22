@@ -967,6 +967,8 @@ export interface SkillIndexChange {
   addedSourceIds?: readonly string[];
   /** 利用者が削除した source */
   removedSourceIds?: readonly string[];
+  /** 他のウィンドウの lock を待つ間に中止されたら、何も書かない */
+  isCancelled?: () => boolean;
 }
 
 /**
@@ -1035,7 +1037,10 @@ export function saveSkillIndex(
     // 別ウィンドウの保存と read → merge → write が交差しないようにする
     withFileLock(
       vscode.Uri.joinPath(context.globalStorageUri, "skill-index.lock").fsPath,
-      () => saveSkillIndexNow(context, index, change),
+      async () =>
+        change?.isCancelled?.()
+          ? index
+          : saveSkillIndexNow(context, index, change),
     ),
   );
   indexSaveQueue = run.catch(() => undefined);

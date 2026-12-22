@@ -451,6 +451,8 @@ async function run() {
         messages: {
           updatingSource: () => "updating",
           sourceIndexEmptyScanKept: (count) => `kept ${count}`,
+          sourceIndexRepositoryIdentitySkipped: (sources) =>
+            `identity skipped ${sources}`,
           sourceIndexSkillsUpdatedProgress: (count) => `updated ${count}`,
           sourceIndexForeignScannerKept: (scanner) =>
             `cannot run scanner ${scanner}`,

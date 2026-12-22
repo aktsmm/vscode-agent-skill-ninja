@@ -28,6 +28,10 @@ export interface UninstallAssessment {
   state: UninstallState;
   /** 同じ場所へ入れ直せるときだけ入る */
   reinstall?: { skill: Skill; meta: SkillMeta };
+  /** 一緒に消える、別に管理しているスキルのフォルダ */
+  nested?: string[];
+  /** 確認した後に内容が変わっていないか。確認なしで消すものだけ使う */
+  unchanged?: () => Promise<boolean>;
 }
 
 export function normalizeUninstallConfirmation(
@@ -39,6 +43,48 @@ export function normalizeUninstallConfirmation(
 const normalizePath = (value?: string) =>
   (value || "").replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
 
+/** 記録した revision がいまの配布元パスを指すときだけ、同じ内容を入れ直せる */
+export function pinnedRevision(
+  meta: Pick<SkillMeta, "sourceRevision">,
+  skill: Pick<Skill, "path">,
+): SkillMeta["sourceRevision"] {
+  const revision = meta.sourceRevision;
+  return revision &&
+    normalizePath(revision.remotePath) === normalizePath(skill.path)
+    ? revision
+    : undefined;
+}
+
+/** 中身の控えと、独立したメタを持つ内側のスキルを調べる */
+async function scanSkillDir(
+  root: string,
+  relative = "",
+  result = { files: [] as string[], nested: [] as string[] },
+): Promise<{ files: string[]; nested: string[] }> {
+  let entries: import("fs").Dirent[];
+  try {
+    entries = await fs.readdir(path.join(root, relative), {
+      withFileTypes: true,
+    });
+  } catch {
+    result.files.push(`${relative}:unreadable`);
+    return result;
+  }
+  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+    const child = relative ? `${relative}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) {
+      await scanSkillDir(root, child, result);
+      continue;
+    }
+    if (relative && entry.name === ".skill-meta.json") {
+      result.nested.push(relative);
+    }
+    const stat = await fs.lstat(path.join(root, child)).catch(() => undefined);
+    result.files.push(`${child}:${stat?.size}:${stat?.mtimeMs}`);
+  }
+  return result;
+}
+
 export async function assessUninstall(
   target: UninstallTarget,
   index: Pick<SkillIndex, "sources" | "skills">,
@@ -48,6 +94,9 @@ export async function assessUninstall(
     hasUnsavedEdits(skillDir: string): boolean;
   },
 ): Promise<UninstallAssessment> {
+  const before = await scanSkillDir(target.skillDir);
+  const nested = before.nested.length ? before.nested : undefined;
+  const lost: UninstallAssessment = { state: "unavailable", nested };
   let meta: SkillMeta;
   try {
     meta = JSON.parse(
@@ -57,14 +106,14 @@ export async function assessUninstall(
       ),
     ) as SkillMeta;
   } catch {
-    return { state: "unavailable" };
+    return lost;
   }
   if (!meta || isLocalInstalledSkillMeta(meta) || meta.reinstallDisabled) {
-    return { state: "unavailable" };
+    return lost;
   }
   const sourceId = normalizeInstalledSkillSource(meta.source, meta.remotePath);
   if (!index.sources.some((source) => source.id === sourceId)) {
-    return { state: "unavailable" };
+    return lost;
   }
   const remotePath = normalizePath(meta.remotePath);
   const skill = index.skills.find(
@@ -75,19 +124,32 @@ export async function assessUninstall(
         : candidate.name === meta.name),
   );
   if (!skill) {
-    return { state: "unavailable" };
+    return lost;
   }
-  // 別のフォルダへ入る入れ直しは「元に戻す」にならない
+  // 別のフォルダへ入る、または記録と違う版になる入れ直しは「元に戻す」にならない
   const folder = normalizePath(target.relativePath).replace(/\/SKILL\.md$/i, "");
-  if (folder.toLowerCase() !== deps.folderName(skill).toLowerCase()) {
-    return { state: "unverified" };
+  if (
+    folder !== deps.folderName(skill) ||
+    (meta.sourceRevision && !pinnedRevision(meta, skill))
+  ) {
+    return { state: "unverified", nested };
   }
   const reinstall = { skill, meta };
   if (deps.hasUnsavedEdits(target.skillDir)) {
-    return { state: "edited", reinstall };
+    return { state: "edited", reinstall, nested };
   }
   const edits = await deps.detectEdits(target.skillDir, meta);
-  return { state: edits, reinstall };
+  // 内側のスキルは入れ直しても戻らないことがあるので、確認なしにはしない
+  const state = edits === "clean" && nested ? "unverified" : edits;
+  return {
+    state,
+    reinstall,
+    nested,
+    unchanged: async () =>
+      !deps.hasUnsavedEdits(target.skillDir) &&
+      (await scanSkillDir(target.skillDir)).files.join("\n") ===
+        before.files.join("\n"),
+  };
 }
 
 export interface UninstallDeps {
@@ -150,8 +212,12 @@ async function confirmUninstall(
   }
 
   const single = items.length === 1;
+  const nested = items.flatMap((item) =>
+    (item.nested ?? []).map((child) => `${item.target.name}/${child}`),
+  );
   const lines = [
     ...(!single && risky.length ? [lostList(risky)] : []),
+    ...(nested.length ? [messages.uninstallNested(nested.join(", "))] : []),
     ...(deps.trashAvailable ? [] : [messages.uninstallNoTrash()]),
   ];
   const message = !deps.trashAvailable
@@ -229,6 +295,15 @@ export async function runUninstall(
   const errors: string[] = [];
   for (const item of chosen) {
     try {
+      // 確認なしで消すものは、直前にも中身が変わっていないことを確かめる
+      if (
+        item.state === "clean" &&
+        item.unchanged &&
+        !(await item.unchanged())
+      ) {
+        errors.push(`${item.target.name}: ${messages.uninstallChanged()}`);
+        continue;
+      }
       await deps.remove(item.target, deps.trashAvailable);
       removed.push(item);
     } catch (error) {

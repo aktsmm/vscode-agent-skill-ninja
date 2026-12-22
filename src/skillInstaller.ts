@@ -2665,14 +2665,15 @@ export interface ManagedInstalledSkill {
 }
 
 export async function getManagedInstalledSkillsWithMeta(
-  workspaceUri: vscode.Uri,
+  workspaceUri: vscode.Uri | undefined,
   options: { strict?: boolean } = {},
 ): Promise<ManagedInstalledSkill[]> {
   const roots = await getManagedSkillRoots(workspaceUri);
   const groupedSkills = await Promise.all(
     roots.map(async (root) => {
       const metas = await getInstalledSkillsWithMeta(
-        workspaceUri,
+        // root を指定するので workspace は使われない。フォルダなしでも読める
+        workspaceUri ?? root.rootUri,
         root.rootUri,
         options,
       );

@@ -1729,6 +1729,7 @@ export async function updateIndexFromSources(
   let unscannedSourceCount = 0;
   let firstFailure: unknown;
   const failedSourceNames: string[] = [];
+  let skipReason: Error | undefined;
 
   for (const source of currentIndex.sources) {
     if (options.isCancelled?.()) {
@@ -1773,6 +1774,7 @@ export async function updateIndexFromSources(
           );
           updatedSkills.push(...existingSkillsForSource);
           updatedBundles.push(...existingBundlesForSource);
+          identityMismatchedSources.push(source.id);
           continue;
         }
 
@@ -1787,6 +1789,10 @@ export async function updateIndexFromSources(
           );
           updatedSkills.push(...existingSkillsForSource);
           updatedBundles.push(...existingBundlesForSource);
+          failedSourceNames.push(source.name || source.id);
+          skipReason ??= new Error(
+            messages.sourceIndexEmptyScanKept(existingSkillsForSource.length),
+          );
           continue;
         }
 
@@ -1898,7 +1904,11 @@ export async function updateIndexFromSources(
   const savedIndex =
     (await saveSkillIndex(context, updatedIndex, {
       sourceIds: [...updatedSourceIds],
+      isCancelled: options.isCancelled,
     })) ?? updatedIndex;
+  if (options.isCancelled?.()) {
+    return currentIndex;
+  }
 
   if (identityMismatchedSources.length > 0) {
     vscode.window.showWarningMessage(
@@ -1918,7 +1928,7 @@ export async function updateIndexFromSources(
   }
 
   if (failedSourceNames.length > 0) {
-    options.onSourceFailures?.(failedSourceNames, firstFailure);
+    options.onSourceFailures?.(failedSourceNames, firstFailure ?? skipReason);
   }
 
   if (rateLimitedSourceId) {
@@ -2063,8 +2073,10 @@ export async function updateIndexFromSingleSource(
     return currentIndex;
   }
   return (
-    (await saveSkillIndex(context, updatedIndex, { sourceIds: [sourceId] })) ??
-    updatedIndex
+    (await saveSkillIndex(context, updatedIndex, {
+      sourceIds: [sourceId],
+      isCancelled,
+    })) ?? updatedIndex
   );
 }
 
@@ -2192,6 +2204,7 @@ export async function addSource(
   const savedIndex =
     (await saveSkillIndex(context, updatedIndex, {
       addedSourceIds: [result.source.id],
+      isCancelled,
     })) ?? updatedIndex;
 
   return { index: savedIndex, addedSkills: result.skills.length };
