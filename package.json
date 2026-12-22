@@ -565,6 +565,12 @@
     ],
     "commands": [
       {
+        "command": "skillNinja.searchInstalledSkills",
+        "title": "%command.searchInstalledSkills%",
+        "category": "Agent Skills Ninja",
+        "icon": "$(search)"
+      },
+      {
         "command": "skillNinja.search",
         "title": "%command.search%",
         "category": "Agent Skills Ninja",
@@ -924,6 +930,16 @@
     ],
     "menus": {
       "view/title": [
+        {
+          "command": "skillNinja.searchInstalledSkills",
+          "when": "view == skillNinja.installedView",
+          "group": "navigation@0"
+        },
+        {
+          "command": "skillNinja.searchInstalledSkills",
+          "when": "view == skillNinja.userGlobalView",
+          "group": "navigation@0"
+        },
         {
           "command": "skillNinja.openWorkspaceOutput",
           "when": "view == skillNinja.installedView",

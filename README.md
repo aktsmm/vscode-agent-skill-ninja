@@ -237,7 +237,7 @@ Preset index includes skills from official, curated, and community sources out o
 - **Workspace Skills**: managed under `skillNinja.skillsDirectory` (default: `.github/skills`) plus any `skillNinja.additionalSkillRoots`. Each row is labelled with its folder path (for example `.agents/skills`), followed by the skill count
 - Standard folders (`.github/skills`, `.agents/skills`, `.claude/skills`) that contain a `SKILL.md` are listed automatically even when not configured, and appear in the install-target picker. They are not written to the generated skill list and their `.gitignore` is not managed; symbolic-link folders are not detected; add a folder to `skillNinja.additionalSkillRoots` to manage it, or turn detection off with `skillNinja.autoDetectWorkspaceSkillRoots`
 - Newly installed skills (temporary badge)
-- Toolbar: Skill Output / Regenerate Skill Output / Create / Refresh View / Settings
+- Toolbar: Skill Output / Regenerate Skill Output / Create / Refresh View / Settings, with **Search Installed Skills** as the first button
 - Each writable root row also exposes inline **Regenerate Skill Output** on the right edge, and roots with at least one remote-backed skill also show **Update Changed Skills in This Root**
 - If a remote-backed skill is no longer present upstream, reinstall flows can mark it as disabled for future reinstall checks so it no longer blocks batch operations
 - At startup, each installed skill that is missing from the source index is reported only once, across all folders. Skills that upstream removed or renamed are described as such, and **Update Index** is offered only when an update could actually find the skill
@@ -253,7 +253,7 @@ Preset index includes skills from official, curated, and community sources out o
 - **Installed Extensions**: read-only skills discovered from skill folders bundled with installed VS Code extensions, grouped by extension first and then by variant/root
 - **Built-in Skills**: read-only group for Copilot / VS Code packaged skills, grouped first by provider/origin (for example GitHub Copilot Chat, GitHub Copilot CLI, VS Code) and then by variant/root (for example Prompts, Skills, Package (Universal)); this group is shown by default and can be hidden from Settings
 - Root nodes use concise home/product labels, while counts and full paths stay in the secondary description / tooltip
-- Toolbar: Skill Output / Regenerate Skill Output / Create / Refresh View / Settings
+- Toolbar: Skill Output / Regenerate Skill Output / Create / Refresh View / Settings, with **Search Installed Skills** as the first button. It searches every installed skill (workspace, user / global, extension and shown built-in skills) by name, description and source regardless of the view filter, shows where each copy lives, and opens or previews its `SKILL.md`
 - Each writable root row also exposes inline **Regenerate Skill Output** on the right edge, and roots with at least one remote-backed skill also show **Update Changed Skills in This Root**, so GitHub Copilot Home / Claude Home / Global Agent Home can be updated without opening the command palette
 - Legacy `source: unknown` skills without a `remotePath` are treated as individual lookup candidates only; they no longer make batch reinstall actions look reinstallable by themselves
 - In the user/global view, **Skill Output** opens the default writable user/global root directly without showing the all-roots picker
@@ -290,15 +290,14 @@ Preset index includes skills from official, curated, and community sources out o
 | Command                                                          | Description                                                                                                                                   |
 | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Agent Skills Ninja: Search Skills`                              | Search and install skills                                                                                                                     |
+| `Agent Skills Ninja: Search Installed Skills`                    | Search installed skills in every location (also the search button on both installed views), then open or preview `SKILL.md`                    |
 | `Agent Skills Ninja: Update Index`                               | Update index from all sources                                                                                                                 |
 | `Agent Skills Ninja: Search on GitHub`                           | Search skills on GitHub                                                                                                                       |
-| `Agent Skills Ninja: Browse by Category`                         | Pick a category and narrow the skill list                                                                                                     |
 | `Agent Skills Ninja: Add Source Repository`                      | Add new source repository                                                                                                                     |
 | `Agent Skills Ninja: Remove Source Repository`                   | Remove source repository                                                                                                                      |
 | `Agent Skills Ninja: Uninstall Skill`                            | Uninstall a skill                                                                                                                             |
 | `Agent Skills Ninja: Show Installed Skills`                      | Show installed skills                                                                                                                         |
 | `Agent Skills Ninja: Show Favorites`                             | Show only the skills you marked as favorites                                                                                                  |
-| `Agent Skills Ninja: Recently Installed`                         | Show the skills installed most recently                                                                                                       |
 | `Agent Skills Ninja: Create New Skill`                           | Create new workspace skill                                                                                                                    |
 | `Agent Skills Ninja: Update Changed Skills in All Managed Roots` | Update changed upstream skills only (`skillNinja.updateAll`); first sync requires confirmation                                                |
 | `Agent Skills Ninja: Reinstall All Skills`                       | Force reinstall all skills from latest source for repair                                                                                      |

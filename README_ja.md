@@ -234,7 +234,7 @@ ext install yamapan.agent-skill-ninja
 - **ワークスペース スキル**: `skillNinja.skillsDirectory`（既定: `.github/skills`）と `skillNinja.additionalSkillRoots` 配下の managed skills。各行はフォルダのパス（例: `.agents/skills`）をラベルにし、その後ろに件数を表示します
 - 標準フォルダ（`.github/skills`、`.agents/skills`、`.claude/skills`）に `SKILL.md` があれば、設定していなくても自動で一覧に表示し、インストール先の選択にも出ます。生成されるスキル一覧への出力と `.gitignore` の管理は行わず、シンボリックリンクのフォルダは検出しません。管理したいフォルダは `skillNinja.additionalSkillRoots` に追加し、検出を止めるには `skillNinja.autoDetectWorkspaceSkillRoots` を使います
 - 新しくインストールしたスキル（一時的なバッジ）
-- ツールバー: スキル出力 / スキル出力を再生成 / 新規作成 / ビューを更新 / 設定
+- ツールバー: スキル出力 / スキル出力を再生成 / 新規作成 / ビューを更新 / 設定（先頭に **インストール済みスキルを検索** ボタン）
 - 書き込み可能な各 root 行の右端にも **スキル出力を再生成** が表示され、remote-backed skill を 1 件以上含む root にだけ **このルートの変更されたスキルを更新** が表示されます
 - remote-backed skill が上流から消えている場合、再インストール flow から「今後確認しない」に設定でき、一括操作をブロックし続けないようにできます
 - 起動時の「インデックスに見つからない」警告は、フォルダをまたいでスキルごとに一度だけ出します。上流で削除・改名されたものはそう伝え、更新で見つけられる場合にだけ **インデックス更新** を提案します
@@ -250,7 +250,7 @@ ext install yamapan.agent-skill-ninja
 - **インストール済み拡張機能**: インストール済み VS Code 拡張に同梱された skill folder から見つかった読み取り専用スキル。拡張ごと、その下に variant/root ごとに表示します
 - **Built-in Skills**: Copilot / VS Code 同梱 skills を読み取り専用で表示するグループ。GitHub Copilot Chat、GitHub Copilot CLI、VS Code などの provider/origin で先にまとめ、その配下に Prompts、Skills、Package (Universal) などの variant/root を表示します。既定で表示され、設定から非表示にもできます
 - ルートノードは短い home / product 名で表示し、件数とフルパスは description / tooltip 側に寄せます
-- ツールバー: スキル出力 / スキル出力を再生成 / 新規作成 / ビューを更新 / 設定
+- ツールバー: スキル出力 / スキル出力を再生成 / 新規作成 / ビューを更新 / 設定（先頭に **インストール済みスキルを検索** ボタン）。ビューの絞り込みに関係なくすべてのインストール済みスキル（ワークスペース、ユーザー / グローバル、拡張機能、表示中の Built-in）を名前・説明・ソースで探し、置き場所を示して `SKILL.md` を開くかプレビューします
 - 書き込み可能な各 root 行の右端にも **スキル出力を再生成** が表示され、remote-backed skill を 1 件以上含む root にだけ **このルートの変更されたスキルを更新** が表示されます。これで GitHub Copilot Home / Claude Home / Global Agent Home などをコマンドパレットなしで更新できます
 - `source: unknown` かつ `remotePath` が無い legacy skill は個別 lookup 候補としてだけ扱い、それ単体で一括再インストール導線を表示しないようにします
 - user/global view の **スキル出力** は全 root の QuickPick を出さず、既定の user/global root をそのまま開きます
@@ -287,15 +287,14 @@ ext install yamapan.agent-skill-ninja
 | コマンド                                                            | 説明                                                                                                                          |
 | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `Agent Skills Ninja: スキルを検索`                                  | スキルを検索してインストール                                                                                                  |
+| `Agent Skills Ninja: インストール済みスキルを検索`                  | すべての場所のインストール済みスキルを検索し（両方のビューの検索ボタンからも可）、`SKILL.md` を開くかプレビュー               |
 | `Agent Skills Ninja: インデックスを更新`                            | 全ソースからインデックスを更新                                                                                                |
 | `Agent Skills Ninja: GitHub で検索`                                 | GitHub でスキルを検索                                                                                                         |
-| `Agent Skills Ninja: カテゴリで検索`                                | カテゴリを選んでスキルを絞り込む                                                                                              |
 | `Agent Skills Ninja: ソースリポジトリを追加`                        | 新しいソースリポジトリを追加                                                                                                  |
 | `Agent Skills Ninja: ソースリポジトリを削除`                        | ソースリポジトリを削除                                                                                                        |
 | `Agent Skills Ninja: スキルをアンインストール`                      | スキルをアンインストール                                                                                                      |
 | `Agent Skills Ninja: インストール済みスキルを表示`                  | インストール済みスキルを表示                                                                                                  |
 | `Agent Skills Ninja: お気に入りを表示`                              | お気に入りに入れたスキルだけを表示                                                                                            |
-| `Agent Skills Ninja: 最近インストールしたスキル`                    | 直近にインストールしたスキルを表示                                                                                            |
 | `Agent Skills Ninja: 新規スキル作成`                                | 新規ワークスペーススキルを作成                                                                                                |
 | `Agent Skills Ninja: 全スキルを再インストール`                      | 全スキルを最新ソースから再インストール                                                                                        |
 | `Agent Skills Ninja: 不完全なスキルを修復`                          | 不完全 / 一部未取得と記録されたスキルだけを入れ直す                                                                           |

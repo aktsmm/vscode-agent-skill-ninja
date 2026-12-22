@@ -27,7 +27,11 @@ import {
   GITIGNORE_SETTING,
   type GitignoreSyncResult,
 } from "./gitignoreManager";
-import { searchSkills, SkillQuickPickItem } from "./skillSearch";
+import {
+  searchInstalledSkills,
+  searchSkills,
+  SkillQuickPickItem,
+} from "./skillSearch";
 import {
   installSkill,
   installSkillUpdate,
@@ -154,6 +158,7 @@ import {
   LocalSkill,
   invalidateVisibleSkillsCache,
   registerLocalSkill,
+  scanVisibleSkills,
   unregisterLocalSkill,
 } from "./localSkillScanner";
 import {
@@ -3737,6 +3742,79 @@ export function activate(
         }
       });
 
+      quickPick.onDidHide(() => quickPick.dispose());
+      quickPick.show();
+    },
+  );
+
+  // Command: Search installed skills
+  const searchInstalledCmd = vscode.commands.registerCommand(
+    "skillNinja.searchInstalledSkills",
+    async () => {
+      // ビューの絞り込みに関係なく、インストール済みのすべてから探す
+      const skills = await scanVisibleSkills(getActiveWorkspaceUri());
+      if (skills.length === 0) {
+        vscode.window.showInformationMessage(messages.noInstalledSkills());
+        return;
+      }
+
+      const quickPick = vscode.window.createQuickPick<SkillQuickPickItem>();
+      const update = (value: string): void => {
+        const result = searchInstalledSkills(skills, value);
+        quickPick.items = result.items;
+        quickPick.placeholder = result.truncated
+          ? `${messages.searchInstalledPlaceholder()} ${
+              value.trim()
+                ? messages.searchResultsLimited(
+                    MAX_SEARCH_RESULTS,
+                    result.totalMatches,
+                  )
+                : messages.browseResultsLimited(MAX_SEARCH_RESULTS)
+            }`
+          : messages.searchInstalledPlaceholder();
+      };
+      update("");
+      quickPick.onDidChangeValue(update);
+      quickPick.onDidAccept(async () => {
+        const skill = quickPick.selectedItems[0]?.skill as
+          | LocalSkill
+          | undefined;
+        if (!skill) {
+          return;
+        }
+        quickPick.hide();
+        const action = await vscode.window.showQuickPick(
+          [
+            {
+              label: `$(go-to-file) ${messages.actionOpenSkillFile()}`,
+              value: "open",
+            },
+            {
+              label: `$(eye) ${messages.actionPreview()}`,
+              value: "preview",
+            },
+          ],
+          { placeHolder: `${skill.name} · ${skill.displayPath}` },
+        );
+        if (!action) {
+          return;
+        }
+        const uri = vscode.Uri.file(skill.fullPath);
+        try {
+          if (action.value === "open") {
+            await vscode.window.showTextDocument(uri);
+          } else {
+            // 手元の内容を表示する。ローカルのみのスキルでもオフラインでも見られる
+            await vscode.commands.executeCommand("markdown.showPreview", uri);
+          }
+        } catch (error) {
+          console.warn(
+            `[Skill Ninja] Failed to open ${skill.fullPath}:`,
+            error,
+          );
+          vscode.window.showWarningMessage(messages.skillNotFound(skill.name));
+        }
+      });
       quickPick.onDidHide(() => quickPick.dispose());
       quickPick.show();
     },
@@ -7338,6 +7416,7 @@ Add examples here
 
   context.subscriptions.push(
     searchCmd,
+    searchInstalledCmd,
     installCmd,
     uninstallCmd,
     reinstallAllCmd,

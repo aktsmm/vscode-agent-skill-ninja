@@ -2,6 +2,7 @@
   "displayName": "Agent Skills Ninja",
   "description": "Search, install and manage Agent Skills for GitHub Copilot, Claude Code and AI coding assistants",
   "command.search": "Search Skills",
+  "command.searchInstalledSkills": "Search Installed Skills",
   "command.install": "Install Skill",
   "command.uninstall": "Uninstall Skill",
   "command.showInstalled": "Show Installed Skills",

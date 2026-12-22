@@ -8,7 +8,8 @@ import {
   Source,
   getLocalizedDescription,
 } from "./skillIndex";
-import { isJapanese } from "./i18n";
+import { isJapanese, messages } from "./i18n";
+import type { LocalSkill } from "./localSkillScanner";
 import {
   getInvocationIconId,
   getInvocationLabelText,
@@ -144,6 +145,40 @@ export function searchSkills(
       .map(({ skill }) => skillToQuickPickItem(skill)),
     totalMatches: scoredSkills.length,
     truncated: scoredSkills.length > MAX_SEARCH_RESULTS,
+  };
+}
+
+const INSTALLED_SCOPE_LABELS = {
+  workspace: () => messages.installedScopeWorkspace(),
+  userGlobal: () => messages.installedScopeUserGlobal(),
+  extension: () => messages.installedScopeExtension(),
+  builtIn: () => messages.installedScopeBuiltIn(),
+};
+
+/**
+ * インストール済みスキルを検索する。採点は索引の検索と同じで、ソース種別では並べ替えない。
+ * 同名スキルを見分けられるよう、置き場所を表示する。
+ */
+export function searchInstalledSkills(
+  skills: LocalSkill[],
+  query: string,
+): SearchSkillsResult {
+  const result = searchSkills(
+    { version: "", lastUpdated: "", sources: [], categories: [], skills },
+    query,
+  );
+  return {
+    ...result,
+    items: result.items.map((item) => {
+      const skill = item.skill as LocalSkill;
+      return {
+        ...item,
+        description: `${item.description} • ${INSTALLED_SCOPE_LABELS[skill.scope]()}`,
+        detail: `$(folder) ${skill.displayPath} · ${item.detail}`,
+        // 複数キーワードの一致を VS Code 側の絞り込みで消さない
+        alwaysShow: true,
+      };
+    }),
   };
 }
 

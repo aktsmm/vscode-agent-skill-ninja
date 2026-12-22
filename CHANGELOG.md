@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Search Installed Skills** - A search button on the Installed and User / Global views finds installed skills by name, description or source across every location, shows where each copy lives, and opens or previews its `SKILL.md` / Installed と User / Global の両ビューの検索ボタンから、すべての場所のインストール済みスキルを名前・説明・ソースで検索し、置き場所を示して `SKILL.md` を開くかプレビューできます。
 - **Upstream Renames And Removals** - Source repositories can declare moved skills in a root `skill-redirects.json`, and the bundled index carries redirects for `aktsmm/Agent-Skills`. Updates follow a declared redirect first, then Git rename history, and otherwise report the removal with a commit link. A move is only proposed, never applied automatically, and an update whose path now holds a different skill is held until you confirm it / 配布元はリポジトリ直下の `skill-redirects.json` でスキルの移動を宣言でき、同梱 index には `aktsmm/Agent-Skills` 分の redirects を収録しました。更新は宣言、次に Git の改名履歴の順で追い、どちらも無ければ削除としてコミットへのリンクを示します。移動は提案するだけで自動では入れ替えず、同じパスに別のスキルが入っている更新は確認するまで保留します。
 - **Pull Request Tests And Publish Audit** - A CI workflow compiles and runs the tests on pull requests, and publishing now stops if a bundled catalog path no longer exists upstream / Pull Request でコンパイルとテストを実行する CI を追加し、同梱カタログのパスが上流に無い場合は公開を止めます。
 
