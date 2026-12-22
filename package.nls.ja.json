@@ -27,8 +27,6 @@
   "command.toggleFavorite": "お気に入りを切り替え",
   "command.showFavorites": "お気に入りを表示",
   "command.openOnGitHub": "GitHub で開く",
-  "command.browseByCategory": "カテゴリで検索",
-  "command.showRecent": "最近インストールしたスキル",
   "tool.reinstall.mode.description": "preview = 読み取り専用の計画、diff = 確認後に1ファイルの差分を表示、apply = 実行可能な項目を適用",
   "tool.reinstall.planId.description": "diff と apply では、同じ対象・フラグのプレビューで返された planId が必要です",
   "tool.reinstall.detailsOffset.description": "スキルごとのファイル比較結果の表示開始位置です。前のプレビューに表示された次の位置を指定します",

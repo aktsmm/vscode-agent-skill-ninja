@@ -12,6 +12,7 @@ import {
 } from "./skillIndex";
 import {
   encodeGitRef,
+  encodeRepoPath,
   hasForeignScanner,
   isSourceScanner,
   type SourceScanner,
@@ -1721,6 +1722,7 @@ export async function updateIndexFromSources(
   const totalSources = currentIndex.sources.length;
   let rateLimitedSourceId: string | undefined;
   let unscannedSourceCount = 0;
+  let firstFailure: unknown;
 
   for (const source of currentIndex.sources) {
     handledSourceIds.add(source.id);
@@ -1811,6 +1813,7 @@ export async function updateIndexFromSources(
       }
     } catch (error) {
       console.warn(`Failed to update source ${source.id}:`, error);
+      firstFailure ??= error;
       // 更新に失敗したソースの既存スキルとBundlesは保持
       updatedSkills.push(...existingSkillsForSource);
       updatedBundles.push(...existingBundlesForSource);
@@ -1837,6 +1840,11 @@ export async function updateIndexFromSources(
         break;
       }
     }
+  }
+
+  // 1 件も更新できなかったのに成功と表示しない。呼び出し側が理由と回復手段を出す
+  if (updatedSourceIds.size === 0 && firstFailure !== undefined) {
+    throw firstFailure;
   }
 
   // 現在の source 一覧に属さない孤立 bundle だけを温存する
@@ -2539,7 +2547,7 @@ export async function searchGitHub(
     let skillNameFromMeta = result.name;
 
     try {
-      const rawUrl = `https://raw.githubusercontent.com/${result.repo}/${encodeGitRef(result.defaultBranch || "main")}/${result.itemPath}`;
+      const rawUrl = `https://raw.githubusercontent.com/${result.repo}/${encodeGitRef(result.defaultBranch || "main")}/${encodeRepoPath(result.itemPath)}`;
       const contentResponse = await fetchGitHubWithOptionalAuthRetry(rawUrl, {
         accept: "text/plain",
         token,

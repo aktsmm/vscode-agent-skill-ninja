@@ -732,18 +732,6 @@
         "icon": "$(github)"
       },
       {
-        "command": "skillNinja.browseByCategory",
-        "title": "%command.browseByCategory%",
-        "category": "Agent Skills Ninja",
-        "icon": "$(filter)"
-      },
-      {
-        "command": "skillNinja.showRecent",
-        "title": "%command.showRecent%",
-        "category": "Agent Skills Ninja",
-        "icon": "$(history)"
-      },
-      {
         "command": "skillNinja.registerLocalSkill",
         "title": "%command.registerLocalSkill%",
         "category": "Agent Skills Ninja",

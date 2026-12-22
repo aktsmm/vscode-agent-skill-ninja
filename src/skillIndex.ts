@@ -61,11 +61,12 @@ export function getLocalizedDescription(skill: Skill, isJa: boolean): string {
   return skill.description;
 }
 
-import { encodeGitRef } from "./sourceRefs";
+import { encodeGitRef, encodeRepoPath } from "./sourceRefs";
 
 // 実装は sourceRefs.ts に置き、テストとスクリプトが同じ 1 本を参照できるようにする
 export {
   encodeGitRef,
+  encodeRepoPath,
   hasForeignScanner,
   isSourceScanner,
   type SourceScanner,
@@ -1153,7 +1154,7 @@ export function buildGitHubContentUrl(
   }
 
   const urlType = normalizedSkillPath.endsWith(".md") ? "blob" : "tree";
-  return `${normalizedRepoUrl}/${urlType}/${branch}/${normalizedSkillPath}`;
+  return `${normalizedRepoUrl}/${urlType}/${branch}/${encodeRepoPath(normalizedSkillPath)}`;
 }
 
 export function getCachedSourceBranch(source: Source): string | undefined {
@@ -1229,7 +1230,7 @@ export async function getDefaultBranch(
   for (const branch of branches) {
     // testPath があればそれを使用、なければ README を確認
     const testFile = testPath || "README.md";
-    const rawUrl = `https://raw.githubusercontent.com/${owner}/${repo}/${encodeGitRef(branch)}/${testFile}`;
+    const rawUrl = `https://raw.githubusercontent.com/${owner}/${repo}/${encodeGitRef(branch)}/${encodeRepoPath(testFile)}`;
 
     if (await checkUrlExists(rawUrl, token, signal)) {
       cacheResolvedBranch(repoUrl, branch);

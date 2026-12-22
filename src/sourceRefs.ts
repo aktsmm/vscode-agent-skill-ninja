@@ -45,3 +45,8 @@ export function hasForeignScanner(source: {
 export function encodeGitRef(ref: string): string {
   return ref.split("/").map(encodeURIComponent).join("/");
 }
+
+/** "#" や "?" を含むパスは URL が途中で切れるので、区切りになる文字だけを潰す */
+export function encodeRepoPath(path: string): string {
+  return path.replace(/%/g, "%25").replace(/#/g, "%23").replace(/\?/g, "%3F");
+}

@@ -15,7 +15,7 @@ import {
   getSkillGitHubUrl,
   getSkillGitHubUrlAsync,
 } from "./skillIndex";
-import { encodeGitRef } from "./sourceRefs";
+import { encodeGitRef, encodeRepoPath } from "./sourceRefs";
 import {
   synchronizeSkillGitignore,
   reconcileSkillGitignores,
@@ -5746,8 +5746,8 @@ export function activate(
                 name: selected.result.name,
                 description: selected.result.description || "",
                 source: selected.result.repo,
-                url: `${selected.result.repoUrl}/blob/${branch}/${urlPath}`,
-                rawUrl: `https://raw.githubusercontent.com/${selected.result.repo}/${encodeGitRef(branch)}/${urlPath}`,
+                url: `${selected.result.repoUrl}/blob/${branch}/${encodeRepoPath(urlPath)}`,
+                rawUrl: `https://raw.githubusercontent.com/${selected.result.repo}/${encodeGitRef(branch)}/${encodeRepoPath(urlPath)}`,
                 path: selected.result.path,
                 categories: [],
                 stars: selected.result.stars,

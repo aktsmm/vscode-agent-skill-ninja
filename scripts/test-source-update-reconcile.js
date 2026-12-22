@@ -814,6 +814,40 @@ async function run() {
       assert.strictEqual(viaSingleSource.sources[0].repoId, 42);
     });
 
+    await test("bulk update reports a failure when no source could be updated", async () => {
+      const failing = compileTsModule(indexUpdaterPath, {
+        ...indexUpdaterStubs,
+        "./githubFetch": {
+          ...indexUpdaterStubs["./githubFetch"],
+          fetchGitHubWithOptionalAuthRetry: async () => {
+            throw new Error("network down");
+          },
+        },
+      });
+      await assert.rejects(
+        failing.updateIndexFromSources(
+          {},
+          {
+            version: "1.0.0",
+            lastUpdated: "2026-07-01",
+            categories: [],
+            bundles: [],
+            skills: [],
+            sources: [
+              {
+                id: "gone",
+                name: "Gone",
+                url: "https://github.com/example/missing-repo",
+                type: "community",
+                branch: "main",
+                description: "",
+              },
+            ],
+          },
+        ),
+      );
+    });
+
     await test("a foreign scanner is kept but never scanned", async () => {
       clearRepositoryResolutionCache();
       const before = {

@@ -4,7 +4,7 @@
 import * as vscode from "vscode";
 import * as path from "path";
 import { Skill, loadSkillIndex, Source, getSourceBranch } from "./skillIndex";
-import { encodeGitRef } from "./sourceRefs";
+import { encodeGitRef, encodeRepoPath } from "./sourceRefs";
 import { synchronizeSkillGitignore } from "./gitignoreManager";
 import {
   createSkillRevisionResolver,
@@ -572,7 +572,7 @@ async function downloadDirectory(
 
     console.log(`[Skill Ninja] Downloading file: ${entry.name}`);
     const downloadUrl = pinned
-      ? `https://raw.githubusercontent.com/${owner}/${repo}/${encodeGitRef(branch)}/${remotePath}/${encodeURIComponent(entry.name)}`
+      ? `https://raw.githubusercontent.com/${owner}/${repo}/${encodeGitRef(branch)}/${encodeRepoPath(remotePath)}/${encodeURIComponent(entry.name)}`
       : entry.download_url!;
     const content = await fetchFileBytes(downloadUrl, token, signal);
     await vscode.workspace.fs.writeFile(localFilePath, content);
@@ -725,7 +725,7 @@ async function downloadPrimarySkillMd(
     };
   }
 
-  const rawUrl = `https://raw.githubusercontent.com/${owner}/${repo}/${encodeGitRef(branch)}/${normalizedRemotePath}/SKILL.md`;
+  const rawUrl = `https://raw.githubusercontent.com/${owner}/${repo}/${encodeGitRef(branch)}/${encodeRepoPath(normalizedRemotePath)}/SKILL.md`;
   try {
     console.log(`[Skill Ninja] Trying primary SKILL.md fallback: ${rawUrl}`);
     const content = await fetchFileBytes(rawUrl, token, signal);
@@ -868,6 +868,20 @@ function buildGitHubPathSuffixCandidates(skillPath: string): string[] {
   return [`${skillPath}/SKILL.md`, skillPath];
 }
 
+/** URL 内の %23 などは実パスへ戻してから、skill の path と照合する */
+function decodeUrlPath(value: string): string {
+  return value
+    .split("/")
+    .map((segment) => {
+      try {
+        return decodeURIComponent(segment);
+      } catch {
+        return segment;
+      }
+    })
+    .join("/");
+}
+
 function parseGitHubSkillReference(
   url: string | undefined,
   skillPath: string,
@@ -886,7 +900,8 @@ function parseGitHubSkillReference(
     /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/(?:blob|tree)\/(.+)$/,
   );
   if (gitHubMatch) {
-    const [, owner, repo, branchAndPath] = gitHubMatch;
+    const [, owner, repo] = gitHubMatch;
+    const branchAndPath = decodeUrlPath(gitHubMatch[3]);
     for (const candidate of pathCandidates) {
       if (branchAndPath.endsWith(`/${candidate}`)) {
         const branch = branchAndPath.slice(
@@ -911,7 +926,8 @@ function parseGitHubSkillReference(
     return undefined;
   }
 
-  const [, owner, repo, branchAndPath] = rawMatch;
+  const [, owner, repo] = rawMatch;
+  const branchAndPath = decodeUrlPath(rawMatch[3]);
   for (const candidate of pathCandidates) {
     if (branchAndPath.endsWith(`/${candidate}`)) {
       const branch = branchAndPath.slice(
@@ -1905,7 +1921,7 @@ async function installSkillCore(
     // パスが .md で終わる場合は単独ファイル
     if (/\.md$/i.test(remotePath)) {
       // 単独ファイルをダウンロード → SKILL.md として保存
-      const rawUrl = `https://raw.githubusercontent.com/${owner}/${repo}/${encodeGitRef(branch)}/${remotePath}`;
+      const rawUrl = `https://raw.githubusercontent.com/${owner}/${repo}/${encodeGitRef(branch)}/${encodeRepoPath(remotePath)}`;
       if (options?.isCancelled?.()) {
         // 配布形式によらず、取得を始める前に中断を見る
         recordInstallFailure(
@@ -2049,7 +2065,7 @@ async function installSkillCore(
           failureKind === "not-found" &&
           primary?.failure.kind === "not-found"
         ) {
-          const repoTreeUrl = `https://github.com/${owner}/${repo}/tree/${branch}/${remotePath}`;
+          const repoTreeUrl = `https://github.com/${owner}/${repo}/tree/${branch}/${encodeRepoPath(remotePath)}`;
           await handleSkillNotFound(
             skillsRootUri,
             skillPath,

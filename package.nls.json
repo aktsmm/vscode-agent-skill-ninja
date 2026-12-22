@@ -27,8 +27,6 @@
   "command.toggleFavorite": "Toggle Favorite",
   "command.showFavorites": "Show Favorites",
   "command.openOnGitHub": "Open on GitHub",
-  "command.browseByCategory": "Browse by Category",
-  "command.showRecent": "Recently Installed",
   "tool.reinstall.mode.description": "preview = read-only plan; diff = confirmed single-file excerpt; apply = execute ready items",
   "tool.reinstall.planId.description": "Required for diff and apply: the planId from preview with the same targets and flags",
   "tool.reinstall.detailsOffset.description": "Preview file-evidence offset per skill; use the next offset shown in the previous preview",

@@ -703,6 +703,23 @@ async function main() {
     }
   });
 
+  await test("'#' and '?' in repository paths do not truncate content URLs", async () => {
+    const root = fs.mkdtempSync(path.join(repoRoot, ".skill-index-cache-"));
+    try {
+      const harness = makeHarness(root);
+      assert.strictEqual(
+        harness.module.buildGitHubContentUrl(
+          "https://github.com/o/r",
+          "main",
+          "skills/c#-guide?",
+        ),
+        "https://github.com/o/r/tree/main/skills/c%23-guide%3F",
+      );
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   if (failures > 0) {
     console.error(`\n${failures} test(s) failed`);
     process.exitCode = 1;
