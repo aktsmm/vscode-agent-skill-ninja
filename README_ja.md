@@ -117,6 +117,8 @@ workspace skills では `skillNinja.refCatalogPath` の相対パスは workspace
 
 - Remote Skills の行をダブルクリックすると、既定で workspace skill root（`skillNinja.skillsDirectory`、既定: `.github/skills`）へインストール
 - Browse ビューでは `skillNinja.singleClickInstall` でシングルクリックインストールに切り替え可能
+- リモート一覧の導入済みスキルはダブルクリックで `SKILL.md` を開き、プレビューのボタンも「インストール」ではなく「開く」になる
+- 検索が 0 件のときは GitHub 検索とインデックス更新を提案。インデックス更新・ソース追加・GitHub 検索は中止でき、失敗には「詳細を表示」と「再試行」を付ける
 - ツールバー / 検索 / プレビュー経由などでは、managed root が複数ある場合にインストール先（workspace / user-global）を選択可能
 - **instruction file** 自動更新（AGENTS.md / copilot-instructions.md / CLAUDE.md）
 - **テーブル形式** - 「When to Use」列付きの表形式でスキル一覧表示

@@ -121,6 +121,8 @@ Settings → **Output Format** → Select `ref`, `full`, `compact`, or `legacy`
 
 - Double-click a remote skill row to install it into the workspace skill root by default (`skillNinja.skillsDirectory`, default: `.github/skills`)
 - Optional single-click install toggle for Browse view (`skillNinja.singleClickInstall`)
+- Double-clicking an installed skill in the remote list opens its `SKILL.md`, and its preview offers **Open** instead of Install
+- A search with no results offers GitHub search and an index update; index updates, adding a source and GitHub search can be cancelled, and their failures offer **Show Details** and **Retry**
 - Install target picker for toolbar/search/preview flows and other cases with multiple managed roots (workspace or user/global)
 - Auto-update **instruction file** (AGENTS.md / copilot-instructions.md / CLAUDE.md)
 - **Table Format** - Skills displayed in table with "When to Use" column
