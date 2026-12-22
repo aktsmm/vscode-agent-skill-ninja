@@ -340,7 +340,7 @@ run("the Browse tree allows multi-select", () => {
 });
 
 run(
-  "only the Browse tree is multi-select, so other views keep their arguments",
+  "installed views are multi-select and only uninstall reads the selection",
   () => {
     for (const view of ["installedView", "userGlobalView"]) {
       const match = extension.match(
@@ -350,9 +350,27 @@ run(
       );
       assert.ok(match, `${view} tree creation not found`);
       assert.ok(
-        !/canSelectMany/.test(match[0]),
-        `${view} must stay single-select`,
+        /canSelectMany:\s*true/.test(match[0]),
+        `${view} must allow selecting several skills to uninstall`,
       );
+    }
+
+    // 複数選択では 2 番目の引数に選択行が渡る。別の意味で受け取るコマンドを作らない
+    const rowCommands = new Set(
+      manifest.contributes.menus["view/item/context"]
+        .filter((menu) => /installedView|userGlobalView/.test(menu.when))
+        .map((menu) => menu.command),
+    );
+    for (const command of rowCommands) {
+      const handler = new RegExp(
+        `"${command.replace(/\./g, "\\.")}",\\s*async \\(([^)]*)\\)`,
+      ).exec(extension);
+      if (handler && command !== "skillNinja.uninstall") {
+        assert.ok(
+          !handler[1].includes(","),
+          `${command} must not take a second argument`,
+        );
+      }
     }
   },
 );

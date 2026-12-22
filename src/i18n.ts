@@ -9,9 +9,11 @@ const jaMessages = {
   installSuccess: "✅ {0} をインストールしました",
   installFailed: "インストール失敗: {0}",
   installing: "{0} をインストール中...",
-  uninstallSuccess: "✅ {0} をアンインストールしました",
+  uninstallSuccess: "「{0}」をアンインストールしました",
   uninstallFailed: "アンインストール失敗: {0}",
   selectSkillToUninstall: "アンインストールするスキルを選択",
+  selectSkillsToUninstall: "アンインストールするスキルを選択（複数選択可）",
+  uninstallNothingSelected: "アンインストールできるスキルが選択されていません",
   searchPlaceholder: "スキル名またはキーワードを入力...",
   searchResultsLimited:
     "上位 {0} / {1} 件を表示中です。絞り込むと探しやすくなります。",
@@ -221,9 +223,27 @@ const jaMessages = {
     'スキル "{0}" の配布元に安全でないファイル名が {1} 件含まれていたため、それらを除外してインストールしました: {2}',
   rootLevelSkillArtifactsDetected:
     "スキルルート直下に SKILL.md / .skill-meta.json が直接置かれています ({0})。旧バージョンの不具合による残骸の可能性があります。内容を確認して手動で整理してください（自動削除は行いません）。",
-  bulkUninstallSummary: "{0} 個のスキルを削除しました",
+  bulkUninstallSummary: "{0} 個のスキルをアンインストールしました",
   bulkUninstallSummaryWithFailures:
-    "{0} 個のスキルを削除しました。{1} 個は削除できませんでした。",
+    "{0} 個のスキルをアンインストールしました。{1} 個はアンインストールできませんでした。",
+  uninstallEdited:
+    "「{0}」は編集されています。入れ直しても編集内容は戻りません。ごみ箱へ移動しますか？",
+  uninstallUnavailable:
+    "「{0}」は配布元にないため、入れ直せません。ごみ箱へ移動しますか？",
+  uninstallUnverified:
+    "「{0}」を入れ直せるか確認できませんでした。ごみ箱へ移動しますか？",
+  uninstallMoveConfirm: "「{0}」をごみ箱へ移動しますか？",
+  uninstallManyConfirm: "{0} 件をごみ箱へ移動しますか？",
+  uninstallDeleteForever: "「{0}」を完全に削除しますか？",
+  uninstallDeleteManyForever: "{0} 件を完全に削除しますか？",
+  uninstallNoTrash: "この環境ではごみ箱を使えないため、元に戻せません。",
+  uninstallLostList: "入れ直せないか、元に戻らない可能性があるもの: {0}",
+  uninstallLostMore: " ほか {0} 件",
+  uninstallChecking: "入れ直せるか確認中...",
+  actionMoveToTrash: "ごみ箱へ移動",
+  actionMoveAll: "すべて移動",
+  actionMoveOnlyReinstallable: "入れ直せるものだけ移動",
+  actionDeleteForever: "完全に削除",
   openSettings: "設定を開く",
   resetSettingsTitle: "設定の初期化",
   resetSettingsPrompt: "初期化する項目を選択してください",
@@ -494,9 +514,11 @@ const enMessages: MessageDictionary = {
   installSuccess: "✅ {0} installed successfully",
   installFailed: "Installation failed: {0}",
   installing: "Installing {0}...",
-  uninstallSuccess: "✅ {0} uninstalled successfully",
+  uninstallSuccess: "Uninstalled \"{0}\"",
   uninstallFailed: "Uninstall failed: {0}",
   selectSkillToUninstall: "Select skill to uninstall",
+  selectSkillsToUninstall: "Select skills to uninstall (multiple selection)",
+  uninstallNothingSelected: "No selected skill can be uninstalled",
   searchPlaceholder: "Enter skill name or keyword...",
   searchResultsLimited:
     "Showing top {0} of {1} matches. Refine your query to narrow the list.",
@@ -704,9 +726,29 @@ const enMessages: MessageDictionary = {
     'The source of skill "{0}" contained {1} unsafe file name(s), which were excluded from the install: {2}',
   rootLevelSkillArtifactsDetected:
     "SKILL.md / .skill-meta.json were found directly in a skill root ({0}). These may be leftovers from a bug in an earlier version. Review and clean them up manually (nothing was deleted automatically).",
-  bulkUninstallSummary: "Deleted {0} skills",
+  bulkUninstallSummary: "Uninstalled {0} skills",
   bulkUninstallSummaryWithFailures:
-    "Deleted {0} skills. {1} could not be deleted.",
+    "Uninstalled {0} skills. {1} could not be uninstalled.",
+  uninstallEdited:
+    "\"{0}\" has local edits. Reinstalling will not restore them. Move it to Trash?",
+  uninstallUnavailable:
+    "\"{0}\" is not available from its source and cannot be reinstalled. Move it to Trash?",
+  uninstallUnverified:
+    "Could not confirm that \"{0}\" can be reinstalled. Move it to Trash?",
+  uninstallMoveConfirm: "Move \"{0}\" to Trash?",
+  uninstallManyConfirm: "Move {0} items to Trash?",
+  uninstallDeleteForever: "Delete \"{0}\" permanently?",
+  uninstallDeleteManyForever: "Delete {0} items permanently?",
+  uninstallNoTrash:
+    "The Trash is not available here, so this cannot be undone.",
+  uninstallLostList:
+    "These cannot be restored by reinstalling, or may not be: {0}",
+  uninstallLostMore: " and {0} more",
+  uninstallChecking: "Checking whether it can be reinstalled...",
+  actionMoveToTrash: "Move to Trash",
+  actionMoveAll: "Move All",
+  actionMoveOnlyReinstallable: "Move Only Reinstallable",
+  actionDeleteForever: "Delete Permanently",
   openSettings: "Open Settings",
   resetSettingsTitle: "Reset Settings",
   resetSettingsPrompt: "Select items to reset",
@@ -1024,6 +1066,8 @@ export const messages = {
   uninstallSuccess: (name: string) => localize("uninstallSuccess", name),
   uninstallFailed: (error: string) => localize("uninstallFailed", error),
   selectSkillToUninstall: () => localize("selectSkillToUninstall"),
+  selectSkillsToUninstall: () => localize("selectSkillsToUninstall"),
+  uninstallNothingSelected: () => localize("uninstallNothingSelected"),
 
   // 検索関連
   searchPlaceholder: () => localize("searchPlaceholder"),
@@ -1499,6 +1543,26 @@ export const messages = {
   outputCauseFileAccess: () => localize("outputCauseFileAccess"),
   actionRegenerateOutput: () => localize("actionRegenerateOutput"),
   actionReinstall: () => localize("actionReinstall"),
+  uninstallEdited: (name: string) => localize("uninstallEdited", name),
+  uninstallUnavailable: (name: string) =>
+    localize("uninstallUnavailable", name),
+  uninstallUnverified: (name: string) => localize("uninstallUnverified", name),
+  uninstallMoveConfirm: (name: string) =>
+    localize("uninstallMoveConfirm", name),
+  uninstallManyConfirm: (count: number) =>
+    localize("uninstallManyConfirm", count),
+  uninstallDeleteForever: (name: string) =>
+    localize("uninstallDeleteForever", name),
+  uninstallDeleteManyForever: (count: number) =>
+    localize("uninstallDeleteManyForever", count),
+  uninstallNoTrash: () => localize("uninstallNoTrash"),
+  uninstallLostList: (names: string) => localize("uninstallLostList", names),
+  uninstallLostMore: (count: number) => localize("uninstallLostMore", count),
+  uninstallChecking: () => localize("uninstallChecking"),
+  actionMoveToTrash: () => localize("actionMoveToTrash"),
+  actionMoveAll: () => localize("actionMoveAll"),
+  actionMoveOnlyReinstallable: () => localize("actionMoveOnlyReinstallable"),
+  actionDeleteForever: () => localize("actionDeleteForever"),
   reinstallConfirmReplace: (name: string) =>
     localize("reinstallConfirmReplace", name),
   reinstallConfirmEdited: (name: string) =>

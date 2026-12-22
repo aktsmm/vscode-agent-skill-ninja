@@ -36,7 +36,6 @@ import {
 import {
   installSkill,
   installSkillUpdate,
-  uninstallSkill,
   uninstallSkillByPath,
   getInstalledSkillsWithMeta,
   getManagedInstalledSkillsWithMeta,
@@ -154,6 +153,12 @@ import {
   detectLocalEdits,
   type LocalEditState,
 } from "./localEdits";
+import {
+  assessUninstall,
+  normalizeUninstallConfirmation,
+  runUninstall,
+  type UninstallTarget,
+} from "./uninstallFlow";
 import { showSkillPreview, getSkillId } from "./skillPreview";
 import {
   LocalSkill,
@@ -3228,6 +3233,8 @@ export function activate(
     {
       treeDataProvider: workspaceProvider,
       showCollapseAll: false,
+      // Ctrl / Shift クリックで複数選び、まとめてアンインストールできるようにする
+      canSelectMany: true,
     },
   );
 
@@ -3236,6 +3243,7 @@ export function activate(
     {
       treeDataProvider: userGlobalProvider,
       showCollapseAll: true,
+      canSelectMany: true,
     },
   );
 
@@ -3992,98 +4000,202 @@ export function activate(
   );
 
   // Command: Uninstall skill
+  const isUninstallable = (item?: SkillTreeItem) =>
+    item?.contextValue === "managedSkill" ||
+    item?.contextValue === "managedUnregisteredSkill" ||
+    item?.contextValue === "managedPendingSkill";
+
+  function toUninstallTarget(
+    name: string,
+    root: SkillRoot,
+    relativePath: string,
+  ): UninstallTarget {
+    return {
+      name,
+      root,
+      relativePath,
+      skillDir: resolveManagedSkillDirUri(root.rootUri, relativePath).fsPath,
+    };
+  }
+
+  async function uninstallTargets(targets: UninstallTarget[]): Promise<void> {
+    const index = await loadSkillIndex(context);
+    const token = await getGitHubToken();
+    const workspaceUriOf = (root: SkillRoot) =>
+      vscode.workspace.getWorkspaceFolder(root.rootUri)?.uri ??
+      getActiveWorkspaceUri() ??
+      root.rootUri;
+    const afterRemove = async (roots: SkillRoot[]) => {
+      await updateInstructionFilesForRoots(roots);
+      refreshAllViews();
+    };
+    await runUninstall(targets, {
+      mode: normalizeUninstallConfirmation(
+        vscode.workspace
+          .getConfiguration("skillNinja")
+          .get("uninstallConfirmation"),
+      ),
+      // リモート接続先のファイルシステムはごみ箱を持たない
+      trashAvailable: vscode.env.remoteName === undefined,
+      assess: (target) =>
+        assessUninstall(target, index, {
+          folderName: resolveSkillFolderName,
+          detectEdits: async (skillDir, meta) =>
+            isGitHubQuotaLow()
+              ? "unverified"
+              : detectLocalEdits(skillDir, meta, token),
+          hasUnsavedEdits: (skillDir) =>
+            vscode.workspace.textDocuments.some(
+              (document) =>
+                document.isDirty &&
+                isInsidePath(skillDir, document.uri.fsPath),
+            ),
+        }),
+      remove: (target, useTrash) =>
+        uninstallSkillByPath(
+          target.relativePath,
+          workspaceUriOf(target.root),
+          target.root.rootUri,
+          { useTrash },
+        ),
+      reinstall: async (items) => {
+        const restored: SkillRoot[] = [];
+        for (const { target, reinstall } of items) {
+          try {
+            await restoreUninstalledSkill(
+              reinstall,
+              workspaceUriOf(target.root),
+              target.root,
+            );
+            restored.push(target.root);
+          } catch (error) {
+            vscode.window.showErrorMessage(
+              messages.reinstallFailed(classifySkillInstallFailure(error)),
+            );
+          }
+        }
+        if (restored.length) {
+          await afterRemove(restored);
+        }
+      },
+      afterRemove,
+    });
+  }
+
+  /** 消した内容と同じ revision を入れ直し、利用者が書いた説明と登録状態を戻す */
+  async function restoreUninstalledSkill(
+    { skill, meta }: { skill: Skill; meta: SkillMeta },
+    workspaceUri: vscode.Uri,
+    root: SkillRoot,
+  ): Promise<void> {
+    const revision = meta.sourceRevision;
+    const pinned =
+      revision && revision.remotePath === skill.path ? revision : undefined;
+    const result = await installSkill(
+      skill,
+      workspaceUri,
+      context,
+      root,
+      pinned
+        ? {
+            downloadTarget: {
+              owner: pinned.owner,
+              repo: pinned.repo,
+              branch: pinned.ref,
+              remotePath: pinned.remotePath,
+            },
+            sourceRevision: pinned,
+          }
+        : undefined,
+    );
+    if (result.status !== "ok") {
+      throw new Error("Skill restore was incomplete");
+    }
+    if (meta.customWhenToUse === undefined && !meta.registrationDisabled) {
+      return;
+    }
+    const metaUri = vscode.Uri.joinPath(
+      root.rootUri,
+      resolveSkillFolderName(skill),
+      ".skill-meta.json",
+    );
+    const current = JSON.parse(
+      Buffer.from(await vscode.workspace.fs.readFile(metaUri)).toString("utf-8"),
+    ) as SkillMeta;
+    await vscode.workspace.fs.writeFile(
+      metaUri,
+      Buffer.from(
+        JSON.stringify(
+          {
+            ...current,
+            customWhenToUse: meta.customWhenToUse,
+            registrationDisabled: meta.registrationDisabled,
+          },
+          null,
+          2,
+        ),
+        "utf-8",
+      ),
+    );
+  }
+
   const uninstallCmd = vscode.commands.registerCommand(
     "skillNinja.uninstall",
-    async (item?: SkillTreeItem) => {
-      const wsFolder = vscode.workspace.workspaceFolders?.[0];
-      if (!wsFolder) {
-        vscode.window.showErrorMessage(messages.noWorkspace());
-        return;
-      }
+    async (item?: SkillTreeItem, selection?: SkillTreeItem[]) => {
+      let targets: UninstallTarget[] = [];
 
-      let skillName: string | undefined;
-      let relativePath: string | undefined;
-      let targetRoot: SkillRoot | undefined;
-
-      if (item && item.skill) {
-        // ツリーアイテムからスキル情報を取得
-        skillName = item.skill.name;
-        const skillAny = item.skill as unknown as Record<string, unknown>;
-        relativePath = (skillAny.relativePath || skillAny.path) as
-          | string
-          | undefined;
-        targetRoot = getSkillRootFromItem(item);
-      } else if (item && item.label) {
-        // ラベルからステータスアイコンを除去してスキル名を取得
-        skillName = (item.label as string).replace(/^(?:🆕\s*)?[✓○]\s*/, "");
-      } else {
-        const managedRoots = await getManagedRootsForWorkspace(wsFolder.uri);
-        const installedChoices: Array<{
-          label: string;
-          description: string;
-          root: SkillRoot;
-          relativePath?: string;
-        }> = [];
-
-        for (const root of managedRoots) {
-          const installedMeta = await getInstalledSkillsWithMeta(
-            wsFolder.uri,
-            root.rootUri,
-          );
-          installedMeta.forEach((meta) => {
-            installedChoices.push({
-              label: meta.name,
-              description: root.displayPath,
-              root,
-              relativePath: meta.relativePath,
-            });
-          });
+      if (item) {
+        // 複数選択の行から実行されたら、選択中のアンインストールできる行すべてを対象にする
+        const picked =
+          Array.isArray(selection) && selection.includes(item)
+            ? selection
+            : [item];
+        targets = picked.filter(isUninstallable).flatMap((row) => {
+          const root = getSkillRootFromItem(row);
+          const skill = row.skill as Skill & { relativePath?: string };
+          const relativePath = skill?.relativePath || skill?.path;
+          return root && relativePath
+            ? [toUninstallTarget(skill.name, root, relativePath)]
+            : [];
+        });
+        if (!targets.length) {
+          vscode.window.showWarningMessage(messages.uninstallNothingSelected());
+          return;
         }
-
-        if (installedChoices.length === 0) {
+      } else {
+        const wsFolder = vscode.workspace.workspaceFolders?.[0];
+        if (!wsFolder) {
+          vscode.window.showErrorMessage(messages.noWorkspace());
+          return;
+        }
+        const installedEntries = (
+          await getManagedInstalledEntries(wsFolder.uri)
+        ).filter((entry) => !entry.root.isReadOnly);
+        if (installedEntries.length === 0) {
           vscode.window.showInformationMessage(messages.noInstalledSkills());
           return;
         }
-
-        const selected = await vscode.window.showQuickPick(installedChoices, {
-          placeHolder: messages.selectSkillToUninstall(),
-        });
-        skillName = selected?.label;
-        relativePath = selected?.relativePath;
-        targetRoot = selected?.root;
+        const selected = await vscode.window.showQuickPick(
+          installedEntries.map((entry) => ({
+            label: entry.meta.name,
+            description: entry.root.displayPath,
+            entry,
+          })),
+          { placeHolder: messages.selectSkillToUninstall() },
+        );
+        if (!selected) {
+          return;
+        }
+        const { meta, root } = selected.entry;
+        targets = [
+          toUninstallTarget(meta.name, root, meta.relativePath || meta.name),
+        ];
       }
 
-      if (skillName) {
-        try {
-          // relativePath がある場合はそれを使って削除（より確実）
-          if (relativePath) {
-            await uninstallSkillByPath(
-              relativePath,
-              wsFolder.uri,
-              targetRoot?.rootUri,
-            );
-          } else {
-            await uninstallSkill(skillName, wsFolder.uri, targetRoot?.rootUri);
-          }
-
-          const config = vscode.workspace.getConfiguration("skillNinja");
-          if (config.get<boolean>("autoUpdateInstruction")) {
-            if (targetRoot) {
-              await updateInstructionFileForRoot(targetRoot, context);
-            } else {
-              await updateAllInstructionFiles(wsFolder.uri, context);
-            }
-          }
-
-          vscode.window.showInformationMessage(
-            messages.uninstallSuccess(skillName),
-          );
-          refreshAllViews();
-        } catch (error) {
-          vscode.window.showErrorMessage(
-            messages.uninstallFailed(String(error)),
-          );
-        }
+      try {
+        await uninstallTargets(targets);
+      } catch (error) {
+        vscode.window.showErrorMessage(messages.uninstallFailed(String(error)));
       }
     },
   );
@@ -4735,10 +4847,11 @@ export function activate(
       }
 
       // 2段階確認
+      const trashAvailable = vscode.env.remoteName === undefined;
       const confirm1 = await vscode.window.showWarningMessage(
         isJapanese()
-          ? `⚠️ ${installedEntries.length} 個のスキルを全て削除しますか？`
-          : `⚠️ Delete all ${installedEntries.length} skills?`,
+          ? `⚠️ ${installedEntries.length} 個のスキルをすべてアンインストールしますか？`
+          : `⚠️ Uninstall all ${installedEntries.length} skills?`,
         { modal: true },
         isJapanese() ? "続ける" : "Continue",
       );
@@ -4748,11 +4861,15 @@ export function activate(
       }
 
       const confirm2 = await vscode.window.showWarningMessage(
-        isJapanese()
-          ? `本当に全てのスキルを削除しますか？削除したスキルはごみ箱へ移動します。`
-          : `Are you sure you want to delete ALL skills? They will be moved to the trash.`,
+        trashAvailable
+          ? isJapanese()
+            ? "本当にすべてのスキルをアンインストールしますか？アンインストールしたスキルはごみ箱へ移動します。"
+            : "Are you sure you want to uninstall ALL skills? They will be moved to the trash."
+          : isJapanese()
+            ? `本当にすべてのスキルを完全に削除しますか？${messages.uninstallNoTrash()}`
+            : `Are you sure you want to permanently delete ALL skills? ${messages.uninstallNoTrash()}`,
         { modal: true },
-        isJapanese() ? "全て削除" : "Delete All",
+        isJapanese() ? "すべてアンインストール" : "Uninstall All",
       );
 
       if (!confirm2) {
@@ -4765,8 +4882,8 @@ export function activate(
         {
           location: vscode.ProgressLocation.Notification,
           title: isJapanese()
-            ? "全スキルを削除中..."
-            : "Deleting all skills...",
+            ? "すべてのスキルをアンインストール中..."
+            : "Uninstalling all skills...",
           cancellable: false,
         },
         async (progress) => {
@@ -4781,6 +4898,7 @@ export function activate(
                 meta.relativePath || meta.name,
                 wsFolder.uri,
                 root.rootUri,
+                { useTrash: trashAvailable },
               );
               deletedCount++;
             } catch (error) {
@@ -5091,7 +5209,7 @@ export function activate(
     refreshAllViews,
   };
 
-  // Command: Uninstall multiple skills (QuickPick)
+  // Command: Select skills and uninstall
   const uninstallMultipleCmd = vscode.commands.registerCommand(
     "skillNinja.uninstallMultiple",
     async () => {
@@ -5101,83 +5219,55 @@ export function activate(
         return;
       }
 
-      const installedEntries = await getManagedInstalledEntries(wsFolder.uri);
+      const installedEntries = (
+        await getManagedInstalledEntries(wsFolder.uri)
+      ).filter((entry) => !entry.root.isReadOnly);
       if (installedEntries.length === 0) {
         vscode.window.showInformationMessage(messages.noInstalledSkills());
         return;
       }
 
-      const selected = await vscode.window.showQuickPick(
-        installedEntries.map((entry) => ({
+      // ビューで選択している行は、最初からチェックしておく
+      const treeSelection = new Set(
+        [...installedTreeView.selection, ...userGlobalTreeView.selection]
+          .filter(isUninstallable)
+          .flatMap((row) => {
+            const root = getSkillRootFromItem(row);
+            const relativePath = (row.skill as { relativePath?: string })
+              ?.relativePath;
+            return root && relativePath
+              ? [toUninstallTarget("", root, relativePath).skillDir]
+              : [];
+          }),
+      );
+      const items = installedEntries.map((entry) => {
+        const target = toUninstallTarget(
+          entry.meta.name,
+          entry.root,
+          entry.meta.relativePath || entry.meta.name,
+        );
+        return {
           label: entry.meta.name,
           description: entry.root.displayPath,
           detail: entry.meta.relativePath || entry.meta.name,
-          picked: false,
-          entry,
-        })),
-        {
-          canPickMany: true,
-          placeHolder: isJapanese()
-            ? "削除するスキルを選択（複数選択可）"
-            : "Select skills to uninstall (multiple selection)",
-        },
-      );
+          picked: treeSelection.has(target.skillDir),
+          target,
+        };
+      });
+      const selected = await vscode.window.showQuickPick(items, {
+        canPickMany: true,
+        placeHolder: messages.selectSkillsToUninstall(),
+      });
 
       if (!selected || selected.length === 0) {
         return;
       }
 
-      const confirm = await vscode.window.showWarningMessage(
-        isJapanese()
-          ? `${selected.length} 個のスキルを削除しますか？削除したスキルはごみ箱へ移動します。`
-          : `Delete ${selected.length} skills? They will be moved to the trash.`,
-        { modal: true },
-        isJapanese() ? "削除" : "Delete",
-      );
-
-      if (!confirm) {
-        return;
+      try {
+        await uninstallTargets(selected.map((item) => item.target));
+      } catch (error) {
+        vscode.window.showErrorMessage(messages.uninstallFailed(String(error)));
       }
-
-      let deletedCount = 0;
-      let failedCount = 0;
-      await vscode.window.withProgress(
-        {
-          location: vscode.ProgressLocation.Notification,
-          title: isJapanese() ? "スキルを削除中..." : "Deleting skills...",
-          cancellable: false,
-        },
-        async (progress) => {
-          let completed = 0;
-          for (const item of selected) {
-            progress.report({
-              message: `${item.label} (${completed + 1}/${selected.length})`,
-              increment: 100 / selected.length,
-            });
-            try {
-              await uninstallSkillByPath(
-                item.entry.meta.relativePath || item.entry.meta.name,
-                wsFolder.uri,
-                item.entry.root.rootUri,
-              );
-              deletedCount++;
-            } catch (error) {
-              failedCount++;
-              console.error(`Failed to uninstall ${item.label}:`, error);
-            }
-            completed++;
-          }
-        },
-      );
-
-      await updateInstructionFilesForRoots(
-        selected.map((item) => item.entry.root),
-      );
-
-      refreshAllViews();
-      vscode.window.showInformationMessage(
-        messages.bulkUninstallSummary(deletedCount, failedCount),
-      );
     },
   );
 

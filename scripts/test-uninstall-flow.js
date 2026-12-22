@@ -1,0 +1,214 @@
+const assert = require("assert");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const Module = require("module");
+
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "skill-ninja-uninstall-"));
+const dialogs = [];
+const toasts = [];
+const errors = [];
+let dialogAnswer = () => undefined;
+let toastAnswer = () => undefined;
+
+const vscodeStub = {
+  env: { language: "en" },
+  ProgressLocation: { Window: 10 },
+  workspace: { getConfiguration: () => ({ get: (_key, value) => value }) },
+  window: {
+    withProgress: (_options, task) => task({ report: () => {} }),
+    showWarningMessage: (message, options, ...actions) => {
+      dialogs.push({ message, detail: options.detail, actions });
+      return Promise.resolve(dialogAnswer(actions));
+    },
+    showInformationMessage: (message, ...actions) => {
+      toasts.push({ message, actions });
+      return Promise.resolve(toastAnswer(actions));
+    },
+    showErrorMessage: (message) => {
+      errors.push(message);
+      return Promise.resolve(undefined);
+    },
+  },
+};
+
+const originalLoad = Module._load;
+Module._load = function (request, ...args) {
+  if (request === "vscode") {
+    return vscodeStub;
+  }
+  return originalLoad.call(this, request, ...args);
+};
+
+const {
+  assessUninstall,
+  normalizeUninstallConfirmation,
+  runUninstall,
+} = require("./load-src-module").loadSrcModule("uninstallFlow");
+
+const skillRoot = { rootUri: { fsPath: root }, displayPath: "skills" };
+
+function writeSkill(folder, meta) {
+  const skillDir = path.join(root, folder);
+  fs.mkdirSync(skillDir, { recursive: true });
+  if (meta) {
+    fs.writeFileSync(
+      path.join(skillDir, ".skill-meta.json"),
+      JSON.stringify(meta),
+    );
+  }
+  return { name: folder, root: skillRoot, relativePath: folder, skillDir };
+}
+
+const index = {
+  sources: [{ id: "owner-repo" }],
+  skills: [{ name: "alpha", source: "owner-repo", path: "skills/alpha" }],
+};
+const meta = {
+  name: "alpha",
+  source: "owner-repo",
+  remotePath: "skills/alpha",
+};
+const assessDeps = (overrides = {}) => ({
+  folderName: (skill) => skill.name,
+  detectEdits: async () => "clean",
+  hasUnsavedEdits: () => false,
+  ...overrides,
+});
+
+async function testAssessment() {
+  const target = writeSkill("alpha", meta);
+  const clean = await assessUninstall(target, index, assessDeps());
+  assert.strictEqual(clean.state, "clean");
+  assert.strictEqual(clean.reinstall.skill.name, "alpha");
+
+  for (const [state, overrides] of [
+    ["edited", { detectEdits: async () => "edited" }],
+    ["edited", { hasUnsavedEdits: () => true }],
+    ["unverified", { detectEdits: async () => "unverified" }],
+    // 入れ直すと別のフォルダになる
+    ["unverified", { folderName: () => "other" }],
+  ]) {
+    const result = await assessUninstall(target, index, assessDeps(overrides));
+    assert.strictEqual(result.state, state);
+  }
+
+  for (const lost of [
+    writeSkill("self-made", undefined),
+    writeSkill("local", { name: "local", source: "local" }),
+    writeSkill("removed", { ...meta, remotePath: "skills/removed" }),
+    writeSkill("gone-source", { ...meta, source: "someone-else" }),
+  ]) {
+    const result = await assessUninstall(lost, index, assessDeps());
+    assert.strictEqual(result.state, "unavailable", lost.name);
+    assert.strictEqual(result.reinstall, undefined);
+  }
+}
+
+async function run(targets, states, options = {}) {
+  dialogs.length = 0;
+  toasts.length = 0;
+  errors.length = 0;
+  const removed = [];
+  const reinstalled = [];
+  const count = await runUninstall(targets, {
+    mode: "auto",
+    trashAvailable: true,
+    assess: async (target) => {
+      const state = states[target.name] || "clean";
+      return state === "unavailable"
+        ? { state }
+        : { state, reinstall: { skill: { name: target.name }, meta: {} } };
+    },
+    remove: async (target, useTrash) => {
+      removed.push([target.name, useTrash]);
+    },
+    reinstall: async (items) => {
+      reinstalled.push(...items.map((item) => item.target.name));
+    },
+    afterRemove: async () => {},
+    ...options,
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  return { count, removed, reinstalled };
+}
+
+async function testConfirmation() {
+  const a = writeSkill("a");
+  const b = writeSkill("b");
+  const first = (actions) => actions[0];
+
+  toastAnswer = first;
+  let result = await run([a], {});
+  assert.strictEqual(dialogs.length, 0, "clean skills are not confirmed");
+  assert.deepStrictEqual(result.removed, [["a", true]]);
+  assert.strictEqual(toasts[0].message, 'Uninstalled "a"');
+  assert.deepStrictEqual(result.reinstalled, ["a"]);
+  toastAnswer = () => undefined;
+
+  dialogAnswer = () => undefined;
+  result = await run([a], { a: "edited" });
+  assert.strictEqual(result.count, 0, "cancel keeps the skill");
+  assert.strictEqual(
+    dialogs[0].message,
+    '"a" has local edits. Reinstalling will not restore them. Move it to Trash?',
+  );
+
+  result = await run([a], {}, { mode: "always" });
+  assert.strictEqual(dialogs[0].message, 'Move "a" to Trash?');
+
+  result = await run([a], { a: "unavailable" }, { mode: "never" });
+  assert.strictEqual(dialogs.length, 0);
+  assert.strictEqual(result.count, 1);
+  assert.deepStrictEqual(toasts[0].actions, []);
+
+  dialogAnswer = first;
+  result = await run([a], {}, { mode: "never", trashAvailable: false });
+  assert.strictEqual(dialogs.length, 1, "no trash always asks");
+  assert.deepStrictEqual(dialogs[0].actions, ["Delete Permanently"]);
+  assert.deepStrictEqual(result.removed, [["a", false]]);
+
+  dialogAnswer = (actions) => actions[1];
+  result = await run([a, b], { b: "unavailable" });
+  assert.strictEqual(dialogs.length, 1, "one dialog for the selection");
+  assert.deepStrictEqual(dialogs[0].actions, [
+    "Move All",
+    "Move Only Reinstallable",
+  ]);
+  assert.ok(dialogs[0].detail.endsWith(": b"));
+  assert.deepStrictEqual(result.removed, [["a", true]]);
+
+  // 親子を両方選んでも親を 1 回だけ消す
+  const nested = writeSkill(path.join("a", "child"));
+  result = await run([a, nested, a], {});
+  assert.deepStrictEqual(result.removed, [["a", true]]);
+
+  result = await run(
+    [a],
+    {},
+    {
+      remove: async () => {
+        throw new Error("locked");
+      },
+    },
+  );
+  assert.strictEqual(result.count, 0);
+  assert.ok(errors[0].includes("a: locked"));
+  assert.strictEqual(toasts.length, 0);
+
+  assert.strictEqual(normalizeUninstallConfirmation("never"), "never");
+  assert.strictEqual(normalizeUninstallConfirmation("yes"), "auto");
+}
+
+(async () => {
+  try {
+    await testAssessment();
+    await testConfirmation();
+    console.log("Uninstall flow tests passed");
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+})().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

@@ -931,6 +931,11 @@
     "menus": {
       "view/title": [
         {
+          "command": "skillNinja.uninstallMultiple",
+          "when": "view == skillNinja.installedView || view == skillNinja.userGlobalView",
+          "group": "1_manage@1"
+        },
+        {
           "command": "skillNinja.searchInstalledSkills",
           "when": "view == skillNinja.installedView",
           "group": "navigation@0"
@@ -1115,12 +1120,17 @@
         {
           "command": "skillNinja.uninstall",
           "when": "view == skillNinja.installedView && (viewItem == managedSkill || viewItem == managedUnregisteredSkill || viewItem == managedPendingSkill)",
-          "group": "inline"
+          "group": "inline@9"
         },
         {
           "command": "skillNinja.uninstall",
           "when": "view == skillNinja.userGlobalView && (viewItem == managedSkill || viewItem == managedUnregisteredSkill || viewItem == managedPendingSkill)",
-          "group": "inline"
+          "group": "inline@9"
+        },
+        {
+          "command": "skillNinja.uninstall",
+          "when": "(view == skillNinja.installedView || view == skillNinja.userGlobalView) && (viewItem == managedSkill || viewItem == managedUnregisteredSkill || viewItem == managedPendingSkill)",
+          "group": "9_uninstall@1"
         },
         {
           "command": "skillNinja.updateInstruction",
@@ -1155,12 +1165,12 @@
         {
           "command": "skillNinja.reinstall",
           "when": "view == skillNinja.installedView && viewItem == managedSkill",
-          "group": "inline"
+          "group": "inline@3"
         },
         {
           "command": "skillNinja.reinstall",
           "when": "view == skillNinja.userGlobalView && viewItem == managedSkill",
-          "group": "inline"
+          "group": "inline@3"
         },
         {
           "command": "skillNinja.editWhenToUse",
@@ -1175,22 +1185,22 @@
         {
           "command": "skillNinja.openSkillFolder",
           "when": "view == skillNinja.installedView && (viewItem == managedSkill || viewItem == managedUnregisteredSkill || viewItem == managedPendingSkill || viewItem == embeddedSkill || viewItem == builtInSkill || viewItem == extensionSkill)",
-          "group": "inline"
+          "group": "inline@2"
         },
         {
           "command": "skillNinja.openSkillFolder",
           "when": "view == skillNinja.userGlobalView && (viewItem == managedSkill || viewItem == managedUnregisteredSkill || viewItem == managedPendingSkill || viewItem == embeddedSkill || viewItem == builtInSkill || viewItem == extensionSkill)",
-          "group": "inline"
+          "group": "inline@2"
         },
         {
           "command": "skillNinja.openSkillFile",
           "when": "view == skillNinja.installedView && (viewItem == managedSkill || viewItem == managedUnregisteredSkill || viewItem == managedPendingSkill || viewItem == embeddedSkill || viewItem == builtInSkill || viewItem == extensionSkill)",
-          "group": "inline"
+          "group": "inline@1"
         },
         {
           "command": "skillNinja.openSkillFile",
           "when": "view == skillNinja.userGlobalView && (viewItem == managedSkill || viewItem == managedUnregisteredSkill || viewItem == managedPendingSkill || viewItem == embeddedSkill || viewItem == builtInSkill || viewItem == extensionSkill)",
-          "group": "inline"
+          "group": "inline@1"
         },
         {
           "command": "skillNinja.removeSource",
@@ -1205,12 +1215,12 @@
         {
           "command": "skillNinja.registerLocalSkill",
           "when": "view == skillNinja.installedView && viewItem == managedUnregisteredSkill",
-          "group": "inline"
+          "group": "inline@4"
         },
         {
           "command": "skillNinja.registerLocalSkill",
           "when": "view == skillNinja.userGlobalView && viewItem == managedUnregisteredSkill",
-          "group": "inline"
+          "group": "inline@4"
         },
         {
           "command": "skillNinja.unregisterLocalSkill",
@@ -1646,6 +1656,22 @@
               }
             }
           }
+        },
+        "skillNinja.uninstallConfirmation": {
+          "type": "string",
+          "default": "auto",
+          "order": 16,
+          "enum": [
+            "auto",
+            "always",
+            "never"
+          ],
+          "enumDescriptions": [
+            "%config.uninstallConfirmation.auto%",
+            "%config.uninstallConfirmation.always%",
+            "%config.uninstallConfirmation.never%"
+          ],
+          "markdownDescription": "%config.uninstallConfirmation.markdownDescription%"
         },
         "skillNinja.singleClickInstall": {
           "type": "boolean",

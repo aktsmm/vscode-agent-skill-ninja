@@ -377,7 +377,7 @@ async function main() {
   const uninstall = /export async function uninstallSkillByPath[\s\S]*?\r?\n}\r?\n/.exec(
     installerSource,
   )?.[0];
-  assert.ok(uninstall?.includes("{ useTrash: true }"));
+  assert.ok(uninstall?.includes("useTrash: options.useTrash ?? true"));
 
   console.log(
     "PASS single reinstall stages the replacement, confirms overwrite, and keeps failures recoverable",

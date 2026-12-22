@@ -232,15 +232,12 @@ function main() {
       "the helper must default to a permanent delete so every trash use is explicit",
     );
 
-    for (const signature of [
-      "export async function uninstallSkill(",
-      "export async function uninstallSkillByPath(",
-    ]) {
+    for (const signature of ["export async function uninstallSkillByPath("]) {
       assert.ok(
-        /deleteSkillDirectory\([^)]*useTrash:\s*true/s.test(
+        /deleteSkillDirectory\([^)]*useTrash:\s*options\.useTrash \?\? true/s.test(
           readFunctionBody(signature),
         ),
-        `${signature} must delete via the trash so a failed reinstall stays recoverable`,
+        `${signature} must delete via the trash unless the caller opts out`,
       );
     }
 

@@ -1692,7 +1692,7 @@ test("README command palette labels stay aligned with actual command titles", ()
   for (const label of [
     "Agent Skills Ninja: Reinstall All Skills",
     "Agent Skills Ninja: Uninstall All Skills",
-    "Agent Skills Ninja: Uninstall Multiple Skills",
+    "Agent Skills Ninja: Select and Uninstall",
     "Agent Skills Ninja: Reinstall Multiple Skills",
   ]) {
     assert.ok(
@@ -1718,8 +1718,8 @@ test("README_ja command palette labels match localized command titles", () => {
     "Agent Skills Ninja: インストール済みスキルを表示",
     "Agent Skills Ninja: 新規スキル作成",
     "Agent Skills Ninja: 全スキルを再インストール",
-    "Agent Skills Ninja: 全スキルを削除",
-    "Agent Skills Ninja: 複数スキルを削除",
+    "Agent Skills Ninja: すべてのスキルをアンインストール",
+    "Agent Skills Ninja: 選択してアンインストール",
     "Agent Skills Ninja: 複数スキルを再インストール",
     "Agent Skills Ninja: スキル出力を開く",
     "Agent Skills Ninja: スキル出力を再生成",

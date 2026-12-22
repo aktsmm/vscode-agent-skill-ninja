@@ -2465,88 +2465,6 @@ async function openIncompleteInstallReport(
 }
 
 /**
- * スキルをアンインストールする
- */
-export async function uninstallSkill(
-  skillName: string,
-  workspaceUri: vscode.Uri,
-  skillsRootUri?: vscode.Uri,
-): Promise<void> {
-  const skillsPath = resolveSkillsRootUri(workspaceUri, skillsRootUri);
-
-  // 区切りや相対参照を含む名前はサニタイズで別スキルへ化けるので受け付けない
-  if (typeof skillName !== "string" || /[\\/]/.test(skillName)) {
-    throw new Error(
-      `Refusing to delete skill with an unsafe name: ${JSON.stringify(skillName)}`,
-    );
-  }
-
-  // まずそのままの名前で試す（既存の互換性）、無ければサニタイズ名で試す
-  const candidates = [skillName, sanitizeSkillName(skillName)].filter(
-    (candidate) => isSafePathSegment(candidate),
-  );
-  if (candidates.length === 0) {
-    throw new Error(
-      `Refusing to delete skill with an unsafe folder name: ${JSON.stringify(skillName)}`,
-    );
-  }
-
-  let skillPath = vscode.Uri.joinPath(skillsPath, candidates[0]);
-
-  let exactExists = true;
-  try {
-    await vscode.workspace.fs.stat(skillPath);
-  } catch {
-    exactExists = false;
-  }
-
-  if (!exactExists && candidates[1] && candidates[1] !== candidates[0]) {
-    // サニタイズ名は別スキルやユーザー作成フォルダと衝突しうる。
-    // 実在するフォルダを消すのは、メタデータが同じスキルだと証明できるときだけ
-    const fallbackPath = vscode.Uri.joinPath(skillsPath, candidates[1]);
-    let fallbackExists = true;
-    try {
-      await vscode.workspace.fs.stat(fallbackPath);
-    } catch {
-      fallbackExists = false;
-    }
-
-    if (fallbackExists) {
-      const fallbackOwner = await readInstalledSkillMetaName(fallbackPath);
-      if (fallbackOwner !== skillName) {
-        throw new Error(
-          `Refusing to delete ${JSON.stringify(candidates[1])}: it does not record skill ${JSON.stringify(skillName)}`,
-        );
-      }
-    }
-    skillPath = fallbackPath;
-  }
-
-  try {
-    await deleteSkillDirectory(skillsPath, skillPath, { useTrash: true });
-  } catch (error) {
-    throw new Error(`Failed to delete skill directory: ${error}`);
-  }
-  await synchronizeSkillGitignore(skillsPath, vscode.workspace);
-}
-
-async function readInstalledSkillMetaName(
-  skillPath: vscode.Uri,
-): Promise<string | undefined> {
-  try {
-    const raw = await vscode.workspace.fs.readFile(
-      vscode.Uri.joinPath(skillPath, ".skill-meta.json"),
-    );
-    const meta = JSON.parse(Buffer.from(raw).toString("utf-8")) as {
-      name?: unknown;
-    };
-    return typeof meta.name === "string" ? meta.name : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
  * 相対パスからスキルフォルダを削除
  * SKILL.md の相対パスから親フォルダを特定して削除
  */
@@ -2554,12 +2472,15 @@ export async function uninstallSkillByPath(
   relativePath: string,
   workspaceUri: vscode.Uri,
   skillsRootUri?: vscode.Uri,
+  options: { useTrash?: boolean } = {},
 ): Promise<void> {
   const basePath = resolveSkillsRootUri(workspaceUri, skillsRootUri);
   const skillPath = resolveManagedSkillDirUri(basePath, relativePath);
 
   try {
-    await deleteSkillDirectory(basePath, skillPath, { useTrash: true });
+    await deleteSkillDirectory(basePath, skillPath, {
+      useTrash: options.useTrash ?? true,
+    });
   } catch (error) {
     throw new Error(`Failed to delete skill directory: ${error}`);
   }

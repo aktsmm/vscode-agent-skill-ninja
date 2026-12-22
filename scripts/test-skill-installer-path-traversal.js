@@ -678,40 +678,6 @@ async function main() {
     );
   });
 
-  await test("uninstallSkill refuses separators and degenerate names", async () => {
-    const harness = loadInstaller();
-    const { uninstallSkill } = harness.installer;
-    const rootUri = makeUri(ROOT_POSIX);
-
-    for (const name of [
-      "",
-      "..",
-      ".",
-      "../evil",
-      "..\\evil",
-      "a/b",
-      "c:/windows",
-    ]) {
-      await assert.rejects(
-        () => uninstallSkill(name, rootUri, rootUri),
-        `expected rejection for ${JSON.stringify(name)}`,
-      );
-    }
-    assert.deepStrictEqual(harness.deletes, []);
-
-    // 単一セグメントとして正当な名前は従来どおり削除できる
-    await uninstallSkill("スキル", rootUri, rootUri);
-    await uninstallSkill("Docx Helper", rootUri, rootUri);
-    assert.deepStrictEqual(harness.deletes.map(normalizeForCompare), [
-      normalizeForCompare(posixPathToFsPath(`${ROOT_POSIX}/スキル`)),
-      normalizeForCompare(posixPathToFsPath(`${ROOT_POSIX}/docx-helper`)),
-    ]);
-    assert.ok(
-      harness.deleteCalls.every(({ options }) => options?.useTrash === true),
-      "uninstall must stay recoverable from the trash",
-    );
-  });
-
   await test("enrichSkillMeta canonicalizes local position fields", () => {
     const { enrichSkillMeta } = loadInstaller().installer;
 
