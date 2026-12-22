@@ -848,6 +848,59 @@ async function run() {
       );
     });
 
+    await test("bulk update names failed sources and saves nothing when cancelled", async () => {
+      clearRepositoryResolutionCache();
+      const originalFetch =
+        indexUpdaterStubs["./githubFetch"].fetchGitHubWithOptionalAuthRetry;
+      const partial = compileTsModule(indexUpdaterPath, {
+        ...indexUpdaterStubs,
+        "./githubFetch": {
+          ...indexUpdaterStubs["./githubFetch"],
+          fetchGitHubWithOptionalAuthRetry: async (url, ...rest) => {
+            if (String(url).includes("missing-repo")) {
+              throw new Error("network down");
+            }
+            return originalFetch(url, ...rest);
+          },
+        },
+      });
+      const source = (id, name, url) => ({
+        id,
+        name,
+        url,
+        type: "community",
+        branch: "main",
+        description: "",
+      });
+      const before = {
+        version: "1.0.0",
+        lastUpdated: "2026-07-01",
+        categories: [],
+        bundles: [],
+        skills: [],
+        sources: [
+          source("preset", "Preset", "https://github.com/old-owner/old-repo"),
+          source("gone", "Gone", "https://github.com/example/missing-repo"),
+        ],
+      };
+
+      const failures = [];
+      await partial.updateIndexFromSources({}, before, undefined, {
+        onSourceFailures: (names) => failures.push(...names),
+      });
+      assert.deepStrictEqual(failures, ["Gone"]);
+
+      const requestsBefore = requestedUrls.length;
+      const cancelled = await partial.updateIndexFromSources(
+        {},
+        before,
+        undefined,
+        { isCancelled: () => true },
+      );
+      assert.strictEqual(cancelled, before);
+      assert.strictEqual(requestedUrls.length, requestsBefore);
+    });
+
     await test("a foreign scanner is kept but never scanned", async () => {
       clearRepositoryResolutionCache();
       const before = {

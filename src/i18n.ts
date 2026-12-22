@@ -6,7 +6,7 @@ import * as vscode from "vscode";
 // 日本語メッセージ
 const jaMessages = {
   noWorkspace: "ワークスペースを開いてください",
-  installSuccess: "✅ {0} をインストールしました",
+  installSuccess: "{0} をインストールしました",
   installFailed: "インストール失敗: {0}",
   installing: "{0} をインストール中...",
   uninstallSuccess: "「{0}」をアンインストールしました",
@@ -32,14 +32,14 @@ const jaMessages = {
   invalidSkillInfo: "スキル情報が不正です",
   updatingIndex: "スキルインデックスを更新中...",
   updatingSource: "{0} を更新中...",
-  indexUpdated: "✅ インデックスを更新しました ({0} → {1} スキル, {2})",
+  indexUpdated: "インデックスを更新しました ({0} → {1} スキル, {2})",
   updateFailed: "更新失敗: {0}",
   staleSourceIndexPrompt:
     "30日以上更新されていない source index が {0} 件あります（{1}）。更新しますか？",
   staleSourceIndexAgeDays: "{0}日",
   staleSourceIndexUpdating: "古い source index を更新中...",
   staleSourceIndexUpdated:
-    "✅ 古い source index を更新しました ({0}/{1} source)",
+    "古い source index を更新しました ({0}/{1} source)",
   staleSourceIndexPartialFailed:
     "source index の更新結果: 更新 {0}/{2}、失敗 {1}、未試行 {5}。失敗: {3}。理由: {4}",
   sourceIndexSkillsUpdatedProgress: "{0} スキルを更新しました",
@@ -61,10 +61,10 @@ const jaMessages = {
   sourceIndexRepositoryIdentityChanged:
     "URL の参照先が別のリポジトリに変わっています（repository ID {0} → {1}）。意図した変更なら、このソースを削除してから追加し直してください",
   sourceIndexRepositoryIdentitySkipped:
-    "⚠️ 参照先が別のリポジトリに変わったため更新をスキップしました: {0}",
+    "参照先が別のリポジトリに変わったため更新をスキップしました: {0}",
   sourceIndexRateLimitStopped:
-    "⚠️ {0} でレート制限に達したため、残り {1} 件の source を走査せずに中断しました。既存のスキルはそのまま保持しています",
-  sourceIndexUpdated: "✅ {0} を更新しました: {1} → {2} スキル ({3})",
+    "{0} でレート制限に達したため、残り {1} 件の source を走査せずに中断しました。既存のスキルはそのまま保持しています",
+  sourceIndexUpdated: "{0} を更新しました: {1} → {2} スキル ({3})",
   githubRateLimitReason: "GitHub API のレート制限に達しました",
   githubRateLimitResetAt: "再試行可能時刻: {0}",
   githubSsoRequiredReason: "GitHub organization の SSO 認可が必要です",
@@ -81,7 +81,7 @@ const jaMessages = {
   actionOpenSourceUrl: "URL を開く",
   actionSkipSource: "今後スキップ",
   missingSkillsNotIndexed:
-    "⚠️ {0} 個のスキルがインデックスに見つかりません: {1}。",
+    "{0} 個のスキルがインデックスに見つかりません: {1}。",
   missingSkillsMoved:
     "配布元で名前や場所が変わりました: {0}。インデックスを更新しても解決しません。",
   missingSkillsRemoved:
@@ -168,14 +168,14 @@ const jaMessages = {
   invalidRepoUrl:
     "有効な GitHub リポジトリ URL、または GitHub 上のフォルダ/ファイル URL を入力してください",
   scanningRepo: "リポジトリをスキャン中...",
-  sourceAdded: "✅ ソースを追加しました ({0} スキル発見)",
+  sourceAdded: "ソースを追加しました ({0} スキル発見)",
   addSourceFailed: "ソース追加失敗: {0}",
   noSkillsInRepo: "このリポジトリにはスキルが見つかりませんでした",
   selectSourceToRemove: "削除するソースを選択",
   confirmRemoveSource:
     '"{0}" を削除しますか？このソースのすべてのスキルがインデックスから削除されます。インストール済みファイルは削除されません。',
   actionRemove: "削除",
-  sourceRemoved: "✅ ソースを削除しました ({0} スキル)",
+  sourceRemoved: "ソースを削除しました ({0} スキル)",
   removeSourceFailed: "ソース削除失敗: {0}",
   webSearchPrompt: "GitHub でスキルを検索",
   webSearchPlaceholder: "keyword... or username keyword...",
@@ -195,6 +195,9 @@ const jaMessages = {
   skillDownloadNotFoundWithAuth:
     'スキル "{0}" が見つかりません。インデックスのパスが古いか、GitHub 認証に対象リポジトリの Contents: read 権限がない可能性があります。',
   actionUpdateIndex: "インデックス更新",
+  actionRetry: "再試行",
+  searchGitHubFor: "GitHub で「{0}」を検索",
+  sourceUpdatePartialFailure: "{0} 件のソースを更新できませんでした: {1}",
   actionReportBug: "バグ報告",
   actionRetryInstall: "再インストール",
   actionRemoveSkill: "アンインストール",
@@ -250,7 +253,7 @@ const jaMessages = {
   resetCache: "キャッシュをクリア",
   resetAllSettings: "すべての設定をリセット",
   resetAllIncludingToken: "すべての設定をリセット（トークン含む）",
-  resetComplete: "✅ 初期化が完了しました。VS Codeを再起動してください。",
+  resetComplete: "初期化が完了しました。VS Codeを再起動してください。",
   githubTokenCleared: "保存・設定済みの GitHub トークンを削除しました。",
   githubTokenNotStored:
     "保存・設定済みの GitHub トークンはありません。",
@@ -354,8 +357,8 @@ const jaMessages = {
   recentlyInstalled: "最近インストールしたスキル",
   noRecentSkills: "最近インストールしたスキルはありません",
   skillsInCategory: "{0} のスキル ({1}件)",
-  localSkillRegistered: "✅ {0} を instruction file に登録しました",
-  localSkillUnregistered: "✅ {0} を instruction file から削除しました",
+  localSkillRegistered: "{0} を instruction file に登録しました",
+  localSkillUnregistered: "{0} を instruction file から削除しました",
   localSkillAlreadyRegistered: "{0} は既に登録されています",
   embeddedSkillNotRegistrable:
     "{0} は別のスキルのフォルダ内にあるため、単独では登録できません（親スキル経由で読まれます）。",
@@ -371,7 +374,7 @@ const jaMessages = {
     "読み取り専用のスキルは、呼び出しモードを変更できません。",
   invocationNoFrontmatter:
     "{0} の SKILL.md に frontmatter がないため、呼び出しモードを変更できません。",
-  invocationUpdated: "✅ {0} を「{1}」に変更しました",
+  invocationUpdated: "{0} を「{1}」に変更しました",
   invocationUpdateFailed: "{0} の呼び出しモードを更新できませんでした。",
   invocationPickPlaceholder: "{0} の呼び出しモードを選択",
   invocationAutoDetail: "モデルの自動利用と /name の明示呼び出しの両方（既定）",
@@ -395,10 +398,10 @@ const jaMessages = {
   viewOptionsActiveMessage: "{0}（タイトルのアイコンで変更）",
   createSkillPrompt: "スキル名を入力してください",
   createSkillPlaceholder: "my-awesome-skill",
-  skillCreated: "✅ {0} を作成しました",
+  skillCreated: "{0} を作成しました",
   noLocalSkills: "ローカルスキルが見つかりません",
   instructionFileUpdatedOnSettingChange:
-    "✅ 設定変更により AGENTS.md を更新しました",
+    "設定変更により AGENTS.md を更新しました",
   outputTargetsPickPlaceholder:
     "スキル一覧を出力する先を選んでください（チェックを外すと管理ブロックと生成カタログを削除）",
   outputTargetsNone: "管理できる出力先が見つかりません",
@@ -411,11 +414,11 @@ const jaMessages = {
   outputTargetsDisabledWarning:
     "{0} 件の出力先を無効にします。管理ブロックと生成済みカタログを削除しますか？自分で書いた本文は残ります。",
   outputTargetsDisableConfirm: "削除して続行",
-  outputTargetsApplied: "✅ 出力ターゲットを更新しました（有効 {0} 件）",
+  outputTargetsApplied: "出力ターゲットを更新しました（有効 {0} 件）",
   sourceRepositoryRenamed:
-    "🔄 リポジトリ名が変わっていたので追従しました: {0} → {1}",
+    "リポジトリ名が変わっていたので追従しました: {0} → {1}",
   outputTargetsUndecided:
-    "🎯 新しい出力先を見つけました: {0}。出力ターゲットを個別に設定しているため、この出力先にはまだスキル一覧を書いていません。",
+    "新しい出力先を見つけました: {0}。出力ターゲットを個別に設定しているため、この出力先にはまだスキル一覧を書いていません。",
   outputTargetsConfigureAction: "出力ターゲットを設定",
   outputWriteWarning: "一部のスキル出力を再生成できませんでした: {0}。",
   outputCauseLockBusy: "共有ロックを取得できません",
@@ -511,7 +514,7 @@ type MessageDictionary = Readonly<Record<MessageKey, string>>;
 // 英語メッセージ（デフォルト）
 const enMessages: MessageDictionary = {
   noWorkspace: "Please open a workspace",
-  installSuccess: "✅ {0} installed successfully",
+  installSuccess: "{0} installed successfully",
   installFailed: "Installation failed: {0}",
   installing: "Installing {0}...",
   uninstallSuccess: "Uninstalled \"{0}\"",
@@ -537,14 +540,14 @@ const enMessages: MessageDictionary = {
   invalidSkillInfo: "Invalid skill information",
   updatingIndex: "Updating skill index...",
   updatingSource: "Updating {0}...",
-  indexUpdated: "✅ Index updated ({0} → {1} skills, {2})",
+  indexUpdated: "Index updated ({0} → {1} skills, {2})",
   updateFailed: "Update failed: {0}",
   staleSourceIndexPrompt:
     "{0} source index(es) have not been updated for more than 30 days ({1}). Update now?",
   staleSourceIndexAgeDays: "{0}d",
   staleSourceIndexUpdating: "Updating stale source indexes...",
   staleSourceIndexUpdated:
-    "✅ Updated stale source indexes ({0}/{1} source(s))",
+    "Updated stale source indexes ({0}/{1} source(s))",
   staleSourceIndexPartialFailed:
     "Source index update result: {0}/{2} updated, {1} failed, {5} not attempted. Failed: {3}. Reason: {4}",
   sourceIndexSkillsUpdatedProgress: "Updated {0} skill(s)",
@@ -565,10 +568,10 @@ const enMessages: MessageDictionary = {
   sourceIndexRepositoryIdentityChanged:
     "This URL now resolves to a different repository (repository ID {0} -> {1}). If the change is intentional, remove this source and add it again",
   sourceIndexRepositoryIdentitySkipped:
-    "⚠️ Skipped updating source(s) whose URL now resolves to a different repository: {0}",
+    "Skipped updating source(s) whose URL now resolves to a different repository: {0}",
   sourceIndexRateLimitStopped:
-    "⚠️ Hit the rate limit on {0} and stopped before scanning {1} more source(s). Existing skills are kept",
-  sourceIndexUpdated: "✅ Updated {0}: {1} → {2} skill(s) ({3})",
+    "Hit the rate limit on {0} and stopped before scanning {1} more source(s). Existing skills are kept",
+  sourceIndexUpdated: "Updated {0}: {1} → {2} skill(s) ({3})",
   githubRateLimitReason: "GitHub API rate limit exceeded",
   githubRateLimitResetAt: "retry after {0}",
   githubSsoRequiredReason: "GitHub organization SSO authorization is required",
@@ -585,7 +588,7 @@ const enMessages: MessageDictionary = {
   actionLater: "Later",
   actionOpenSourceUrl: "Open URL",
   actionSkipSource: "Skip from Now On",
-  missingSkillsNotIndexed: "⚠️ {0} skill(s) not found in the index: {1}.",
+  missingSkillsNotIndexed: "{0} skill(s) not found in the index: {1}.",
   missingSkillsMoved:
     "Renamed or moved upstream: {0}. Updating the index will not resolve this.",
   missingSkillsRemoved:
@@ -671,14 +674,14 @@ const enMessages: MessageDictionary = {
   invalidRepoUrl:
     "Please enter a valid GitHub repository URL, or a GitHub folder/file URL inside that repository",
   scanningRepo: "Scanning repository for skills...",
-  sourceAdded: "✅ Source added ({0} skills found)",
+  sourceAdded: "Source added ({0} skills found)",
   addSourceFailed: "Failed to add source: {0}",
   noSkillsInRepo: "No skills found in this repository",
   selectSourceToRemove: "Select source to remove",
   confirmRemoveSource:
     'Remove "{0}"? All skills from this source will be removed from the index. Installed files will not be deleted.',
   actionRemove: "Remove",
-  sourceRemoved: "✅ Source removed ({0} skills)",
+  sourceRemoved: "Source removed ({0} skills)",
   removeSourceFailed: "Failed to remove source: {0}",
   webSearchPrompt: "Search skills on GitHub",
   webSearchPlaceholder: "keyword... or username keyword...",
@@ -698,6 +701,9 @@ const enMessages: MessageDictionary = {
   skillDownloadNotFoundWithAuth:
     'Skill "{0}" was not found. The index path may be outdated, or GitHub authentication may not have Contents: read access to the repository.',
   actionUpdateIndex: "Update Index",
+  actionRetry: "Retry",
+  searchGitHubFor: "Search GitHub for \"{0}\"",
+  sourceUpdatePartialFailure: "Could not update {0} source(s): {1}",
   actionReportBug: "Report Bug",
   actionRetryInstall: "Retry Install",
   actionRemoveSkill: "Uninstall",
@@ -755,7 +761,7 @@ const enMessages: MessageDictionary = {
   resetCache: "Clear Cache",
   resetAllSettings: "Reset All Settings",
   resetAllIncludingToken: "Reset All Settings (including token)",
-  resetComplete: "✅ Reset complete. Please restart VS Code.",
+  resetComplete: "Reset complete. Please restart VS Code.",
   githubTokenCleared: "Cleared the stored and configured GitHub token.",
   githubTokenNotStored: "No GitHub token is stored or configured.",
   githubTokenLegacyPlaintextFound:
@@ -858,8 +864,8 @@ const enMessages: MessageDictionary = {
   recentlyInstalled: "Recently Installed Skills",
   noRecentSkills: "No recently installed skills",
   skillsInCategory: "{0} skills ({1})",
-  localSkillRegistered: "✅ {0} registered in the instruction file",
-  localSkillUnregistered: "✅ {0} removed from the instruction file",
+  localSkillRegistered: "{0} registered in the instruction file",
+  localSkillUnregistered: "{0} removed from the instruction file",
   localSkillAlreadyRegistered: "{0} is already registered",
   embeddedSkillNotRegistrable:
     "{0} is inside another skill's folder, so it cannot be registered on its own (it is read through its parent skill).",
@@ -874,7 +880,7 @@ const enMessages: MessageDictionary = {
   invocationReadOnly: "Read-only skills cannot change their invocation mode.",
   invocationNoFrontmatter:
     "{0} has no frontmatter in SKILL.md, so its invocation mode cannot be changed.",
-  invocationUpdated: '✅ {0} is now "{1}"',
+  invocationUpdated: '{0} is now "{1}"',
   invocationUpdateFailed: "Could not update the invocation mode of {0}.",
   invocationPickPlaceholder: "Choose how {0} is invoked",
   invocationAutoDetail:
@@ -899,10 +905,10 @@ const enMessages: MessageDictionary = {
   viewOptionsActiveMessage: "{0} (change it with the icon in the view title)",
   createSkillPrompt: "Enter skill name",
   createSkillPlaceholder: "my-awesome-skill",
-  skillCreated: "✅ {0} created",
+  skillCreated: "{0} created",
   noLocalSkills: "No local skills found",
   instructionFileUpdatedOnSettingChange:
-    "✅ AGENTS.md updated due to setting change",
+    "AGENTS.md updated due to setting change",
   outputTargetsPickPlaceholder:
     "Choose where the skill list is written (unchecking removes the managed block and generated catalog)",
   outputTargetsNone: "No manageable output targets were found",
@@ -915,11 +921,11 @@ const enMessages: MessageDictionary = {
   outputTargetsDisabledWarning:
     "Disable {0} target(s)? Their managed block and generated catalog will be removed. Your own text is kept.",
   outputTargetsDisableConfirm: "Remove and continue",
-  outputTargetsApplied: "✅ Output targets updated ({0} enabled)",
+  outputTargetsApplied: "Output targets updated ({0} enabled)",
   sourceRepositoryRenamed:
-    "🔄 The repository was renamed, so the source now follows it: {0} → {1}",
+    "The repository was renamed, so the source now follows it: {0} → {1}",
   outputTargetsUndecided:
-    "🎯 Found a new output location: {0}. Output targets are configured individually, so no skill list is written there yet.",
+    "Found a new output location: {0}. Output targets are configured individually, so no skill list is written there yet.",
   outputTargetsConfigureAction: "Configure Output Targets",
   outputWriteWarning: "Some skill outputs could not be regenerated: {0}.",
   outputCauseLockBusy: "shared lock busy",
@@ -1276,6 +1282,10 @@ export const messages = {
   skillDownloadNotFoundWithAuth: (name: string) =>
     localize("skillDownloadNotFoundWithAuth", name),
   actionUpdateIndex: () => localize("actionUpdateIndex"),
+  actionRetry: () => localize("actionRetry"),
+  searchGitHubFor: (query: string) => localize("searchGitHubFor", query),
+  sourceUpdatePartialFailure: (count: number, names: string) =>
+    localize("sourceUpdatePartialFailure", count, names),
   actionReportBug: () => localize("actionReportBug"),
   actionRetryInstall: () => localize("actionRetryInstall"),
   actionRemoveSkill: () => localize("actionRemoveSkill"),

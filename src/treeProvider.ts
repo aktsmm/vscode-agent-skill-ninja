@@ -984,7 +984,7 @@ function createManagedSkillTreeItem(
   }
   if (skill.remotePath) {
     metaLines.push(
-      `${isJapanese() ? "Remote Path" : "Remote Path"}: ${skill.remotePath}`,
+      `${isJapanese() ? "配布元パス" : "Remote Path"}: ${skill.remotePath}`,
     );
   }
   if (skill.reinstallDisabled) {
@@ -1011,7 +1011,7 @@ function createManagedSkillTreeItem(
   }
   if (skill.root.instructionPath) {
     metaLines.push(
-      `${isJapanese() ? "Instruction" : "Instruction"}: ${skill.root.instructionPath}`,
+      `${isJapanese() ? "出力先ファイル" : "Instruction"}: ${skill.root.instructionPath}`,
     );
   }
   if (currentViewRegistrationContext.owner) {
@@ -1026,13 +1026,13 @@ function createManagedSkillTreeItem(
   }
 
   if (skill.author) {
-    metaLines.push(`${isJapanese() ? "Author" : "Author"}: ${skill.author}`);
+    metaLines.push(`${isJapanese() ? "作者" : "Author"}: ${skill.author}`);
   }
   if (skill.license) {
-    metaLines.push(`${isJapanese() ? "License" : "License"}: ${skill.license}`);
+    metaLines.push(`${isJapanese() ? "ライセンス" : "License"}: ${skill.license}`);
   }
   if (skill.version) {
-    metaLines.push(`Version: ${skill.version}`);
+    metaLines.push(`${isJapanese() ? "バージョン" : "Version"}: ${skill.version}`);
   }
   metaLines.push(...getSkillUsageLines(skill));
 
@@ -1113,23 +1113,18 @@ export class WorkspaceSkillsProvider implements vscode.TreeDataProvider<SkillTre
       }
 
       if (this.workspaceSkills.length === 0) {
-        const filtered = getSkillViewOptions("local").filter !== "all";
+        // 絞り込みでなく本当に空なら、次の操作を示すウェルカム表示に任せる
+        if (getSkillViewOptions("local").filter === "all") {
+          return [];
+        }
         return [
           new SkillTreeItem(
-            filtered
-              ? isJapanese()
-                ? "絞り込みに一致するスキルがありません"
-                : "No skills match the filter"
-              : isJapanese()
-                ? "スキルが見つかりません"
-                : "No skills found",
-            filtered
-              ? isJapanese()
-                ? "ビュー上部のフィルタで「すべて」に戻せます"
-                : "Reset the filter in the view title to show all skills"
-              : isJapanese()
-                ? "「スキルを検索」でインストールしてください"
-                : "Use 'Search Skills' to install skills",
+            isJapanese()
+              ? "絞り込みに一致するスキルがありません"
+              : "No skills match the filter",
+            isJapanese()
+              ? "ビュー上部のフィルタで「すべて」に戻せます"
+              : "Reset the filter in the view title to show all skills",
             vscode.TreeItemCollapsibleState.None,
             "placeholder",
           ),
@@ -1325,23 +1320,17 @@ export class UserGlobalSkillsProvider implements vscode.TreeDataProvider<SkillTr
       }
 
       if (this.userGlobalSkills.length === 0) {
-        const filtered = getSkillViewOptions("local").filter !== "all";
+        if (getSkillViewOptions("local").filter === "all") {
+          return [];
+        }
         return [
           new SkillTreeItem(
-            filtered
-              ? isJapanese()
-                ? "絞り込みに一致するスキルがありません"
-                : "No skills match the filter"
-              : isJapanese()
-                ? "ユーザー / グローバル スキルが見つかりません"
-                : "No user/global skills found",
-            filtered
-              ? isJapanese()
-                ? "ビュー上部のフィルタで「すべて」に戻せます"
-                : "Reset the filter in the view title to show all skills"
-              : isJapanese()
-                ? "Settings の Agent Skill Locations または個人 skill root を確認してください"
-                : "Check Agent Skill Locations or your personal skill roots in Settings",
+            isJapanese()
+              ? "絞り込みに一致するスキルがありません"
+              : "No skills match the filter",
+            isJapanese()
+              ? "ビュー上部のフィルタで「すべて」に戻せます"
+              : "Reset the filter in the view title to show all skills",
             vscode.TreeItemCollapsibleState.None,
             "placeholder",
           ),
@@ -1675,6 +1664,12 @@ export class BrowseSkillsProvider implements vscode.TreeDataProvider<SkillTreeIt
         iconId,
         new vscode.ThemeColor("charts.green"),
       );
+      // ダブルクリックで導入済みの SKILL.md を開く
+      item.command = {
+        command: "skillNinja.onSkillClick",
+        title: "Open SKILL.md",
+        arguments: [skill],
+      };
     } else {
       item.iconPath = new vscode.ThemeIcon(iconId);
       // シングルクリックインストールが有効な場合は直接インストール、そうでなければダブルクリック検出

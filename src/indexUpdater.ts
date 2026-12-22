@@ -1697,6 +1697,11 @@ export async function updateIndexFromSources(
   context: vscode.ExtensionContext,
   currentIndex: SkillIndex,
   progress?: vscode.Progress<{ message?: string; increment?: number }>,
+  options: {
+    /** true になったら残りを走査せず、何も保存しない */
+    isCancelled?: () => boolean;
+    onSourceFailures?: (names: string[], firstError: unknown) => void;
+  } = {},
 ): Promise<SkillIndex> {
   // 別経路で SSO を認可されても回復できるよう、run ごとに再検証する
   resetGitHubSsoCache();
@@ -1723,8 +1728,12 @@ export async function updateIndexFromSources(
   let rateLimitedSourceId: string | undefined;
   let unscannedSourceCount = 0;
   let firstFailure: unknown;
+  const failedSourceNames: string[] = [];
 
   for (const source of currentIndex.sources) {
+    if (options.isCancelled?.()) {
+      return currentIndex;
+    }
     handledSourceIds.add(source.id);
     const existingSkillsForSource = currentIndex.skills.filter(
       (s) => s.source === source.id,
@@ -1839,7 +1848,12 @@ export async function updateIndexFromSources(
         }
         break;
       }
+      failedSourceNames.push(source.name || source.id);
     }
+  }
+
+  if (options.isCancelled?.()) {
+    return currentIndex;
   }
 
   // 1 件も更新できなかったのに成功と表示しない。呼び出し側が理由と回復手段を出す
@@ -1903,6 +1917,10 @@ export async function updateIndexFromSources(
     );
   }
 
+  if (failedSourceNames.length > 0) {
+    options.onSourceFailures?.(failedSourceNames, firstFailure);
+  }
+
   if (rateLimitedSourceId) {
     vscode.window.showWarningMessage(
       messages.sourceIndexRateLimitStopped(
@@ -1923,6 +1941,7 @@ export async function updateIndexFromSingleSource(
   currentIndex: SkillIndex,
   sourceId: string,
   progress?: vscode.Progress<{ message?: string; increment?: number }>,
+  isCancelled?: () => boolean,
 ): Promise<SkillIndex> {
   // 別経路で SSO を認可されても回復できるよう、run ごとに再検証する
   resetGitHubSsoCache();
@@ -2040,6 +2059,9 @@ export async function updateIndexFromSingleSource(
   };
 
   // 保存
+  if (isCancelled?.()) {
+    return currentIndex;
+  }
   return (
     (await saveSkillIndex(context, updatedIndex, { sourceIds: [sourceId] })) ??
     updatedIndex
@@ -2053,6 +2075,7 @@ export async function addSource(
   context: vscode.ExtensionContext,
   currentIndex: SkillIndex,
   repoUrl: string,
+  isCancelled?: () => boolean,
 ): Promise<{ index: SkillIndex; addedSkills: number }> {
   // repoUrlが文字列かどうか検証
   if (!repoUrl || typeof repoUrl !== "string") {
@@ -2163,6 +2186,9 @@ export async function addSource(
   };
 
   // 保存
+  if (isCancelled?.()) {
+    return { index: currentIndex, addedSkills: 0 };
+  }
   const savedIndex =
     (await saveSkillIndex(context, updatedIndex, {
       addedSourceIds: [result.source.id],

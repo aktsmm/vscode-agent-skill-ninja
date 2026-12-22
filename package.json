@@ -552,7 +552,13 @@
     "viewsWelcome": [
       {
         "view": "skillNinja.installedView",
-        "contents": "%viewsWelcome.workspace%"
+        "contents": "%viewsWelcome.workspace%",
+        "when": "workspaceFolderCount != 0"
+      },
+      {
+        "view": "skillNinja.installedView",
+        "contents": "%viewsWelcome.noFolder%",
+        "when": "workspaceFolderCount == 0"
       },
       {
         "view": "skillNinja.userGlobalView",

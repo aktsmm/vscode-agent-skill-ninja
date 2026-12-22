@@ -150,11 +150,11 @@ test("renders complete source update notifications in Japanese and English", () 
   );
   assert.strictEqual(
     ja.sourceIndexUpdated("Anthropic", 10, 12, "+2"),
-    "✅ Anthropic を更新しました: 10 → 12 スキル (+2)",
+    "Anthropic を更新しました: 10 → 12 スキル (+2)",
   );
   assert.strictEqual(
     en.sourceIndexUpdated("Anthropic", 10, 12, "+2"),
-    "✅ Updated Anthropic: 10 → 12 skill(s) (+2)",
+    "Updated Anthropic: 10 → 12 skill(s) (+2)",
   );
 });
 

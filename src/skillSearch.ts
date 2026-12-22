@@ -125,15 +125,13 @@ export function searchSkills(
     }))
     .filter(({ score }) => score > 0);
 
-  // ソート: ソースタイプ優先 → スコア順 → 名前順
+  // ソート: 一致度の高い順 → ソースタイプ → 名前順
   scoredSkills.sort((a, b) => {
-    // まずソースタイプで比較
+    if (b.score !== a.score) return b.score - a.score;
+
     const priorityA = getSourceTypePriority(a.skill.source, sources);
     const priorityB = getSourceTypePriority(b.skill.source, sources);
     if (priorityA !== priorityB) return priorityA - priorityB;
-
-    // 次にスコアで比較（高い順）
-    if (b.score !== a.score) return b.score - a.score;
 
     // 最後に名前で比較
     return a.skill.name.localeCompare(b.skill.name);
@@ -143,7 +141,8 @@ export function searchSkills(
   return {
     items: scoredSkills
       .slice(0, limit)
-      .map(({ skill }) => skillToQuickPickItem(skill)),
+      // VS Code 側の絞り込みで複数キーワードの一致が消えないようにする
+      .map(({ skill }) => ({ ...skillToQuickPickItem(skill), alwaysShow: true })),
     totalMatches: scoredSkills.length,
     truncated: scoredSkills.length > limit,
   };

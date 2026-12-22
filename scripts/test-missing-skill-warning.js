@@ -132,7 +132,7 @@ async function main() {
       });
     await run([entry("one"), entry("one", "b")]);
     assert.strictEqual(dialogs.length, 1);
-    assert.match(dialogs[0].message, /^⚠️ 1 skill\(s\)/);
+    assert.match(dialogs[0].message, /^1 skill\(s\)/);
     await run([entry("one")]);
     assert.strictEqual(dialogs.length, 1, "no repeat in another folder");
     await run([entry("one"), entry("two")]);

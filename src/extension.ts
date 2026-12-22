@@ -132,6 +132,7 @@ import {
 } from "./indexUpdater";
 import { messages, isJapanese } from "./i18n";
 import {
+  buildInstalledSkillKey,
   findIndexedSkillForInstalledMeta,
   isLocalInstalledSkillMeta,
   resolveSingleAffectedSourceId,
@@ -159,7 +160,11 @@ import {
   runUninstall,
   type UninstallTarget,
 } from "./uninstallFlow";
-import { showSkillPreview, getSkillId } from "./skillPreview";
+import {
+  showSkillPreview,
+  getSkillId,
+  setInstalledSkillResolver,
+} from "./skillPreview";
 import {
   LocalSkill,
   invalidateVisibleSkillsCache,
@@ -3270,20 +3275,58 @@ export function activate(
   let lastClickTime = 0;
   let lastClickedItem: string | undefined;
 
+  /** 導入済みスキルの SKILL.md。同じ配布元パスのコピーを優先する */
+  async function findInstalledSkillFile(
+    skill: Skill,
+  ): Promise<vscode.Uri | undefined> {
+    const wsFolder = vscode.workspace.workspaceFolders?.[0];
+    if (!wsFolder) {
+      return undefined;
+    }
+    const key = buildInstalledSkillKey(skill);
+    const matches = (await getManagedInstalledEntries(wsFolder.uri)).filter(
+      (entry) => buildInstalledSkillKey(entry.meta) === key,
+    );
+    const found =
+      matches.find((entry) => entry.meta.remotePath === skill.path) ??
+      matches[0];
+    return found
+      ? vscode.Uri.joinPath(
+          resolveManagedSkillDirUri(
+            found.root.rootUri,
+            found.meta.relativePath || found.meta.name,
+          ),
+          "SKILL.md",
+        )
+      : undefined;
+  }
+  setInstalledSkillResolver(findInstalledSkillFile);
+
   // ダブルクリック検出用コマンド
   const doubleClickCmd = vscode.commands.registerCommand(
     "skillNinja.onSkillClick",
     async (skill: Skill) => {
       if (!skill) return;
 
-      // インストール済みの場合は無視
-      if (browseProvider.isSkillInstalled(skill)) return;
-
       const now = Date.now();
       const itemId = `${skill.source}/${skill.name}`;
 
       // 同じアイテムを500ms以内にクリック → ダブルクリック
       if (lastClickedItem === itemId && now - lastClickTime < 500) {
+        // インストール済みは入れ直さずに開く
+        if (browseProvider.isSkillInstalled(skill)) {
+          lastClickTime = 0;
+          lastClickedItem = undefined;
+          const file = await findInstalledSkillFile(skill);
+          if (file) {
+            await vscode.commands.executeCommand("vscode.open", file);
+          } else {
+            vscode.window.showWarningMessage(
+              messages.commandNeedsSkillSelection(),
+            );
+          }
+          return;
+        }
         const wsFolder = vscode.workspace.workspaceFolders?.[0];
         const defaultTargetRoot = wsFolder
           ? await resolveDefaultInstallTargetRoot(wsFolder.uri)
@@ -3680,15 +3723,39 @@ export function activate(
         skillIndex = await loadSkillIndex(context);
       }
 
-      const quickPick = vscode.window.createQuickPick<SkillQuickPickItem>();
+      type SearchRow =
+        | SkillQuickPickItem
+        | (vscode.QuickPickItem & { skill?: undefined; run: () => unknown });
+      const quickPick = vscode.window.createQuickPick<SearchRow>();
       quickPick.matchOnDescription = true;
       quickPick.matchOnDetail = true;
 
       const updateSearchQuickPick = (value: string): void => {
         const result = searchSkills(skillIndex, value);
-        quickPick.items = result.items;
+        const query = value.trim();
+        // 0 件で行き止まりにせず、次の手を選べるようにする
+        quickPick.items =
+          result.items.length || !query
+            ? result.items
+            : [
+                {
+                  label: `$(github) ${messages.searchGitHubFor(query)}`,
+                  alwaysShow: true,
+                  run: () =>
+                    vscode.commands.executeCommand(
+                      "skillNinja.webSearch",
+                      query,
+                    ),
+                },
+                {
+                  label: `$(cloud-download) ${messages.actionUpdateIndex()}`,
+                  alwaysShow: true,
+                  run: () =>
+                    vscode.commands.executeCommand("skillNinja.updateIndex"),
+                },
+              ];
         quickPick.placeholder = result.truncated
-          ? value.trim()
+          ? query
             ? `${messages.searchPlaceholder()} ${messages.searchResultsLimited(MAX_SEARCH_RESULTS, result.totalMatches)}`
             : `${messages.searchPlaceholder()} ${messages.browseResultsLimited(MAX_SEARCH_RESULTS)}`
           : messages.searchPlaceholder();
@@ -3702,7 +3769,12 @@ export function activate(
 
       quickPick.onDidAccept(async () => {
         const selected = quickPick.selectedItems[0];
-        if (selected) {
+        if (selected && !selected.skill) {
+          quickPick.hide();
+          await selected.run();
+          return;
+        }
+        if (selected?.skill) {
           quickPick.hide();
 
           const isFavorite = context.globalState
@@ -5511,6 +5583,58 @@ export function activate(
     },
   );
 
+  /** 失敗の理由を出力へ残し、詳細の確認と再試行を選べる通知にする */
+  function showOperationFailure(
+    message: string,
+    error: unknown,
+    retry: () => unknown,
+  ): void {
+    const reason =
+      error instanceof Error ? (error.stack ?? error.message) : String(error);
+    sourceIndexChannel.appendLine(
+      `[${new Date().toISOString()}] ${message}\n${reason}`,
+    );
+    const details = messages.actionShowDetails();
+    const again = messages.actionRetry();
+    void Promise.resolve(
+      vscode.window.showErrorMessage(message, details, again),
+    ).then((choice) => {
+      if (choice === details) {
+        sourceIndexChannel.show(true);
+      } else if (choice === again) {
+        return retry();
+      }
+    });
+  }
+
+  /** 中止を選べる進捗通知。中止されたら走査の完了を待たずに undefined を返す */
+  function withProgressOrCancel<T>(
+    title: string,
+    task: (
+      progress: vscode.Progress<{ message?: string; increment?: number }>,
+      isCancelled: () => boolean,
+    ) => Promise<T>,
+  ): Thenable<T | undefined> {
+    return vscode.window.withProgress(
+      {
+        location: vscode.ProgressLocation.Notification,
+        title,
+        cancellable: true,
+      },
+      (progress, token) => {
+        const work = task(progress, () => token.isCancellationRequested);
+        // 中止後に失敗しても、利用者にはもう知らせない
+        work.catch(() => undefined);
+        return Promise.race([
+          work,
+          new Promise<undefined>((resolve) =>
+            token.onCancellationRequested(() => resolve(undefined)),
+          ),
+        ]);
+      },
+    );
+  }
+
   // Command: Update index
   const updateIndexCmd = vscode.commands.registerCommand(
     "skillNinja.updateIndex",
@@ -5521,31 +5645,53 @@ export function activate(
 
       const runIndexUpdate = async () => {
         let anySourceUpdated = false;
-        await vscode.window.withProgress(
-          {
-            location: vscode.ProgressLocation.Notification,
-            title: messages.updatingIndex(),
-            cancellable: false,
-          },
-          async (progress) => {
+        let failed: { names: string[]; error: unknown } | undefined;
+        const completed = await withProgressOrCancel(
+          messages.updatingIndex(),
+          async (progress, isCancelled) => {
             const currentIndex = await getRemoteSourceIndex();
             const before = new Map(
               currentIndex.sources.map((s) => [s.id, s.lastIndexedAt]),
             );
-            skillIndex = await updateIndexFromSources(
+            const updated = await updateIndexFromSources(
               context,
               currentIndex,
               progress,
+              {
+                isCancelled,
+                onSourceFailures: (names, error) => {
+                  failed = { names, error };
+                },
+              },
             );
+            if (isCancelled()) {
+              return false;
+            }
+            skillIndex = updated;
             anySourceUpdated =
               skillIndex.sources.length === 0 ||
               skillIndex.sources.some(
                 (s) => s.lastIndexedAt !== before.get(s.id),
               );
             await forgetRecoveredSourceFailures(currentIndex, skillIndex);
+            return true;
           },
         );
         browseProvider.refresh();
+        if (!completed) {
+          return;
+        }
+        if (failed) {
+          showOperationFailure(
+            messages.sourceUpdatePartialFailure(
+              failed.names.length,
+              failed.names.slice(0, 3).join(", ") +
+                (failed.names.length > 3 ? ", …" : ""),
+            ),
+            failed.error,
+            () => vscode.commands.executeCommand("skillNinja.updateIndex"),
+          );
+        }
         // 全 source が見送られた（0 件や別リポジトリ）ときは成功と表示しない
         if (!anySourceUpdated) {
           vscode.window.showWarningMessage(
@@ -5579,7 +5725,9 @@ export function activate(
         if (isGitHubAuthFailure(error)) {
           await showAuthHelpWithRetry(runIndexUpdate);
         } else {
-          vscode.window.showErrorMessage(messages.updateFailed(errorMessage));
+          showOperationFailure(messages.updateFailed(errorMessage), error, () =>
+            vscode.commands.executeCommand("skillNinja.updateIndex"),
+          );
         }
       }
     },
@@ -5608,23 +5756,28 @@ export function activate(
 
       // 対象 sourceId を閉じ込めておき、再試行で対象を選び直させない
       const runSourceUpdate = async () => {
-        await vscode.window.withProgress(
-          {
-            location: vscode.ProgressLocation.Notification,
-            title: messages.updatingSource(item.source?.name || sourceId),
-            cancellable: false,
-          },
-          async (progress) => {
+        const completed = await withProgressOrCancel(
+          messages.updatingSource(item.source?.name || sourceId),
+          async (progress, isCancelled) => {
             const currentIndex = await getRemoteSourceIndex();
-            skillIndex = await updateIndexFromSingleSource(
+            const updated = await updateIndexFromSingleSource(
               context,
               currentIndex,
               sourceId,
               progress,
+              isCancelled,
             );
+            if (isCancelled()) {
+              return false;
+            }
+            skillIndex = updated;
             await forgetRecoveredSourceFailures(currentIndex, skillIndex);
+            return true;
           },
         );
+        if (!completed) {
+          return;
+        }
         const updatedIndex = await getRemoteSourceIndex();
         const newCount = updatedIndex.skills.filter(
           (s) => s.source === sourceId,
@@ -5659,7 +5812,9 @@ export function activate(
         if (isGitHubAuthFailure(error)) {
           await showAuthHelpWithRetry(runSourceUpdate);
         } else {
-          vscode.window.showErrorMessage(messages.updateFailed(errorMessage));
+          showOperationFailure(messages.updateFailed(errorMessage), error, () =>
+            vscode.commands.executeCommand("skillNinja.updateSourceIndex", item),
+          );
         }
       }
     },
@@ -5731,17 +5886,22 @@ export function activate(
 
       // 入力済みの repoUrl を閉じ込めておき、再試行で URL を聞き直さない
       const runAddSource = async () => {
-        const result = await vscode.window.withProgress(
-          {
-            location: vscode.ProgressLocation.Notification,
-            title: messages.scanningRepo(),
-            cancellable: false,
-          },
-          async () => {
+        const result = await withProgressOrCancel(
+          messages.scanningRepo(),
+          async (_progress, isCancelled) => {
             const currentIndex = await getRemoteSourceIndex();
-            return await addSource(context, currentIndex, repoUrl);
+            const added = await addSource(
+              context,
+              currentIndex,
+              repoUrl,
+              isCancelled,
+            );
+            return isCancelled() ? undefined : added;
           },
         );
+        if (!result) {
+          return;
+        }
 
         skillIndex = result.index;
         vscode.window.showInformationMessage(
@@ -5770,8 +5930,11 @@ export function activate(
         } else if (errorMessage.includes("No skills found")) {
           vscode.window.showWarningMessage(messages.noSkillsInRepo());
         } else {
-          vscode.window.showErrorMessage(
+          showOperationFailure(
             messages.addSourceFailed(errorMessage),
+            error,
+            () =>
+              vscode.commands.executeCommand("skillNinja.addSource", repoUrl),
           );
         }
       }
@@ -5781,32 +5944,36 @@ export function activate(
   // Command: Web search (improved with continuous search and preview)
   const webSearchCmd = vscode.commands.registerCommand(
     "skillNinja.webSearch",
-    async () => {
+    async (initialQuery?: unknown) => {
       const token = await getGitHubToken();
+      // 検索 0 件の画面や再試行からは、同じ語で検索を始める
+      let presetQuery =
+        typeof initialQuery === "string" ? initialQuery.trim() : "";
 
       // 連続検索のためのループ
       let continueSearch = true;
       while (continueSearch) {
-        const query = await vscode.window.showInputBox({
-          prompt: messages.webSearchPrompt(),
-          placeHolder: messages.webSearchPlaceholder(),
-        });
+        const query =
+          presetQuery ||
+          (await vscode.window.showInputBox({
+            prompt: messages.webSearchPrompt(),
+            placeHolder: messages.webSearchPlaceholder(),
+          }));
+        presetQuery = "";
 
         if (!query) {
           return;
         }
 
         try {
-          const results = await vscode.window.withProgress(
-            {
-              location: vscode.ProgressLocation.Notification,
-              title: messages.searchingGitHub(),
-              cancellable: false,
-            },
-            async () => {
-              return await searchGitHub(query, token);
-            },
+          const results = await withProgressOrCancel(
+            messages.searchingGitHub(),
+            () => searchGitHub(query, token),
           );
+
+          if (!results) {
+            return;
+          }
 
           if (results.length === 0) {
             const retry = await vscode.window.showInformationMessage(
@@ -5847,14 +6014,6 @@ export function activate(
           let selectMore = true;
           while (selectMore) {
             const items: WebSearchQuickPickItem[] = [
-              // 新しい検索オプションを先頭に
-              {
-                label: `$(search) ${messages.actionNewSearch()}`,
-                description: "",
-                detail: "",
-                result: sortedResults[0],
-                action: "new-search",
-              },
               // 検索結果（スター数・組織情報でハイライト）
               ...sortedResults.map((r) => {
                 // ラベルにバッジを追加
@@ -5862,10 +6021,10 @@ export function activate(
                 const badges: string[] = [];
 
                 if (r.stars && r.stars >= 100) {
-                  badges.push(`⭐${r.stars}`);
+                  badges.push(`$(star-full) ${r.stars}`);
                 }
                 if (r.isOrg) {
-                  badges.push("🏢");
+                  badges.push("$(organization)");
                 }
 
                 if (badges.length > 0) {
@@ -5881,6 +6040,15 @@ export function activate(
                   buttons: [openGitHubButton, copyUrlButton],
                 };
               }),
+              // Enter で再検索にならないよう、新しい検索は末尾に置く
+              {
+                label: `$(search) ${messages.actionNewSearch()}`,
+                description: "",
+                detail: "",
+                result: sortedResults[0],
+                action: "new-search",
+                alwaysShow: true,
+              },
             ];
 
             // createQuickPick API でボタン対応
@@ -6020,7 +6188,12 @@ export function activate(
           if (isGitHubAuthFailure(error)) {
             await showAuthHelp();
           } else {
-            vscode.window.showErrorMessage(messages.searchFailed(errorMessage));
+            showOperationFailure(
+              messages.searchFailed(errorMessage),
+              error,
+              () =>
+                vscode.commands.executeCommand("skillNinja.webSearch", query),
+            );
           }
           continueSearch = false;
         }
@@ -7763,8 +7936,8 @@ async function refreshUpgradeMetadata(
     } else if (updatedCount > 0) {
       void vscode.window.showInformationMessage(
         isJapanese()
-          ? `🥷 v${EXTENSION_VERSION} にアップデートしました。${updatedCount} 個のスキルのメタデータを更新しました。`
-          : `🥷 Updated to v${EXTENSION_VERSION}. Refreshed metadata for ${updatedCount} skill(s).`,
+          ? `v${EXTENSION_VERSION} にアップデートしました。${updatedCount} 個のスキルのメタデータを更新しました。`
+          : `Updated to v${EXTENSION_VERSION}. Refreshed metadata for ${updatedCount} skill(s).`,
       );
     }
   } catch (error) {
@@ -7824,8 +7997,8 @@ async function checkVersionAndRefreshMetadata(
       }
       vscode.window.showInformationMessage(
         isJapanese()
-          ? "🥷 出力フォーマット設定が更新されました。インストラクションファイルを新フォーマットで再生成しました。"
-          : "🥷 Output format setting migrated. Regenerated instruction file with new format.",
+          ? "出力フォーマット設定が更新されました。インストラクションファイルを新フォーマットで再生成しました。"
+          : "Output format setting migrated. Regenerated instruction file with new format.",
       );
     } catch (error) {
       console.error(
@@ -7943,8 +8116,8 @@ async function showFrozenOutputMigrationNotice(
   const openSettingsLabel = isJapanese() ? "設定を開く" : "Open Settings";
   const selection = await vscode.window.showInformationMessage(
     isJapanese()
-      ? "🥷 スキル一覧の自動更新を無効にしていたため、これまで古い一覧が残ったままになっていました。今後は管理ブロックと生成 catalog を削除し、何も書かない動作に変わります。自分で書いた本文はそのまま残ります。出力を再開するには Output Format を Ref などに戻してください。"
-      : "🥷 Automatic skill-list updates were disabled, which used to leave a stale list behind. From now on the managed block and any generated catalog are removed instead, and your own text is kept. Set Output Format back to Ref to start writing again.",
+      ? "スキル一覧の自動更新を無効にしていたため、これまで古い一覧が残ったままになっていました。今後は管理ブロックと生成 catalog を削除し、何も書かない動作に変わります。自分で書いた本文はそのまま残ります。出力を再開するには Output Format を Ref などに戻してください。"
+      : "Automatic skill-list updates were disabled, which used to leave a stale list behind. From now on the managed block and any generated catalog are removed instead, and your own text is kept. Set Output Format back to Ref to start writing again.",
     openSettingsLabel,
   );
 
@@ -7976,11 +8149,11 @@ async function showRefFormatUpdateNotice(
 
   const message = isJapanese()
     ? explicitValue && currentValue !== "ref"
-      ? `🥷 出力フォーマットの既定は Ref に変わりました。現在の設定（${currentValue}）はそのまま維持されます。AGENTS.md には参照だけを書き、詳細を別 catalog に分けるので、常時ロードのコンテキストを抑えたいときは Ref を試せます。`
-      : "🥷 新しい Ref 出力フォーマットが既定になりました。AGENTS.md には参照だけを書き、詳細は別 catalog に分けるので、常時ロードのコンテキストを抑えたいときに向いています。"
+      ? `出力フォーマットの既定は Ref に変わりました。現在の設定（${currentValue}）はそのまま維持されます。AGENTS.md には参照だけを書き、詳細を別 catalog に分けるので、常時ロードのコンテキストを抑えたいときは Ref を試せます。`
+      : "新しい Ref 出力フォーマットが既定になりました。AGENTS.md には参照だけを書き、詳細は別 catalog に分けるので、常時ロードのコンテキストを抑えたいときに向いています。"
     : explicitValue && currentValue !== "ref"
-      ? `🥷 Ref is now the default output format. Your current setting (${currentValue}) stays as-is. Ref keeps AGENTS.md as a lightweight reference and moves the detailed catalog to a separate file, so it can help reduce always-loaded context.`
-      : "🥷 Ref is now the default output format. It keeps AGENTS.md as a lightweight reference and writes the detailed catalog to a separate file, which helps reduce always-loaded context.";
+      ? `Ref is now the default output format. Your current setting (${currentValue}) stays as-is. Ref keeps AGENTS.md as a lightweight reference and moves the detailed catalog to a separate file, so it can help reduce always-loaded context.`
+      : "Ref is now the default output format. It keeps AGENTS.md as a lightweight reference and writes the detailed catalog to a separate file, which helps reduce always-loaded context.";
 
   const openSettingsLabel = isJapanese() ? "設定を開く" : "Open Settings";
   const selection = await vscode.window.showInformationMessage(

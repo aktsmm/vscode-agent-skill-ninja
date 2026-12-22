@@ -153,6 +153,7 @@
   "config.explicitOnlySkillsInInstructions.exclude": "exclude - 手動専用スキルを載せない（既定）",
   "config.explicitOnlySkillsInInstructions.separate": "separate - 別の手動専用セクションに載せる",
   "config.explicitOnlySkillsInInstructions.include": "include - 他のスキルと一緒に載せる",
+  "viewsWelcome.noFolder": "ワークスペースのスキルはフォルダーを開くと表示されます。\n\n[フォルダーを開く](command:workbench.action.files.openFolder)\n[リモートスキルを検索](command:skillNinja.search)",
   "viewsWelcome.workspace": "インストール済み、またはローカルスキャンされたワークスペーススキルがここに表示されます。\n\n[リモートスキルを検索](command:skillNinja.search)\n[新規スキル作成](command:skillNinja.createSkill)\n[スキル出力を開く](command:skillNinja.openWorkspaceOutput)",
   "viewsWelcome.userGlobal": "ユーザー / グローバルスキルがここに表示されます。\nインストール済み拡張機能の読み取り専用スキルもここに表示されます。\nBuilt-in Skills は利用可能ならここに表示されます。\n\n[新規スキル作成](command:skillNinja.createSkill)\n[設定](command:skillNinja.openSettings)\n[スキル出力を開く](command:skillNinja.openUserGlobalOutput)",
   "viewsWelcome.remote": "同梱ソースと GitHub 上のスキルソースをここから参照できます。\n\n[スキルを検索](command:skillNinja.search)\n[インデックスを更新](command:skillNinja.updateIndex)\n[ソースリポジトリを追加](command:skillNinja.addSource)"

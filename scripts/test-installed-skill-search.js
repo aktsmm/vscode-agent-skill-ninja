@@ -34,7 +34,7 @@ const vscode = {
   env: { language: "en" },
   workspace: { getConfiguration: () => ({ get: () => "auto" }) },
 };
-const { mergeInstalledSkills, searchInstalledSkills } = load("skillSearch", {
+const { mergeInstalledSkills, searchInstalledSkills, searchSkills } = load("skillSearch", {
   vscode,
   "./i18n": load("i18n", { vscode }),
   "./skillIndex": {
@@ -116,6 +116,25 @@ assert.deepStrictEqual(
     .filter((menu) => menu.command === "skillNinja.searchInstalledSkills")
     .map((menu) => menu.when),
   ["view == skillNinja.installedView", "view == skillNinja.userGlobalView"],
+);
+
+const remote = searchSkills(
+  {
+    sources: [
+      { id: "official", type: "official" },
+      { id: "community", type: "community" },
+    ],
+    skills: [
+      skill("notes", "workspace", "deploy helper", "official"),
+      skill("deploy", "workspace", "ship it", "community"),
+    ],
+  },
+  "deploy",
+);
+assert.deepStrictEqual(
+  Array.from(remote.items, (item) => item.skill.name),
+  ["deploy", "notes"],
+  "relevance ranks before the source type",
 );
 
 console.log("PASS installed skill search shows location on both views");

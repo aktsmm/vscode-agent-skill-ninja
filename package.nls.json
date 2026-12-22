@@ -153,6 +153,7 @@
   "config.explicitOnlySkillsInInstructions.exclude": "exclude - Leave manual-only skills out (default)",
   "config.explicitOnlySkillsInInstructions.separate": "separate - List them in a separate explicit-only section",
   "config.explicitOnlySkillsInInstructions.include": "include - List them with the other skills",
+  "viewsWelcome.noFolder": "Open a folder to see workspace skills.\n\n[Open Folder](command:workbench.action.files.openFolder)\n[Search Remote Skills](command:skillNinja.search)",
   "viewsWelcome.workspace": "Workspace skills appear here after install or local scan.\n\n[Search Remote Skills](command:skillNinja.search)\n[Create New Skill](command:skillNinja.createSkill)\n[Open Skill Output](command:skillNinja.openWorkspaceOutput)",
   "viewsWelcome.userGlobal": "User/global skills appear here.\nRead-only skills from installed extensions also appear here.\nBuilt-in skills appear here when available.\n\n[Create New Skill](command:skillNinja.createSkill)\n[Settings](command:skillNinja.openSettings)\n[Open Skill Output](command:skillNinja.openUserGlobalOutput)",
   "viewsWelcome.remote": "Browse bundled and GitHub skill sources here.\n\n[Search Skills](command:skillNinja.search)\n[Update Index](command:skillNinja.updateIndex)\n[Add Source Repository](command:skillNinja.addSource)"

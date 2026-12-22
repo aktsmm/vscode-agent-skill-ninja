@@ -396,6 +396,7 @@ function getWebviewContent(
   isFavorite: boolean,
   nonce: string,
   isInIndex: boolean = true,
+  isInstalled: boolean = false,
 ): string {
   const htmlContent = markdownToHtml(content);
   const htmlLang = isJapanese() ? "ja" : "en";
@@ -568,9 +569,11 @@ function getWebviewContent(
     <h1 class="title">${safeSkillName}</h1>
     <div class="actions">
       ${favoriteButton}
-      <button class="btn-primary" data-command="install">
-        ${messages.actionInstall()}
-      </button>
+      ${
+        isInstalled
+          ? `<button class="btn-primary" data-command="openInstalled">${messages.actionOpenSkillFile()}</button>`
+          : `<button class="btn-primary" data-command="install">${messages.actionInstall()}</button>`
+      }
       ${addSourceButton}
       <button class="btn-primary" data-command="openGitHub">
         ${messages.githubButtonLabel()}
@@ -618,6 +621,17 @@ function getWebviewContent(
  */
 export function getSkillId(skill: Skill): string {
   return skill.url || `${skill.source}/${skill.path}`;
+}
+
+let installedSkillResolver:
+  | ((skill: Skill) => Promise<vscode.Uri | undefined>)
+  | undefined;
+
+/** 導入済みの SKILL.md を返す関数。導入済みならプレビューのボタンを「開く」にする。 */
+export function setInstalledSkillResolver(
+  resolver: typeof installedSkillResolver,
+): void {
+  installedSkillResolver = resolver;
 }
 
 /**
@@ -684,6 +698,15 @@ export async function showSkillPreview(
       return;
     }
 
+    const installedUri = await installedSkillResolver?.(installTargetSkill);
+    if (
+      !previewPanel ||
+      activePanel !== previewPanel ||
+      requestId !== previewRequestCounter
+    ) {
+      return;
+    }
+
     const nonce = getNonce();
     activePanel.webview.html = getWebviewContent(
       skill,
@@ -691,6 +714,7 @@ export async function showSkillPreview(
       isFavorite,
       nonce,
       isInIndex,
+      !!installedUri,
     );
 
     // メッセージハンドラー
@@ -698,6 +722,12 @@ export async function showSkillPreview(
     previewMessageListener = activePanel.webview.onDidReceiveMessage(
       async (message) => {
         switch (message.command) {
+          case "openInstalled": {
+            if (installedUri) {
+              await vscode.commands.executeCommand("vscode.open", installedUri);
+            }
+            break;
+          }
           case "install": {
             // インデックスにない場合は先にソースを追加
             if (!isInIndex) {
@@ -866,6 +896,7 @@ export async function showSkillPreview(
               newIsFavorite,
               newNonce,
               isInIndex,
+              !!installedUri,
             );
             break;
           }
