@@ -1550,7 +1550,7 @@ test("a deferred source index update stays resumable", () => {
   // 1 回あたりの上限で溢れた分も持ち越す。渡さないと約束した再開が消える
   assert.match(
     extensionSource,
-    /saveRateLimitResumeStateFromBatch\(\s*batchResult,\s*deferred,?\s*\)/,
+    /saveRateLimitResumeStateFromBatch\(\s*batchResult,\s*deferred,\s*options,?\s*\)/,
   );
   // 走らせる前に state を捨てると、上限超過分が取りこぼされる
   assert.doesNotMatch(

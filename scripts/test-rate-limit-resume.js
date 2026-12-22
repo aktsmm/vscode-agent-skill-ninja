@@ -24,6 +24,7 @@ const srcDir = path.join(__dirname, "..", "src");
 
 const {
   createRateLimitResumeState,
+  decideResumeRun,
   normalizeRateLimitResumeState,
   shouldResumeRateLimitedUpdate,
   RATE_LIMIT_RESUME_FALLBACK_DELAY_MS,
@@ -215,6 +216,28 @@ async function run() {
         reason: "deferred",
       }).reason,
       "deferred",
+    );
+  });
+
+  await test("automatic resume respects never and runs carried-over sources silently", () => {
+    const deferred = createRateLimitResumeState(["a"], { reason: "deferred" });
+    const limited = createRateLimitResumeState(["a"], { reason: "rate-limit" });
+    const quiet = createRateLimitResumeState(["a"], {
+      reason: "rate-limit",
+      quiet: true,
+    });
+    for (const state of [deferred, limited, quiet]) {
+      assert.strictEqual(decideResumeRun(state, { mode: "never" }), "skip");
+      assert.strictEqual(
+        decideResumeRun(state, { mode: "never", manual: true }),
+        "notify",
+      );
+    }
+    assert.strictEqual(decideResumeRun(deferred, { mode: "prompt" }), "silent");
+    assert.strictEqual(decideResumeRun(limited, { mode: "always" }), "notify");
+    assert.strictEqual(
+      decideResumeRun(normalizeRateLimitResumeState(quiet), { mode: "prompt" }),
+      "silent",
     );
   });
 

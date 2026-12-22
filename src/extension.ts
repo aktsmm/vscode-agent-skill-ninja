@@ -136,6 +136,13 @@ import {
   shouldCheckManagedInstalledSkillAgainstIndex,
   shouldWarnManagedInstalledSkillMissingFromIndex,
 } from "./installedSkillIndex";
+import {
+  inspectMissingSkill,
+  openUpstreamChange,
+  runMissingSkillWarning,
+  summarizeMissingSkills,
+} from "./missingSkillWarning";
+import { createUpstreamInspector } from "./upstreamSkillStatus";
 import { showSkillPreview, getSkillId } from "./skillPreview";
 import {
   LocalSkill,
@@ -196,6 +203,7 @@ import {
 } from "./sourceIndexFreshness";
 import {
   createRateLimitResumeState,
+  decideResumeRun,
   isRateLimitResumeExpired,
   normalizeRateLimitResumeState,
   shouldResumeRateLimitedUpdate,
@@ -1384,65 +1392,13 @@ export function activate(
           MISSING_INDEX_WARNING_DISMISSED_KEY,
         )
       ) {
-        const missingSkills = missingEntries.map((entry) => entry.meta.name);
-        const message = isJapanese()
-          ? `⚠️ ${
-              missingSkills.length
-            } 個のスキルがインデックスに見つかりません: ${missingSkills
-              .slice(0, 3)
-              .join(", ")}${missingSkills.length > 3 ? "..." : ""}`
-          : `⚠️ ${
-              missingSkills.length
-            } skill(s) not found in index: ${missingSkills
-              .slice(0, 3)
-              .join(", ")}${missingSkills.length > 3 ? "..." : ""}`;
-
-        const updateIndexLabel = isJapanese()
-          ? "インデックスを更新"
-          : "Update Index";
-        // 起動ごとに出る警告なので、その場で永続的に止める選択肢を必ず添える
-        const stopCheckingLabel = isJapanese()
-          ? "今後確認しない"
-          : "Do Not Check Again";
-        const action = await vscode.window.showWarningMessage(
-          message,
-          updateIndexLabel,
-          stopCheckingLabel,
-          isJapanese() ? "後で" : "Later",
-        );
-
-        if (action === stopCheckingLabel) {
-          const result =
-            await disableMissingReinstallChecksWithFeedback(missingEntries);
-          // メタを書けなかった分があると次回も同じ警告が出るので、
-          // 「今後確認しない」は workspace 単位でも覚えておく
-          if (result.failed > 0) {
-            await context.workspaceState.update(
-              MISSING_INDEX_WARNING_DISMISSED_KEY,
-              true,
-            );
-          }
-          if (result.updated > 0) {
-            refreshInstalledViews();
-          }
-        } else if (action === updateIndexLabel) {
-          const refreshedIndex = await refreshIndexForInstalledMetas(
-            index,
-            missingEntries.map((entry) => entry.meta),
-            { confirm: false },
+        // 応答を待つ間も起動時の鮮度チェックは進める
+        void warnMissingSkills(index, missingEntries).catch((error) => {
+          console.warn(
+            "[Skill Ninja] Failed to warn about missing skills:",
+            error,
           );
-          skillIndex = refreshedIndex;
-          const stillMissing = missingEntries.filter(
-            ({ meta }) =>
-              !findIndexedSkillForInstalledMeta(refreshedIndex.skills, meta),
-          );
-          const disabledCount =
-            await offerDisableMissingReinstallChecks(stillMissing);
-          if (disabledCount > 0) {
-            refreshInstalledViews();
-          }
-          browseProvider.refresh();
-        }
+        });
       }
     }
 
@@ -1533,18 +1489,25 @@ export function activate(
     staleSourceIndexCheckCompletedThisSession = true;
 
     try {
-      const resumedIndex = await resumeRateLimitedSourceIndexUpdate(index);
-
       const config = vscode.workspace.getConfiguration("skillNinja");
       const mode = normalizeStaleSourceIndexUpdateMode(
         config.get<string>("staleSourceIndexUpdateMode"),
       );
 
+      // 持ち越し中の source は再開側が扱うので、同じ起動でもう一度聞かない
+      const pendingResume = readRateLimitResumeState();
+      const carriedOver = new Set(
+        pendingResume && !isRateLimitResumeExpired(pendingResume)
+          ? pendingResume.sourceIds
+          : [],
+      );
+      const resumedIndex = await resumeRateLimitedSourceIndexUpdate(index);
+
       // 再試行しても結果が変わらない失敗を起動のたびに繰り返さない
       const staleSources = filterEligibleEntries(
         getStaleSources(resumedIndex),
         pruneFailureState(readSourceFailureState(), resumedIndex.sources),
-      );
+      ).filter((entry) => !carriedOver.has(entry.source.id));
       const today = getUtcDateKey();
       const decision = decideStaleSourceIndexAction({
         mode,
@@ -1646,6 +1609,18 @@ export function activate(
       return index;
     }
 
+    const run = decideResumeRun(state, {
+      mode: normalizeStaleSourceIndexUpdateMode(
+        vscode.workspace
+          .getConfiguration("skillNinja")
+          .get<string>("staleSourceIndexUpdateMode"),
+      ),
+      manual: options.manual,
+    });
+    if (run === "skip") {
+      return index;
+    }
+
     if (!shouldResumeRateLimitedUpdate(state)) {
       if (options.manual) {
         vscode.window.showWarningMessage(
@@ -1685,7 +1660,9 @@ export function activate(
       );
     }
 
-    return await updateStaleSourceIndexes(index, pending);
+    return await updateStaleSourceIndexes(index, pending, {
+      silent: run === "silent",
+    });
   }
 
   function readSourceFailureState(): SourceFailureState {
@@ -1762,6 +1739,7 @@ export function activate(
   async function updateStaleSourceIndexes(
     index: SkillIndex,
     allStaleSources: StaleSourceInfo[],
+    options: { silent?: boolean } = {},
   ): Promise<SkillIndex> {
     const { selected: staleSources, deferred } =
       selectStaleSourcesForRun(allStaleSources);
@@ -1777,7 +1755,9 @@ export function activate(
 
     const batchResult = await vscode.window.withProgress(
       {
-        location: vscode.ProgressLocation.Notification,
+        location: options.silent
+          ? vscode.ProgressLocation.Window
+          : vscode.ProgressLocation.Notification,
         title: messages.staleSourceIndexUpdating(),
         cancellable: false,
       },
@@ -1786,22 +1766,27 @@ export function activate(
           staleSources,
           index,
           async (currentIndex, entry) =>
-            updateIndexFromSingleSource(
-              context,
-              currentIndex,
-              entry.source.id,
-              {
-                report(value) {
-                  progress.report({
-                    ...value,
-                    increment: scaleSourceIndexProgressIncrement(
-                      staleSources.length,
-                      value.increment,
-                    ),
-                  });
-                },
-              },
-            ),
+            // 走査の間に削除された source は失敗として扱わない
+            !currentIndex.sources.some(
+              (source) => source.id === entry.source.id,
+            )
+              ? currentIndex
+              : updateIndexFromSingleSource(
+                  context,
+                  currentIndex,
+                  entry.source.id,
+                  {
+                    report(value) {
+                      progress.report({
+                        ...value,
+                        increment: scaleSourceIndexProgressIncrement(
+                          staleSources.length,
+                          value.increment,
+                        ),
+                      });
+                    },
+                  },
+                ),
         ),
     );
 
@@ -1841,7 +1826,8 @@ export function activate(
         failure.entry.source,
         kind,
         new Date(),
-        unavailableToNotify.length < MAX_SOURCE_UNAVAILABLE_NOTICES,
+        !options.silent &&
+          unavailableToNotify.length < MAX_SOURCE_UNAVAILABLE_NOTICES,
       );
       failureState = recorded.state;
       if (recorded.shouldNotify) {
@@ -1867,7 +1853,11 @@ export function activate(
       skillIndex = nextIndex;
     }
 
-    await saveRateLimitResumeStateFromBatch(batchResult, deferred);
+    await saveRateLimitResumeStateFromBatch(batchResult, deferred, options);
+
+    if (options.silent) {
+      return nextIndex;
+    }
 
     const notificationKind = getSourceIndexUpdateNotificationKind(
       failures.length,
@@ -1939,6 +1929,7 @@ export function activate(
   async function saveRateLimitResumeStateFromBatch(
     batchResult: SourceIndexUpdateBatchResult<StaleSourceInfo, SkillIndex>,
     deferred: StaleSourceInfo[],
+    options: { silent?: boolean } = {},
   ): Promise<void> {
     const rateLimitFailure = batchResult.failures.find(
       (failure) =>
@@ -1962,6 +1953,7 @@ export function activate(
     const state = createRateLimitResumeState(pendingIds, {
       reason: rateLimitFailure ? "rate-limit" : "deferred",
       resetAt,
+      quiet: options.silent,
     });
 
     await writeRateLimitResumeState(state);
@@ -1977,6 +1969,9 @@ export function activate(
     sourceIndexChannel.appendLine(
       `[DEFERRED-RATE-LIMIT] ${state.sourceIds.join(", ")}`,
     );
+    if (options.silent) {
+      return;
+    }
 
     const resumeAction = messages.actionResumeNow();
     const action = await vscode.window.showWarningMessage(
@@ -2448,6 +2443,35 @@ export function activate(
     const missingSkillNames = metas.map((meta) => meta.name);
 
     if (options.confirm !== false) {
+      // 配布元で削除・改名されたものは更新で解決しないので、更新を勧めずに理由を伝える
+      const inspector = createUpstreamInspector(await getGitHubToken());
+      const results = [];
+      for (const meta of metas) {
+        results.push({
+          name: meta.name,
+          status: await inspectMissingSkill(
+            index,
+            meta as SkillMeta,
+            inspector,
+            () => isGitHubQuotaLow(),
+          ),
+        });
+      }
+      const summary = summarizeMissingSkills(results);
+      if (results.length > 0 && summary.resolvable.length === 0) {
+        const changeAction = messages.actionShowUpstreamChange();
+        void vscode.window
+          .showWarningMessage(
+            summary.message,
+            ...(summary.links.length ? [changeAction] : []),
+          )
+          .then((action) =>
+            action === changeAction
+              ? openUpstreamChange(summary.links)
+              : undefined,
+          );
+        return index;
+      }
       const tryUpdate = await vscode.window.showWarningMessage(
         affectedSource
           ? isJapanese()
@@ -2515,6 +2539,53 @@ export function activate(
   }
 
   type ReinstallEntry = { root: SkillRoot; meta: SkillMeta };
+
+  async function warnMissingSkills(
+    index: SkillIndex,
+    missingEntries: ReinstallEntry[],
+  ): Promise<void> {
+    const inspector = createUpstreamInspector(await getGitHubToken());
+    await runMissingSkillWarning({
+      entries: missingEntries,
+      state: context.globalState,
+      inspect: (entry) =>
+        inspectMissingSkill(index, entry.meta, inspector, () =>
+          isGitHubQuotaLow(),
+        ),
+      updateIndex: async (entries) => {
+        const refreshedIndex = await refreshIndexForInstalledMetas(
+          index,
+          entries.map((entry) => entry.meta),
+          { confirm: false },
+        );
+        skillIndex = refreshedIndex;
+        const stillMissing = entries.filter(
+          ({ meta }) =>
+            !findIndexedSkillForInstalledMeta(refreshedIndex.skills, meta),
+        );
+        const disabledCount =
+          await offerDisableMissingReinstallChecks(stillMissing);
+        if (disabledCount > 0) {
+          refreshInstalledViews();
+        }
+        browseProvider.refresh();
+      },
+      stopChecking: async (entries) => {
+        const result = await disableMissingReinstallChecksWithFeedback(entries);
+        // メタを書けなかった分があると別のスキャンで再び対象になるので、
+        // 「今後確認しない」は workspace 単位でも覚えておく
+        if (result.failed > 0) {
+          await context.workspaceState.update(
+            MISSING_INDEX_WARNING_DISMISSED_KEY,
+            true,
+          );
+        }
+        if (result.updated > 0) {
+          refreshInstalledViews();
+        }
+      },
+    });
+  }
 
   async function writeInstalledSkillMeta(
     entry: ReinstallEntry,

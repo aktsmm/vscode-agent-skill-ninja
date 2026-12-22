@@ -12,6 +12,8 @@ export interface RateLimitResumeState {
   reason: SourceIndexResumeReason;
   resetAt?: string;
   savedAt: string;
+  /** 通知を出さない持ち越し中に rate limit へ当たった。再開も通知しない */
+  quiet?: boolean;
 }
 
 // 共有マニフェストの entry 上限と揃え、持ち越し先で取りこぼさない
@@ -27,7 +29,11 @@ function normalizeReason(value: unknown): SourceIndexResumeReason {
 
 export function createRateLimitResumeState(
   sourceIds: readonly string[],
-  options: { reason: SourceIndexResumeReason; resetAt?: string },
+  options: {
+    reason: SourceIndexResumeReason;
+    resetAt?: string;
+    quiet?: boolean;
+  },
   now: Date = new Date(),
 ): RateLimitResumeState | undefined {
   const uniqueIds = Array.from(
@@ -45,6 +51,7 @@ export function createRateLimitResumeState(
       ? options.resetAt
       : undefined,
     savedAt: now.toISOString(),
+    ...(options.quiet ? { quiet: true } : {}),
   };
 }
 
@@ -85,6 +92,7 @@ export function normalizeRateLimitResumeState(
         ? candidate.resetAt
         : undefined,
     savedAt,
+    ...(candidate.quiet === true ? { quiet: true } : {}),
   };
 }
 
@@ -95,6 +103,22 @@ export function isRateLimitResumeExpired(
   return (
     now.getTime() - Date.parse(state.savedAt) > RATE_LIMIT_RESUME_MAX_AGE_MS
   );
+}
+
+/**
+ * 起動時の自動再開は never なら行わない。上限で持ち越した分は通知せずに進める。
+ */
+export function decideResumeRun(
+  state: RateLimitResumeState,
+  options: { mode: "always" | "prompt" | "never"; manual?: boolean },
+): "skip" | "silent" | "notify" {
+  if (options.manual) {
+    return "notify";
+  }
+  if (options.mode === "never") {
+    return "skip";
+  }
+  return state.reason === "deferred" || state.quiet ? "silent" : "notify";
 }
 
 export function shouldResumeRateLimitedUpdate(

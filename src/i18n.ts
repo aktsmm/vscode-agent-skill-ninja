@@ -72,6 +72,16 @@ const jaMessages = {
   actionLater: "後で",
   actionOpenSourceUrl: "URL を開く",
   actionSkipSource: "今後スキップ",
+  missingSkillsNotIndexed:
+    "⚠️ {0} 個のスキルがインデックスに見つかりません: {1}。",
+  missingSkillsMoved:
+    "配布元で名前や場所が変わりました: {0}。インデックスを更新しても解決しません。",
+  missingSkillsRemoved:
+    "配布元で削除されました: {0}。インデックスを更新しても解決しません。",
+  missingSkillsSourceUnregistered:
+    "配布元が登録されていません: {0}。インデックスを更新しても解決しません。",
+  actionShowUpstreamChange: "配布元の変更を表示",
+  actionStopChecking: "今後確認しない",
   sourceIndexSourceUnavailable:
     "「{0}」を更新できません: {1}。同じ原因では再通知せず、自動更新は 7 日に 1 回だけ再試行します。",
   sourceIndexSourceSkipped:
@@ -520,6 +530,15 @@ const enMessages: MessageDictionary = {
   actionLater: "Later",
   actionOpenSourceUrl: "Open URL",
   actionSkipSource: "Skip from Now On",
+  missingSkillsNotIndexed: "⚠️ {0} skill(s) not found in the index: {1}.",
+  missingSkillsMoved:
+    "Renamed or moved upstream: {0}. Updating the index will not resolve this.",
+  missingSkillsRemoved:
+    "Removed upstream: {0}. Updating the index will not resolve this.",
+  missingSkillsSourceUnregistered:
+    "Source not registered: {0}. Updating the index will not resolve this.",
+  actionShowUpstreamChange: "Show Upstream Change",
+  actionStopChecking: "Do Not Check Again",
   sourceIndexSourceUnavailable:
     'Cannot update "{0}": {1}. This is not shown again for the same cause, and automatic updates retry only once every 7 days.',
   sourceIndexSourceSkipped:
@@ -1039,6 +1058,16 @@ export const messages = {
   actionLater: () => localize("actionLater"),
   actionOpenSourceUrl: () => localize("actionOpenSourceUrl"),
   actionSkipSource: () => localize("actionSkipSource"),
+  missingSkillsNotIndexed: (count: number, names: string) =>
+    localize("missingSkillsNotIndexed", count, names),
+  missingSkillsMoved: (names: string) =>
+    localize("missingSkillsMoved", names),
+  missingSkillsRemoved: (names: string) =>
+    localize("missingSkillsRemoved", names),
+  missingSkillsSourceUnregistered: (names: string) =>
+    localize("missingSkillsSourceUnregistered", names),
+  actionShowUpstreamChange: () => localize("actionShowUpstreamChange"),
+  actionStopChecking: () => localize("actionStopChecking"),
   sourceIndexSourceUnavailable: (name: string, reason: string) =>
     localize("sourceIndexSourceUnavailable", name, reason),
   sourceIndexSourceSkipped: (name: string) =>

@@ -14,6 +14,10 @@ import {
   syncSharedSourcesManifestFromSources,
 } from "./shared-sources-manifest-store";
 import type { SkillExecutionContext, SkillInvocation } from "./skillInvocation";
+import {
+  parseSourceSkillRedirects,
+  type SourceSkillRedirect,
+} from "./skillRedirects";
 
 // スキル情報の型定義
 export interface Skill {
@@ -122,6 +126,7 @@ export interface SkillIndex {
   categories: Category[];
   bundles?: Bundle[]; // Bundle一覧
   retiredSources?: RetiredSource[]; // 退役した preset source
+  redirects?: SourceSkillRedirect[]; // 同梱カタログが持つ旧パス → 新パス
 }
 
 function createSkillKey(skill: Pick<Skill, "source" | "name">): string {
@@ -346,6 +351,10 @@ function normalizeSkillIndex(
     skills: normalizeIndexEntries<Skill>(index.skills, "skills", onInvalid),
     categories: normalizeIndexEntries<Category>(index.categories, "categories", onInvalid),
     bundles: normalizeIndexEntries<Bundle>(index.bundles, "bundles", onInvalid),
+    redirects:
+      index.redirects === undefined
+        ? undefined
+        : parseSourceSkillRedirects(index.redirects),
     retiredSources:
       index.retiredSources === undefined
         ? undefined
@@ -810,6 +819,7 @@ function mergeSkillIndexes(
       // lastScannedAt はこの端末の走査履歴なので、カタログ側の値で上書きしない
       lastScannedAt: localIndex.lastScannedAt,
       retiredSources: bundledIndex.retiredSources,
+      redirects: bundledIndex.redirects,
       sources: [...updatedSources, ...newSources],
       categories: [...updatedCategories, ...newCategories],
       skills: [...updatedSkills, ...newSkills],

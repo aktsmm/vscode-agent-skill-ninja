@@ -225,33 +225,39 @@ function main() {
     }
   });
 
-  test("the missing-from-index startup warning offers a permanent exit", () => {
-    const start = extensionSource.indexOf(
-      "const missingSkills = missingEntries",
+  test("the missing-from-index startup warning is one-shot and offers a permanent exit", () => {
+    const warningSource = fs.readFileSync(
+      path.join(root, "src", "missingSkillWarning.ts"),
+      "utf8",
     );
-    assert.notStrictEqual(start, -1, "missing the startup index-check warning");
-    const region = extensionSource.slice(start, start + 3500);
-    assert.ok(
-      region.includes("Do Not Check Again") &&
-        region.includes("今後確認しない"),
-      "dismissing this warning must be able to stop it returning every window",
+    const body = functionBody(
+      warningSource,
+      "deps: MissingSkillWarningDeps<E>,",
     );
     assert.ok(
-      region.includes("disableMissingReinstallChecksWithFeedback("),
+      persistsChoice(body.replace(/deps\.state/g, "globalState")),
+      "the warned skills must be read and persisted",
+    );
+    assert.ok(
+      body.indexOf("deps.state.update(") < body.indexOf("showWarningMessage"),
+      "the record must be written before the dialog is shown",
+    );
+    assert.ok(body.includes("messages.actionStopChecking()"));
+    const wiring = functionBody(
+      extensionSource,
+      "async function warnMissingSkills(",
+    );
+    assert.ok(wiring.includes("state: context.globalState"));
+    assert.ok(
+      wiring.includes("disableMissingReinstallChecksWithFeedback("),
       "the permanent exit must persist through the shared meta writer",
     );
     // メタを書けないエントリが混ざっても、ユーザーの「今後確認しない」は効き続ける
     assert.ok(
-      region.includes("MISSING_INDEX_WARNING_DISMISSED_KEY"),
-      "a failed metadata write must not bring the warning back next window",
-    );
-    const guardStart = extensionSource.indexOf(
-      "MISSING_INDEX_WARNING_DISMISSED_KEY",
-    );
-    assert.ok(
-      /workspaceState\.get<boolean>\(\s*MISSING_INDEX_WARNING_DISMISSED_KEY/.test(
-        extensionSource,
-      ) && guardStart !== -1,
+      wiring.includes("MISSING_INDEX_WARNING_DISMISSED_KEY") &&
+        /workspaceState\.get<boolean>\(\s*MISSING_INDEX_WARNING_DISMISSED_KEY/.test(
+          extensionSource,
+        ),
       "the stored dismissal must actually gate the warning",
     );
   });

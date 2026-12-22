@@ -139,6 +139,9 @@ function loadSkillIndexModule({ respond, clock }) {
       if (request === "./sourceRefs") {
         return loadPureTsModule(path.join(SRC_DIR, "sourceRefs.ts"));
       }
+      if (request === "./skillRedirects") {
+        return loadPureTsModule(path.join(SRC_DIR, "skillRedirects.ts"));
+      }
       return require(request);
     },
   };
