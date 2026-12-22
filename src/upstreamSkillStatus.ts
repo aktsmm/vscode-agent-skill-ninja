@@ -13,6 +13,7 @@ import {
 } from "./skillRedirects";
 import {
   createSkillRevisionResolver,
+  readSkillRemoteFiles,
   SkillSourcePathMissingError,
 } from "./skillUpdates";
 
@@ -192,14 +193,31 @@ export function createUpstreamInspector(
           url: treeUrl(declared.to),
         };
       }
+      let skillGone = false;
       try {
-        await resolveRevision({
+        const revision = await resolveRevision({
           owner: repo.owner,
           repo: repo.repo,
           branch: ref,
           remotePath: path,
         });
-        return { kind: "present" };
+        if (revision.kind === "tree") {
+          // フォルダが残っていても SKILL.md が無ければ、索引の更新では見つからない
+          const remote = await readSkillRemoteFiles(
+            revision,
+            token,
+            signal,
+            request,
+          );
+          skillGone =
+            !remote.truncated &&
+            ![...remote.files.keys()].some(
+              (file) => file.toLowerCase() === "skill.md",
+            );
+        }
+        if (!skillGone) {
+          return { kind: "present" };
+        }
       } catch (error) {
         if (!(error instanceof SkillSourcePathMissingError)) {
           return { kind: "unknown" };

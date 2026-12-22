@@ -77,7 +77,12 @@ export interface SkillUpdateSummary {
 }
 
 type RootItem = Parameters<typeof resolveCurrentSkillRoot>[0];
-type Candidate = SkillUpdateEntry & { root: SkillRoot; destination: string };
+type Candidate = SkillUpdateEntry & {
+  root: SkillRoot;
+  destination: string;
+  /** 別スキルへの置き換えを利用者が承認済み。失敗後の再試行で聞き直さない */
+  reuseApproved?: boolean;
+};
 type Planned = Candidate & {
   revision: SkillSourceRevision;
   state: "changed" | "untracked" | "reinstall";
@@ -520,6 +525,8 @@ export function registerSkillUpdateCommands(
               "SKILL.md",
               await getToken(),
               signal,
+              undefined,
+              { truncate: true },
             ),
           ).toString("utf8"),
         );
@@ -1018,6 +1025,23 @@ export function registerSkillUpdateCommands(
                 }
                 const revision = await resolveRevision(target);
                 if (retry) {
+                  const reused = retry.get(
+                    retryKey(candidate.root, candidate, index),
+                  )?.reuseApproved
+                    ? undefined
+                    : await detectPathReuse(
+                        candidate,
+                        index,
+                        revision,
+                        abort.signal,
+                      );
+                  if (reused) {
+                    defer(
+                      [candidate],
+                      messages.updatePathReusedKept(reused.reason),
+                    );
+                    continue;
+                  }
                   planned.push({ ...candidate, revision, state: "reinstall" });
                   continue;
                 }
@@ -1147,7 +1171,12 @@ export function registerSkillUpdateCommands(
                     replaceAction,
                   );
               if (choice === replaceAction && active()) {
-                planned.push(...held.map(({ entry }) => entry));
+                planned.push(
+                  ...held.map(({ entry }) => ({
+                    ...entry,
+                    reuseApproved: true,
+                  })),
+                );
               } else {
                 for (const { entry, reason } of held) {
                   defer([entry], messages.updatePathReusedKept(reason));

@@ -1,5 +1,8 @@
 // 起動時の「索引に無いスキル」警告。同じスキルはユーザー全体で一度だけ知らせる。
 
+import { createHash } from "crypto";
+import * as fs from "fs/promises";
+import * as path from "path";
 import * as vscode from "vscode";
 import { messages } from "./i18n";
 import { normalizeInstalledSkillSource } from "./installedSkillIndex";
@@ -27,6 +30,26 @@ export function buildMissingSkillKey(
     remotePath,
     meta.name,
   ]);
+}
+
+/** ウィンドウは globalState をすぐには共有しないので、排他作成できた方だけが知らせる */
+export async function claimMissingSkillNotice(
+  storageDir: string,
+  key: string,
+): Promise<boolean> {
+  const directory = path.join(storageDir, "missing-skill-notices");
+  try {
+    await fs.mkdir(directory, { recursive: true });
+    await fs.writeFile(
+      path.join(directory, createHash("sha256").update(key).digest("hex")),
+      "",
+      { flag: "wx" },
+    );
+    return true;
+  } catch (error) {
+    // 記録できないだけなら、知らせる方を選ぶ
+    return (error as NodeJS.ErrnoException).code !== "EEXIST";
+  }
 }
 
 export type MissingSkillStatus =
@@ -127,6 +150,8 @@ export async function openUpstreamChange(
 export interface MissingSkillWarningDeps<E extends { meta: SkillMeta }> {
   entries: E[];
   state: vscode.Memento;
+  /** 同時に開いた別ウィンドウと取り合う。false なら別のウィンドウが知らせる */
+  claim?(key: string): Promise<boolean>;
   inspect(entry: E): Promise<MissingSkillStatus>;
   /** 索引の更新で解決しうるものだけを渡す */
   updateIndex(entries: E[]): Promise<void>;
@@ -158,6 +183,16 @@ export async function runMissingSkillWarning<E extends { meta: SkillMeta }>(
     WARNED_MISSING_SKILLS_KEY,
     [...warned, ...groups.keys()].slice(-MAX_WARNED_KEYS),
   );
+  if (deps.claim) {
+    for (const key of [...groups.keys()]) {
+      if (!(await deps.claim(key))) {
+        groups.delete(key);
+      }
+    }
+    if (groups.size === 0) {
+      return;
+    }
+  }
 
   const results: Array<{
     name: string;

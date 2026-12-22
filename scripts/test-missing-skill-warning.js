@@ -6,6 +6,7 @@
 const assert = require("assert");
 const fs = require("fs");
 const Module = require("module");
+const os = require("os");
 const path = require("path");
 const ts = require("typescript");
 
@@ -50,6 +51,7 @@ require.extensions[".ts"] = function compileTypeScript(module, filename) {
 
 const srcDir = path.join(__dirname, "..", "src");
 const {
+  claimMissingSkillNotice,
   inspectMissingSkill,
   runMissingSkillWarning,
 } = require(path.join(srcDir, "missingSkillWarning.ts"));
@@ -137,6 +139,26 @@ async function main() {
     assert.strictEqual(dialogs.length, 2);
     assert.match(dialogs[1].message, /two/);
     assert.doesNotMatch(dialogs[1].message, /one/);
+  });
+
+  await test("windows opened at once show each warning only once", async () => {
+    const storage = fs.mkdtempSync(path.join(os.tmpdir(), "skill-ninja-claim-"));
+    try {
+      const run = () =>
+        runMissingSkillWarning({
+          entries: [entry("one")],
+          // 同時起動では、どちらの globalState にもまだ記録が無い
+          state: memento(),
+          claim: (key) => claimMissingSkillNotice(storage, key),
+          inspect: async () => ({ kind: "unknown" }),
+          updateIndex: async () => {},
+          stopChecking: async () => {},
+        });
+      await Promise.all([run(), run()]);
+      assert.strictEqual(dialogs.length, 1);
+    } finally {
+      fs.rmSync(storage, { recursive: true, force: true });
+    }
   });
 
   await test("removed or renamed skills are reported without offering an update", async () => {
@@ -237,8 +259,9 @@ async function main() {
         tree: paths.map((item) => ({
           path: item,
           sha: sha("e"),
-          type: "tree",
-          mode: "040000",
+          ...(item.endsWith(".md")
+            ? { type: "blob", mode: "100644" }
+            : { type: "tree", mode: "040000" }),
         })),
       },
     ],
@@ -313,7 +336,9 @@ async function main() {
 
   await test("a path that still exists can be resolved by an index update", async () => {
     clearSkillSnapshotCache();
-    const { request } = fakeGitHub(tree(["skills", "skills/old"]));
+    const { request } = fakeGitHub(
+      tree(["skills", "skills/old", "skills/old/SKILL.md"]),
+    );
     const inspector = createUpstreamInspector(undefined, undefined, request);
     assert.deepStrictEqual(
       await inspectMissingSkill(index(), entry("old").meta, inspector),

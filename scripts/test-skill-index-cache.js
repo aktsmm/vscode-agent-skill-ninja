@@ -116,6 +116,7 @@ function makeHarness(root, { sharedManifest, attachChannel = true } = {}) {
     process,
     console,
     Buffer,
+    setTimeout,
     require(request) {
       if (request === "vscode") {
         return vscodeStub;
@@ -165,6 +166,7 @@ function makeHarness(root, { sharedManifest, attachChannel = true } = {}) {
         process,
         console,
         Buffer,
+        setTimeout,
         require: sandbox.require,
       },
       { filename: depPath },
@@ -698,6 +700,31 @@ async function main() {
         ["skill-index.json"],
         "the staging file is renamed into place",
       );
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  await test("two windows saving different sources keep both results", async () => {
+    const root = fs.mkdtempSync(path.join(repoRoot, ".skill-index-cache-"));
+    try {
+      const first = makeHarness(root);
+      const second = makeHarness(root);
+      const beta = { ...BASE_INDEX.sources[0], id: "beta", name: "Beta" };
+      const stored = { ...BASE_INDEX, sources: [BASE_INDEX.sources[0], beta], skills: [] };
+      writeLocal(first, stored);
+      const scanned = (source, name) => ({
+        ...stored,
+        skills: [{ name, source, path: name, categories: [], description: "" }],
+      });
+      await Promise.all([
+        first.module.saveSkillIndex(first.context, scanned("alpha", "a"), { sourceIds: ["alpha"] }),
+        second.module.saveSkillIndex(second.context, scanned("beta", "b"), { sourceIds: ["beta"] }),
+      ]);
+      const saved = JSON.parse(
+        fs.readFileSync(path.join(first.context.globalStorageUri.fsPath, "skill-index.json"), "utf8"),
+      );
+      assert.deepStrictEqual(saved.skills.map((skill) => skill.name).sort(), ["a", "b"]);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

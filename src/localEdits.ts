@@ -12,12 +12,12 @@ export type LocalEditState = "clean" | "edited" | "unverified";
 
 export async function detectLocalEdits(
   skillDir: string,
-  meta: Pick<SkillMeta, "sourceRevision" | "incomplete" | "repairState">,
+  meta: Pick<SkillMeta, "sourceRevision">,
   token?: string,
   readRemote: typeof readSkillRemoteFiles = readSkillRemoteFiles,
 ): Promise<LocalEditState> {
-  // 壊れた配置の入れ直しは修復なので、確認の対象にしない
-  if (!fs.existsSync(skillDir) || meta.incomplete || meta.repairState) {
+  // 壊れた配置も編集されていることがあるので、同じように比較する
+  if (!fs.existsSync(skillDir)) {
     return "clean";
   }
   if (!meta.sourceRevision) {

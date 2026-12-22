@@ -87,6 +87,8 @@ const jaMessages = {
   updatePathReusedMoved: "以前のスキルは {0} へ移動しました",
   updatePathReusedName: "同じ場所のスキル名が {0} に変わりました",
   updatePathReusedKept: "現在の内容を保持しました（{0}）",
+  indexNothingUpdated:
+    "更新できたソースがありません。出力チャネル「Agent Skills Ninja: Source Index」を確認してください",
   actionStopChecking: "今後確認しない",
   sourceIndexSourceUnavailable:
     "「{0}」を更新できません: {1}。同じ原因では再通知せず、自動更新は 7 日に 1 回だけ再試行します。",
@@ -563,6 +565,8 @@ const enMessages: MessageDictionary = {
   updatePathReusedMoved: "the previous skill moved to {0}",
   updatePathReusedName: "the path now holds a skill named {0}",
   updatePathReusedKept: "kept the current copy ({0})",
+  indexNothingUpdated:
+    "no source could be updated; the stored index was kept",
   actionStopChecking: "Do Not Check Again",
   sourceIndexSourceUnavailable:
     'Cannot update "{0}": {1}. This is not shown again for the same cause, and automatic updates retry only once every 7 days.',
@@ -1112,6 +1116,7 @@ export const messages = {
     localize("updatePathReusedMoved", path),
   updatePathReusedName: (name: string) =>
     localize("updatePathReusedName", name),
+  indexNothingUpdated: () => localize("indexNothingUpdated"),
   updatePathReusedKept: (reason: string) =>
     localize("updatePathReusedKept", reason),
   actionStopChecking: () => localize("actionStopChecking"),

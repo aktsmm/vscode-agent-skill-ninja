@@ -90,6 +90,7 @@ async function main() {
       }),
       "unverified",
     );
+    write("SKILL.md", `${upstream}partial repair edit\n`);
     assert.strictEqual(
       await detectLocalEdits(
         dir,
@@ -97,8 +98,8 @@ async function main() {
         undefined,
         remote,
       ),
-      "clean",
-      "repairing a broken install needs no confirmation",
+      "edited",
+      "an edited broken install is not overwritten silently",
     );
     console.log("PASS local edits are detected before an overwrite");
   } finally {

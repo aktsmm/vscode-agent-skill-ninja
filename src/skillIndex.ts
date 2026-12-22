@@ -2,6 +2,7 @@
 // プリインストールされたインデックスと更新可能なローカルインデックスを管理
 
 import * as vscode from "vscode";
+import { withFileLock } from "./fileLock";
 import { fetchGitHubWithOptionalAuthRetry } from "./githubFetch";
 import { applyRetiredSources, getRetiredSourceIds } from "./retiredSources";
 import { pickNewerIndexedSource } from "./sourceIndexFreshness";
@@ -1031,7 +1032,11 @@ export function saveSkillIndex(
   change?: SkillIndexChange,
 ): Promise<SkillIndex> {
   const run = indexSaveQueue.then(() =>
-    saveSkillIndexNow(context, index, change),
+    // 別ウィンドウの保存と read → merge → write が交差しないようにする
+    withFileLock(
+      vscode.Uri.joinPath(context.globalStorageUri, "skill-index.lock").fsPath,
+      () => saveSkillIndexNow(context, index, change),
+    ),
   );
   indexSaveQueue = run.catch(() => undefined);
   return run;

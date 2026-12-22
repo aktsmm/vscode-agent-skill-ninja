@@ -137,6 +137,7 @@ import {
   shouldWarnManagedInstalledSkillMissingFromIndex,
 } from "./installedSkillIndex";
 import {
+  claimMissingSkillNotice,
   inspectMissingSkill,
   openUpstreamChange,
   runMissingSkillWarning,
@@ -1996,7 +1997,31 @@ export function activate(
         failure.error.kind === "rate-limit",
     );
 
-    const pendingIds = [
+    const handled = new Set(
+      [
+        ...batchResult.succeeded,
+        ...batchResult.failures.map((failure) => failure.entry),
+        ...batchResult.skipped,
+        ...deferred,
+      ].map((entry) => entry.source.id),
+    );
+    // 別のバッチで持ち越し中の source は、今回扱っていなければ残す
+    const previous = readRateLimitResumeState();
+    const stillStale = previous
+      ? new Set(
+          filterEligibleEntries(
+            getStaleSources(batchResult.value),
+            pruneFailureState(
+              readSourceFailureState(),
+              batchResult.value.sources,
+            ),
+          ).map((entry) => entry.source.id),
+        )
+      : new Set<string>();
+    const carried = (previous?.sourceIds || []).filter(
+      (id) => !handled.has(id) && stillStale.has(id),
+    );
+    const newIds = [
       ...(rateLimitFailure
         ? getSourceIndexUpdateRetryEntries(batchResult).map(
             (entry) => entry.source.id,
@@ -2004,16 +2029,28 @@ export function activate(
         : []),
       ...deferred.map((entry) => entry.source.id),
     ];
+    const keepsPrevious = carried.length > 0 && !rateLimitFailure;
 
     const resetAt =
       rateLimitFailure && isGitHubResponseError(rateLimitFailure.error)
         ? rateLimitFailure.error.resetAt
-        : undefined;
-    const state = createRateLimitResumeState(pendingIds, {
-      reason: rateLimitFailure ? "rate-limit" : "deferred",
-      resetAt,
-      quiet: options.silent,
-    });
+        : keepsPrevious
+          ? previous?.resetAt
+          : undefined;
+    const state = createRateLimitResumeState(
+      [...newIds, ...carried],
+      {
+        reason:
+          rateLimitFailure ||
+          (keepsPrevious && previous?.reason === "rate-limit")
+            ? "rate-limit"
+            : "deferred",
+        resetAt,
+        quiet: options.silent || (keepsPrevious && previous?.quiet),
+      },
+      // 持ち越しだけなら期限を延ばさない
+      newIds.length === 0 && previous ? new Date(previous.savedAt) : undefined,
+    );
 
     await writeRateLimitResumeState(state);
     if (!state) {
@@ -2607,6 +2644,8 @@ export function activate(
     await runMissingSkillWarning({
       entries: missingEntries,
       state: context.globalState,
+      claim: (key) =>
+        claimMissingSkillNotice(context.globalStorageUri.fsPath, key),
       inspect: (entry) =>
         inspectMissingSkill(index, entry.meta, inspector, () =>
           isGitHubQuotaLow(),
@@ -5303,6 +5342,7 @@ export function activate(
       const oldCount = skillIndex.skills.length;
 
       const runIndexUpdate = async () => {
+        let anySourceUpdated = false;
         await vscode.window.withProgress(
           {
             location: vscode.ProgressLocation.Notification,
@@ -5311,14 +5351,30 @@ export function activate(
           },
           async (progress) => {
             const currentIndex = await getRemoteSourceIndex();
+            const before = new Map(
+              currentIndex.sources.map((s) => [s.id, s.lastIndexedAt]),
+            );
             skillIndex = await updateIndexFromSources(
               context,
               currentIndex,
               progress,
             );
+            anySourceUpdated =
+              skillIndex.sources.length === 0 ||
+              skillIndex.sources.some(
+                (s) => s.lastIndexedAt !== before.get(s.id),
+              );
             await forgetRecoveredSourceFailures(currentIndex, skillIndex);
           },
         );
+        browseProvider.refresh();
+        // 全 source が見送られた（0 件や別リポジトリ）ときは成功と表示しない
+        if (!anySourceUpdated) {
+          vscode.window.showWarningMessage(
+            messages.updateFailed(messages.indexNothingUpdated()),
+          );
+          return;
+        }
         const updatedIndex = await getRemoteSourceIndex();
         const newCount = updatedIndex.skills.length;
         const diff = newCount - oldCount;
@@ -5326,7 +5382,6 @@ export function activate(
         vscode.window.showInformationMessage(
           messages.indexUpdated(oldCount, newCount, diffText),
         );
-        browseProvider.refresh();
       };
 
       try {

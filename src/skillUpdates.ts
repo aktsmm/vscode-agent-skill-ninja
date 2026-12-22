@@ -549,13 +549,17 @@ export interface SkillRemoteFiles {
 
 export const MAX_REINSTALL_DIFF_BYTES = 64 * 1024;
 
-/** 明示された 1 ファイルだけを、計画で固定したコミットからサイズ制限付きで読む。 */
+/**
+ * 明示された 1 ファイルだけを、計画で固定したコミットからサイズ制限付きで読む。
+ * truncate は先頭だけ読めば足りる呼び出し（frontmatter の確認）向け。
+ */
 export async function readSkillRemoteFile(
   target: SkillSourceRevision,
   filePath: string,
   token?: string,
   signal?: AbortSignal,
   request: typeof fetchGitHubWithOptionalAuthRetry = fetchGitHubWithOptionalAuthRetry,
+  options: { truncate?: boolean } = {},
 ): Promise<Uint8Array> {
   if (
     !revision(target) ||
@@ -588,6 +592,7 @@ export async function readSkillRemoteFile(
   }
   const length = response.headers.get("content-length");
   if (
+    !options.truncate &&
     length &&
     /^\d+$/.test(length) &&
     Number(length) > MAX_REINSTALL_DIFF_BYTES
@@ -623,6 +628,11 @@ export async function readSkillRemoteFile(
       total += value.byteLength;
       if (total > MAX_REINSTALL_DIFF_BYTES) {
         cancel();
+        if (options.truncate) {
+          chunks.push(value);
+          total = chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0);
+          break;
+        }
         throw new Error("Source file is too large for a text diff.");
       }
       chunks.push(value);

@@ -142,6 +142,10 @@ function loadSkillIndexModule({ respond, clock }) {
       if (request === "./skillRedirects") {
         return loadPureTsModule(path.join(SRC_DIR, "skillRedirects.ts"));
       }
+      // 保存は呼ばないので lock は読み込まない
+      if (request === "./fileLock") {
+        return {};
+      }
       return require(request);
     },
   };
