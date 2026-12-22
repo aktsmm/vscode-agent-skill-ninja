@@ -1,6 +1,7 @@
 // アンインストールの確認と実行。入れ直せるものは確認せず、そうでないものは理由を示して確認する。
 // 確認の文言と動きは Agent Resources Ninja と揃える。
 
+import { createHash } from "crypto";
 import * as fs from "fs/promises";
 import * as path from "path";
 import * as vscode from "vscode";
@@ -55,7 +56,10 @@ export function pinnedRevision(
     : undefined;
 }
 
-/** 中身の控えと、独立したメタを持つ内側のスキルを調べる */
+/**
+ * 中身の控えと、独立したメタを持つ内側のスキルを調べる。
+ * 更新日時ではなく内容で比べるので、同じ内容の書き直しは変化とみなさない
+ */
 async function scanSkillDir(
   root: string,
   relative = "",
@@ -79,10 +83,30 @@ async function scanSkillDir(
     if (relative && entry.name === ".skill-meta.json") {
       result.nested.push(relative);
     }
-    const stat = await fs.lstat(path.join(root, child)).catch(() => undefined);
-    result.files.push(`${child}:${stat?.size}:${stat?.mtimeMs}`);
+    const content = await fs
+      .readFile(path.join(root, child))
+      .catch(() => undefined);
+    // 直下のメタは自動で書き直されるので、入れ直しで戻す項目だけを比べる
+    result.files.push(
+      `${child}:${content && (child === ".skill-meta.json" ? restoredFields(content) : createHash("sha1").update(content).digest("hex"))}`,
+    );
   }
   return result;
+}
+
+function restoredFields(content: Buffer): string {
+  try {
+    const meta = JSON.parse(content.toString("utf8")) as SkillMeta;
+    return JSON.stringify([
+      meta.source,
+      meta.remotePath,
+      meta.customWhenToUse,
+      meta.registrationDisabled,
+      meta.sourceRevision?.commitSha,
+    ]);
+  } catch {
+    return "invalid";
+  }
 }
 
 export async function assessUninstall(
@@ -92,10 +116,18 @@ export async function assessUninstall(
     folderName(skill: Skill): string;
     detectEdits(skillDir: string, meta: SkillMeta): Promise<LocalEditState>;
     hasUnsavedEdits(skillDir: string): boolean;
+    /** フォルダの中にある別の管理ルート */
+    rootsInside?(skillDir: string): string[];
   },
 ): Promise<UninstallAssessment> {
   const before = await scanSkillDir(target.skillDir);
-  const nested = before.nested.length ? before.nested : undefined;
+  const inside = [
+    ...new Set([
+      ...before.nested,
+      ...(deps.rootsInside?.(target.skillDir) ?? []),
+    ]),
+  ];
+  const nested = inside.length ? inside : undefined;
   const lost: UninstallAssessment = { state: "unavailable", nested };
   let meta: SkillMeta;
   try {
@@ -135,7 +167,8 @@ export async function assessUninstall(
     return { state: "unverified", nested };
   }
   const reinstall = { skill, meta };
-  if (deps.hasUnsavedEdits(target.skillDir)) {
+  // 独自の使いどころは、後で入れ直すと消えるので編集とみなす
+  if (deps.hasUnsavedEdits(target.skillDir) || meta.customWhenToUse) {
     return { state: "edited", reinstall, nested };
   }
   const edits = await deps.detectEdits(target.skillDir, meta);
@@ -145,10 +178,14 @@ export async function assessUninstall(
     state,
     reinstall,
     nested,
-    unchanged: async () =>
-      !deps.hasUnsavedEdits(target.skillDir) &&
-      (await scanSkillDir(target.skillDir)).files.join("\n") ===
-        before.files.join("\n"),
+    unchanged: async () => {
+      const after = (await scanSkillDir(target.skillDir)).files;
+      // 走査中の入力も拾えるように、未保存の確認は最後にする
+      return (
+        after.join("\n") === before.files.join("\n") &&
+        !deps.hasUnsavedEdits(target.skillDir)
+      );
+    },
   };
 }
 
@@ -180,6 +217,21 @@ function singleMessage(item: Assessed): string {
       return messages.uninstallUnverified(name);
     default:
       return messages.uninstallMoveConfirm(name);
+  }
+}
+
+/** 入れ直せない理由。完全削除の確認では本文に出ないので詳細へ出す */
+function lossReason(item: Assessed): string {
+  const { name } = item.target;
+  switch (item.state) {
+    case "edited":
+      return messages.uninstallReasonEdited(name);
+    case "unavailable":
+      return messages.uninstallReasonUnavailable(name);
+    case "unverified":
+      return messages.uninstallReasonUnverified(name);
+    default:
+      return "";
   }
 }
 
@@ -218,7 +270,12 @@ async function confirmUninstall(
   const lines = [
     ...(!single && risky.length ? [lostList(risky)] : []),
     ...(nested.length ? [messages.uninstallNested(nested.join(", "))] : []),
-    ...(deps.trashAvailable ? [] : [messages.uninstallNoTrash()]),
+    ...(deps.trashAvailable
+      ? []
+      : [
+          ...(single && risky.length ? [lossReason(risky[0])] : []),
+          messages.uninstallNoTrash(),
+        ]),
   ];
   const message = !deps.trashAvailable
     ? single
@@ -236,7 +293,9 @@ async function confirmUninstall(
       : messages.actionMoveToTrash();
   const onlyClean =
     !single && risky.length && clean.length
-      ? messages.actionMoveOnlyReinstallable()
+      ? deps.trashAvailable
+        ? messages.actionMoveOnlyReinstallable()
+        : messages.actionDeleteOnlyReinstallable()
       : undefined;
   const choice = await vscode.window.showWarningMessage(
     message,

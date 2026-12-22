@@ -1089,6 +1089,10 @@ async function saveSkillIndexNow(
   const next = change
     ? applySkillIndexChange(await loadSkillIndex(context), index, change)
     : index;
+  // 読み込みの間に中止されたら、書き始める前にやめる
+  if (change?.isCancelled?.()) {
+    return index;
+  }
   await writeLocalSkillIndex(context, next);
 
   if (!getConfiguredUseSharedSourcesManifest()) {

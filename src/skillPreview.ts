@@ -698,7 +698,11 @@ export async function showSkillPreview(
       return;
     }
 
-    const installedUri = await installedSkillResolver?.(installTargetSkill);
+    const installedUri = await installedSkillResolver?.({
+      ...installTargetSkill,
+      // 配布元で移った場合に古い版を開かないよう、表示している版のパスで探す
+      path: skill.path || installTargetSkill.path,
+    });
     if (
       !previewPanel ||
       activePanel !== previewPanel ||

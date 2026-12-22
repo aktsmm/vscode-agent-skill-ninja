@@ -115,6 +115,14 @@ async function testAssessment() {
     "unverified",
   );
 
+  // 独自の使いどころは入れ直すと消えるので、編集とみなす
+  const custom = writeSkill("custom", { ...meta, customWhenToUse: "mine" });
+  assert.strictEqual(
+    (await assessUninstall(custom, index, assessDeps({ folderName: () => "custom" })))
+      .state,
+    "edited",
+  );
+
   // 内側に別管理のスキルがあれば、確認なしにしない
   const parent = writeSkill("parent", meta);
   writeSkill(path.join("parent", "child"), { name: "child", source: "local" });
@@ -125,6 +133,24 @@ async function testAssessment() {
   );
   assert.strictEqual(withChild.state, "unverified");
   assert.deepStrictEqual(withChild.nested, ["child"]);
+
+  // 中身が同じ書き直しは変化とみなさない
+  const rewritten = writeSkill("rewritten", meta);
+  const stable = await assessUninstall(
+    rewritten,
+    index,
+    assessDeps({ folderName: () => "rewritten" }),
+  );
+  writeSkill("rewritten", { ...meta, whenToUse: "" });
+  assert.strictEqual(await stable.unchanged(), true);
+
+  // 内側に別の管理ルートがあれば、確認なしにしない
+  const outer = await assessUninstall(
+    writeSkill("outer", meta),
+    index,
+    assessDeps({ folderName: () => "outer", rootsInside: () => ["skills"] }),
+  );
+  assert.strictEqual(outer.state, "unverified");
 
   // 確認後に中身が変わったことが分かる
   const changing = writeSkill("changing", meta);
@@ -200,6 +226,15 @@ async function testConfirmation() {
   assert.strictEqual(dialogs.length, 1, "no trash always asks");
   assert.deepStrictEqual(dialogs[0].actions, ["Delete Permanently"]);
   assert.deepStrictEqual(result.removed, [["a", false]]);
+
+  dialogAnswer = (actions) => actions[1];
+  result = await run([a, b], { b: "unavailable" }, { trashAvailable: false });
+  assert.deepStrictEqual(dialogs[0].actions, [
+    "Delete Permanently",
+    "Delete Only Reinstallable",
+  ]);
+  result = await run([a], { a: "edited" }, { trashAvailable: false });
+  assert.ok(dialogs[0].detail.startsWith('"a" has local edits.'));
 
   dialogAnswer = (actions) => actions[1];
   result = await run([a, b], { b: "unavailable" });

@@ -244,6 +244,11 @@ const jaMessages = {
   uninstallChanged: "確認中に内容が変わったため残しました",
   restoreOccupied:
     "「{0}」の場所には別のコピーがあるため、再インストールしませんでした。",
+  uninstallReasonEdited:
+    "「{0}」は編集されています。入れ直しても編集内容は戻りません。",
+  uninstallReasonUnavailable: "「{0}」は配布元にないため、入れ直せません。",
+  uninstallReasonUnverified: "「{0}」を入れ直せるか確認できませんでした。",
+  actionDeleteOnlyReinstallable: "入れ直せるものだけ削除",
   uninstallLostList: "入れ直せないか、元に戻らない可能性があるもの: {0}",
   uninstallLostMore: " ほか {0} 件",
   uninstallChecking: "入れ直せるか確認中...",
@@ -755,6 +760,13 @@ const enMessages: MessageDictionary = {
   uninstallChanged: "Kept because it changed during the check",
   restoreOccupied:
     "Not reinstalled: another copy of \"{0}\" is already there.",
+  uninstallReasonEdited:
+    "\"{0}\" has local edits. Reinstalling will not restore them.",
+  uninstallReasonUnavailable:
+    "\"{0}\" is not available from its source and cannot be reinstalled.",
+  uninstallReasonUnverified:
+    "Could not confirm that \"{0}\" can be reinstalled.",
+  actionDeleteOnlyReinstallable: "Delete Only Reinstallable",
   uninstallLostList:
     "These cannot be restored by reinstalling, or may not be: {0}",
   uninstallLostMore: " and {0} more",
@@ -1577,6 +1589,14 @@ export const messages = {
   uninstallNested: (names: string) => localize("uninstallNested", names),
   uninstallChanged: () => localize("uninstallChanged"),
   restoreOccupied: (name: string) => localize("restoreOccupied", name),
+  uninstallReasonEdited: (name: string) =>
+    localize("uninstallReasonEdited", name),
+  uninstallReasonUnavailable: (name: string) =>
+    localize("uninstallReasonUnavailable", name),
+  uninstallReasonUnverified: (name: string) =>
+    localize("uninstallReasonUnverified", name),
+  actionDeleteOnlyReinstallable: () =>
+    localize("actionDeleteOnlyReinstallable"),
   uninstallLostList: (names: string) => localize("uninstallLostList", names),
   uninstallLostMore: (count: number) => localize("uninstallLostMore", count),
   uninstallChecking: () => localize("uninstallChecking"),

@@ -1757,7 +1757,11 @@ type SkillInstallOptions = {
   downloadTarget?: SkillDownloadTarget;
   sourceRevision?: SkillSourceRevision;
   resolveSourceRevision?: ReturnType<typeof createSkillRevisionResolver>;
+  /** 既にフォルダがあれば、何も書かずに失敗する */
+  createOnly?: boolean;
 };
+
+export class SkillTargetOccupiedError extends Error {}
 
 export async function installSkill(
   skill: Skill,
@@ -1884,6 +1888,17 @@ async function installSkillCore(
     index.sources,
     downloadTarget,
   );
+
+  // 通信を終えてから確かめ、後から作られたコピーへ書き込まない
+  if (
+    options?.createOnly &&
+    (await vscode.workspace.fs.stat(skillPath).then(
+      () => true,
+      () => false,
+    ))
+  ) {
+    throw new SkillTargetOccupiedError(skillPath.fsPath);
+  }
 
   const { replaceExisting, existedBefore } = await ensureInstallTargetAvailable(
     skillPath,
