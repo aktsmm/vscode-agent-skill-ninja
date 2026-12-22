@@ -308,7 +308,6 @@ Preset index includes skills from official, curated, and community sources out o
 | `Agent Skills Ninja: Open Skill Output`                          | Choose a managed root, then open the linked catalog in `ref`, or the instruction file in other formats                                        |
 | `Agent Skills Ninja: Regenerate Skill Output`                    | Regenerate the selected root's skill output files manually (`AGENTS.md`, `copilot-instructions.md`, `CLAUDE.md`, or the linked `ref` catalog) |
 | `Agent Skills Ninja: Clean Up Orphan Instruction Block`          | Remove leftover skill-ninja / resource-ninja / agent-ninja marker blocks from the output files                                                |
-| `Agent Skills Ninja: Open Skill Folder`                          | Open installed skill folder in OS                                                                                                             |
 | `Agent Skills Ninja: Resume Deferred Source Index Update`        | Resume the source updates a GitHub rate limit or the per-run update cap left pending                                                          |
 | `Agent Skills Ninja: Clear GitHub Token (SecretStorage only)`    | Remove only the GitHub token stored in VS Code SecretStorage so other authentication sources can be retried                                   |
 | `Agent Skills Ninja: Explain Skill State`                        | Show skill registration details and the active GitHub token source without revealing the token value                                          |
@@ -325,12 +324,14 @@ Preset index includes skills from official, curated, and community sources out o
 | `Agent Skills Ninja: Reset Settings`                             | Reset this extension's settings to their defaults                                                                                             |
 | `Agent Skills Ninja: Report a Bug`                               | Open a prefilled GitHub issue                                                                                                                 |
 
-### Row Actions (right-click)
+### Row Actions
 
-These palette commands are also available by right-clicking a row in the tree.
+Run these from a row in the tree (inline icon or right-click). Actions that need a row are not listed in the Command Palette.
 
 | Action           | Row                         |
 | ---------------- | --------------------------- |
+| Uninstall Skill  | installed skill rows (multi-select) |
+| Open Skill Folder | installed skill row        |
 | Install Skill    | remote skill row            |
 | Install Bundle   | bundle row                  |
 | Install Selected Skills | several remote skill rows selected with Ctrl / Shift + click |

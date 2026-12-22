@@ -1723,7 +1723,6 @@ test("README_ja command palette labels match localized command titles", () => {
     "Agent Skills Ninja: 複数スキルを再インストール",
     "Agent Skills Ninja: スキル出力を開く",
     "Agent Skills Ninja: スキル出力を再生成",
-    "Agent Skills Ninja: スキルフォルダを開く",
   ]) {
     assert.ok(
       readmeJa.includes(label),

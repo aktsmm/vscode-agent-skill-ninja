@@ -3705,13 +3705,18 @@ export function activate(
         if (selected) {
           quickPick.hide();
 
+          const isFavorite = context.globalState
+            .get<string[]>("favorites", [])
+            .includes(getSkillId(selected.skill));
           // アクションメニューを表示
           const action = await vscode.window.showQuickPick(
             [
               { label: `$(add) ${messages.actionInstall()}`, value: "install" },
               { label: `$(eye) ${messages.actionPreview()}`, value: "preview" },
               {
-                label: `$(star) ${messages.addToFavorites()}`,
+                label: isFavorite
+                  ? `$(star-full) ${messages.removeFromFavorites()}`
+                  : `$(star) ${messages.addToFavorites()}`,
                 value: "favorite",
               },
               {

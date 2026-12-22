@@ -1315,6 +1315,46 @@
       ],
       "commandPalette": [
         {
+          "command": "skillNinja.openSkillFile",
+          "when": "false"
+        },
+        {
+          "command": "skillNinja.openSkillFolder",
+          "when": "false"
+        },
+        {
+          "command": "skillNinja.editWhenToUse",
+          "when": "false"
+        },
+        {
+          "command": "skillNinja.reinstall",
+          "when": "false"
+        },
+        {
+          "command": "skillNinja.updateSourceIndex",
+          "when": "false"
+        },
+        {
+          "command": "skillNinja.toggleFavorite",
+          "when": "false"
+        },
+        {
+          "command": "skillNinja.openOnGitHub",
+          "when": "false"
+        },
+        {
+          "command": "skillNinja.copyUrl",
+          "when": "false"
+        },
+        {
+          "command": "skillNinja.copyPath",
+          "when": "false"
+        },
+        {
+          "command": "skillNinja.openInTerminal",
+          "when": "false"
+        },
+        {
           "command": "skillNinja.updateRoot",
           "when": "false"
         },

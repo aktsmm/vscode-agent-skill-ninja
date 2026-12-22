@@ -173,7 +173,7 @@ const jaMessages = {
   noSkillsInRepo: "このリポジトリにはスキルが見つかりませんでした",
   selectSourceToRemove: "削除するソースを選択",
   confirmRemoveSource:
-    '"{0}" を削除しますか？このソースのすべてのスキルがインデックスから削除されます。',
+    '"{0}" を削除しますか？このソースのすべてのスキルがインデックスから削除されます。インストール済みファイルは削除されません。',
   actionRemove: "削除",
   sourceRemoved: "✅ ソースを削除しました ({0} スキル)",
   removeSourceFailed: "ソース削除失敗: {0}",
@@ -676,7 +676,7 @@ const enMessages: MessageDictionary = {
   noSkillsInRepo: "No skills found in this repository",
   selectSourceToRemove: "Select source to remove",
   confirmRemoveSource:
-    'Remove "{0}"? All skills from this source will be removed from the index.',
+    'Remove "{0}"? All skills from this source will be removed from the index. Installed files will not be deleted.',
   actionRemove: "Remove",
   sourceRemoved: "✅ Source removed ({0} skills)",
   removeSourceFailed: "Failed to remove source: {0}",

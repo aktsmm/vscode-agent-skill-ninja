@@ -304,7 +304,6 @@ ext install yamapan.agent-skill-ninja
 | `Agent Skills Ninja: スキル出力を開く`                              | managed root を選んで、`ref` ではリンク先 catalog、それ以外では instruction file を開く                                       |
 | `Agent Skills Ninja: スキル出力を再生成`                            | 選択した root のスキル出力ファイルを手動で再生成 (`AGENTS.md` / `copilot-instructions.md` / `CLAUDE.md` または `ref` catalog) |
 | `Agent Skills Ninja: 孤児マーカーブロックを掃除`                    | 出力先に残った skill-ninja / resource-ninja / agent-ninja のマーカーブロックを削除する                                        |
-| `Agent Skills Ninja: スキルフォルダを開く`                          | インストール済みスキルのフォルダを開く                                                                                        |
 | `Agent Skills Ninja: 中断したソース更新を再開`                      | GitHub のレート制限や 1 回あたりの更新上限で持ち越した source 更新を再開する                                                  |
 | `Agent Skills Ninja: GitHub トークンをクリア（SecretStorage のみ）` | VS Code SecretStorage の GitHub token だけを削除し、ほかの認証元で再試行できるようにする                                      |
 | `Agent Skills Ninja: スキル状態を診断`                              | token 値を表示せず、スキルの登録状態と現在の GitHub token source を表示する                                                   |
@@ -321,12 +320,14 @@ ext install yamapan.agent-skill-ninja
 | `Agent Skills Ninja: 初期化`                                        | この拡張の設定を既定値へ戻す                                                                                                  |
 | `Agent Skills Ninja: バグを報告`                                    | 内容を埋めた GitHub issue を開く                                                                                              |
 
-### 行の右クリック操作
+### 行の操作
 
-コマンドパレットに出るコマンドのうち、次はツリーの行を右クリックしても実行できる。
+ツリーの行のアイコンか右クリックから実行する。行の指定が必要な操作は、コマンドパレットには出さない。
 
 | 操作                   | 対象                       |
 | ---------------------- | -------------------------- |
+| アンインストール       | 導入済みスキルの行（複数選択可） |
+| スキルフォルダを開く   | 導入済みスキルの行         |
 | スキルをインストール   | リモートスキルの行         |
 | バンドルをインストール | バンドルの行               |
 | 選択したスキルをインストール | Ctrl / Shift + クリックで選んだ複数のリモートスキルの行 |
