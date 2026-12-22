@@ -8,10 +8,13 @@ import { Skill, loadSkillIndex, SkillIndex } from "./skillIndex";
 import {
   getManagedInstalledSkillsWithMeta,
   installSkill,
+  resolveSkillFolderName,
 } from "./skillInstaller";
 import { updateInstructionFileForRoot } from "./instructionManager";
 import { getManagedSkillRoots, type SkillRoot } from "./skillLocations";
 import { messages } from "./i18n";
+import { getGitHubToken } from "./githubAuth";
+import { detectInstallTargetEdits } from "./localEdits";
 
 let indexContext: vscode.ExtensionContext | undefined;
 
@@ -185,13 +188,34 @@ async function handleInstall(
   const skills = getIndexSkills(index);
   const lowerQuery = query.toLowerCase();
 
-  // 完全一致または部分一致
-  const skill =
-    skills.find((s: Skill) => s.name.toLowerCase() === lowerQuery) ||
-    skills.find((s: Skill) => s.name.toLowerCase().includes(lowerQuery));
+  // 部分一致は候補の提示だけにする。先頭を黙って入れると意図しないスキルになる
+  const exact = skills.filter(
+    (s: Skill) => s.name.toLowerCase() === lowerQuery,
+  );
+  const skill = exact.length === 1 ? exact[0] : undefined;
 
   if (!skill) {
-    stream.markdown(messages.chatInstallSkillNotFound(query));
+    const candidates = (
+      exact.length
+        ? exact
+        : skills.filter((s: Skill) => s.name.toLowerCase().includes(lowerQuery))
+    ).slice(0, 5);
+    if (candidates.length === 0) {
+      stream.markdown(messages.chatInstallSkillNotFound(query));
+      return {};
+    }
+    stream.markdown(
+      exact.length
+        ? messages.chatInstallAmbiguous(query)
+        : messages.chatInstallNoExactMatch(query),
+    );
+    for (const candidate of candidates) {
+      stream.button({
+        command: "skillNinja.installSkill",
+        arguments: [candidate],
+        title: `$(cloud-download) ${messages.actionInstall()} ${candidate.name} (${candidate.source})`,
+      });
+    }
     return {};
   }
 
@@ -204,6 +228,18 @@ async function handleInstall(
   const targetRoot = await getDefaultManagedRoot(workspaceFolder.uri);
   if (!targetRoot) {
     stream.markdown(messages.chatNoManagedSkillRoot());
+    return {};
+  }
+
+  const edits = await detectInstallTargetEdits(
+    targetRoot.rootUri.fsPath,
+    resolveSkillFolderName(skill),
+    skill.source,
+    await getGitHubToken(),
+  );
+  if (edits !== "clean") {
+    // チャットからは確認できないので上書きせず、確認のある画面を案内する
+    stream.markdown(messages.chatInstallKeptEdited(skill.name));
     return {};
   }
 

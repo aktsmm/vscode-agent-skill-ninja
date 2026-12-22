@@ -143,6 +143,11 @@ import {
   summarizeMissingSkills,
 } from "./missingSkillWarning";
 import { createUpstreamInspector } from "./upstreamSkillStatus";
+import {
+  detectInstallTargetEdits,
+  detectLocalEdits,
+  type LocalEditState,
+} from "./localEdits";
 import { showSkillPreview, getSkillId } from "./skillPreview";
 import {
   LocalSkill,
@@ -405,6 +410,60 @@ interface BulkInstallItem {
   label: string;
   /** 明示的な入れ直しのときだけ設定する。自動リトライでは削除しない。 */
   uninstallRelativePath?: string;
+  /** 入れ直し前のローカル編集の確認に使う */
+  installedMeta?: SkillMeta;
+}
+
+/** 編集済み・未確認のスキルがあれば、上書きするか除外するかを聞く。false は中止 */
+async function confirmEditedReinstall(
+  items: BulkInstallItem[],
+): Promise<boolean> {
+  const token = await getGitHubToken();
+  const flagged = new Map<BulkInstallItem, LocalEditState>();
+  for (const item of items) {
+    if (!item.installedMeta || !item.uninstallRelativePath) {
+      continue;
+    }
+    const state = await detectLocalEdits(
+      resolveManagedSkillDirUri(item.root.rootUri, item.uninstallRelativePath)
+        .fsPath,
+      item.installedMeta,
+      token,
+    );
+    if (state !== "clean") {
+      flagged.set(item, state);
+    }
+  }
+  if (flagged.size === 0) {
+    return true;
+  }
+  const overwrite = messages.reinstallOverwriteEdited();
+  const skip = messages.reinstallSkipEdited();
+  const choice = await vscode.window.showWarningMessage(
+    messages.reinstallEditedConfirm(flagged.size),
+    {
+      modal: true,
+      detail: [...flagged]
+        .slice(0, 10)
+        .map(([item, state]) =>
+          state === "edited"
+            ? item.label
+            : messages.reinstallUnverifiedItem(item.label),
+        )
+        .join("\n"),
+    },
+    overwrite,
+    skip,
+  );
+  if (choice === skip) {
+    items.splice(
+      0,
+      items.length,
+      ...items.filter((item) => !flagged.has(item)),
+    );
+    return items.length > 0;
+  }
+  return choice === overwrite;
 }
 
 /** リトライ後の instruction 更新とビュー更新は activate スコープにしかないので注入する。 */
@@ -3675,6 +3734,27 @@ export function activate(
         return;
       }
 
+      // インストール済みを入れ直すときは、ローカルの編集を黙って消さない
+      const edits = await detectInstallTargetEdits(
+        targetRoot.rootUri.fsPath,
+        resolveSkillFolderName(skill),
+        skill.source,
+        await getGitHubToken(),
+      );
+      const overwriteChoice =
+        edits === "clean"
+          ? messages.actionReinstall()
+          : await vscode.window.showWarningMessage(
+              edits === "edited"
+                ? messages.reinstallConfirmEdited(skill.name)
+                : messages.reinstallConfirmReplace(skill.name),
+              { modal: true },
+              messages.actionReinstall(),
+            );
+      if (overwriteChoice !== messages.actionReinstall()) {
+        return;
+      }
+
       // 対象 skill と targetRoot を閉じ込めておき、再試行で選び直させない
       const runInstall = async () => {
         let installStatus: SkillInstallStatus = "ok";
@@ -4063,7 +4143,12 @@ export function activate(
           root,
           label: meta.name,
           uninstallRelativePath: meta.relativePath || meta.name,
+          installedMeta: meta,
         });
+      }
+
+      if (!(await confirmEditedReinstall(bulkItems))) {
+        return;
       }
 
       let reinstallAllCancelled = false;
@@ -4232,7 +4317,12 @@ export function activate(
           root,
           label: meta.name,
           uninstallRelativePath: meta.relativePath || meta.name,
+          installedMeta: meta,
         });
+      }
+
+      if (!(await confirmEditedReinstall(rootBulkItems))) {
+        return;
       }
 
       let rootReinstallCancelled = false;
@@ -4428,12 +4518,25 @@ export function activate(
               {
                 // 取得元のパスを記録していない古いインストールは、明示的な再インストールで取り込み直す
                 rebind: !meta.remotePath,
-                confirmReplace: async () =>
-                  (await vscode.window.showWarningMessage(
-                    messages.reinstallConfirmReplace(skill.name),
-                    { modal: true },
-                    messages.actionReinstall(),
-                  )) === messages.actionReinstall(),
+                confirmReplace: async () => {
+                  const edits = await detectLocalEdits(
+                    resolveManagedSkillDirUri(
+                      targetRoot.rootUri,
+                      meta.relativePath || meta.name,
+                    ).fsPath,
+                    meta,
+                    token,
+                  );
+                  return (
+                    (await vscode.window.showWarningMessage(
+                      edits === "edited"
+                        ? messages.reinstallConfirmEdited(skill.name)
+                        : messages.reinstallConfirmReplace(skill.name),
+                      { modal: true },
+                      messages.actionReinstall(),
+                    )) === messages.actionReinstall()
+                  );
+                },
               },
             );
           },
@@ -5056,7 +5159,12 @@ export function activate(
           label: item.entry.meta.name,
           uninstallRelativePath:
             item.entry.meta.relativePath || item.entry.meta.name,
+          installedMeta: item.entry.meta,
         });
+      }
+
+      if (!(await confirmEditedReinstall(multiItems))) {
+        return;
       }
 
       let multiReinstallCancelled = false;

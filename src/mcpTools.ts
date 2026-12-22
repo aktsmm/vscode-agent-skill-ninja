@@ -14,9 +14,11 @@ import {
 } from "./skillIndex";
 import {
   installSkill,
+  resolveSkillFolderName,
   SkillUpdateRecoveryRequiredError,
   uninstallSkillByPath,
 } from "./skillInstaller";
+import { detectInstallTargetEdits } from "./localEdits";
 import { updateInstructionFileForRoot } from "./instructionManager";
 import { getSourceLastIndexedAt } from "./sourceIndexFreshness";
 import { searchGitHub, addSource, removeSource } from "./indexUpdater";
@@ -646,6 +648,23 @@ ${managedRoots.map((entry) => `- ${entry.label}`).join("\n")}`,
 
     // インストール実行
     try {
+      // rootId 指定の経路と同じく、編集したスキルは黙って上書きしない
+      const edits = await detectInstallTargetEdits(
+        targetRoot.rootUri.fsPath,
+        resolveSkillFolderName(skill),
+        skill.source,
+        await getGitHubToken(),
+      );
+      if (edits !== "clean") {
+        return new vscode.LanguageModelToolResult([
+          new vscode.LanguageModelTextPart(
+            `❌ ${localizeMcpText(
+              `"${skill.name}" is installed and has local edits (or they could not be checked), so nothing was installed. Use #reinstallSkills (preview first, with allowLocalEdits if the user agrees).`,
+              `「${skill.name}」はインストール済みで、ローカルの編集がある（または確認できない）ため、何もインストールしていません。#reinstallSkills を使ってください（先にプレビューし、利用者が同意した場合は allowLocalEdits を指定）。`,
+            )}`,
+          ),
+        ]);
+      }
       const installResult = await installSkill(
         skill,
         installWorkspaceUri,

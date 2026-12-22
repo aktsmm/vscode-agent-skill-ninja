@@ -112,6 +112,10 @@ const jaMessages = {
     "📦 **インストールするスキル名を入力してください**\n\n例: `/install github-mcp`",
   chatInstallSkillNotFound:
     '❓ スキル "{0}" が見つかりませんでした。\n\n`/search {0}` で利用可能なスキルを検索してください。',
+  chatInstallNoExactMatch:
+    '"{0}" と完全に一致するスキルはありません。何もインストールしていません。名前が近いもの:\n\n',
+  chatInstallAmbiguous:
+    '"{0}" という名前のスキルが複数あります。何もインストールしていません。インストールするものを選んでください:\n\n',
   chatNoWorkspaceFolderOpen:
     "❌ ワークスペースフォルダーが開かれていません。先にフォルダーを開いてください。",
   chatNoManagedSkillRoot:
@@ -393,6 +397,15 @@ const jaMessages = {
   actionReinstall: "再インストール",
   reinstallConfirmReplace:
     "{0} を配布元から再インストールしますか？ローカル編集が上書きされる可能性があります。",
+  reinstallConfirmEdited:
+    "{0} にはローカルの編集があります。再インストールすると編集内容は失われます。続けますか？",
+  reinstallEditedConfirm:
+    "{0} 個のスキルにローカル編集がある（または確認できない）ようです。再インストールで上書きしますか？",
+  reinstallOverwriteEdited: "上書きして再インストール",
+  reinstallSkipEdited: "該当スキルを除いて再インストール",
+  reinstallUnverifiedItem: "{0}（未確認）",
+  chatInstallKeptEdited:
+    "⚠️ \"{0}\" はインストール済みで、ローカルの編集がある（または確認できない）ため、何もインストールしていません。インストール済みビューの「再インストール」を使ってください。\n\n",
   reinstallLocalConflict:
     "スキルの内容が変わったか未保存の編集があるため、再インストールを中止しました。変更を確認してからやり直してください。",
   reinstallRecoveryRequired:
@@ -575,6 +588,10 @@ const enMessages: MessageDictionary = {
     "📦 **Please provide a skill name to install**\n\nExample: `/install github-mcp`",
   chatInstallSkillNotFound:
     '❓ Skill "{0}" not found.\n\nUse `/search {0}` to find available skills.',
+  chatInstallNoExactMatch:
+    'No skill is named exactly "{0}". Nothing was installed. Similar names:\n\n',
+  chatInstallAmbiguous:
+    'Multiple skills are named "{0}". Nothing was installed; choose one to install:\n\n',
   chatNoWorkspaceFolderOpen:
     "❌ No workspace folder open. Please open a folder first.",
   chatNoManagedSkillRoot:
@@ -854,6 +871,15 @@ const enMessages: MessageDictionary = {
   actionReinstall: "Reinstall",
   reinstallConfirmReplace:
     "Reinstall {0} from its source? Local edits may be overwritten.",
+  reinstallConfirmEdited:
+    "{0} has local edits. Reinstalling will discard them. Continue?",
+  reinstallEditedConfirm:
+    "{0} skill(s) have local edits (or could not be checked). Overwrite them when reinstalling?",
+  reinstallOverwriteEdited: "Overwrite and Reinstall",
+  reinstallSkipEdited: "Reinstall Without Them",
+  reinstallUnverifiedItem: "{0} (not verified)",
+  chatInstallKeptEdited:
+    "⚠️ \"{0}\" is already installed and has local edits (or they could not be checked), so nothing was installed. Use Reinstall in the Installed view.\n\n",
   reinstallLocalConflict:
     "Reinstall cancelled because the installed skill changed or has unsaved edits. Review the changes, then try again.",
   reinstallRecoveryRequired:
@@ -1110,6 +1136,10 @@ export const messages = {
   chatInstallMissingSkillName: () => localize("chatInstallMissingSkillName"),
   chatInstallSkillNotFound: (name: string) =>
     localize("chatInstallSkillNotFound", name),
+  chatInstallNoExactMatch: (name: string) =>
+    localize("chatInstallNoExactMatch", name),
+  chatInstallAmbiguous: (name: string) =>
+    localize("chatInstallAmbiguous", name),
   chatNoWorkspaceFolderOpen: () => localize("chatNoWorkspaceFolderOpen"),
   chatNoManagedSkillRoot: () => localize("chatNoManagedSkillRoot"),
   chatInstallingSkill: (name: string) => localize("chatInstallingSkill", name),
@@ -1448,6 +1478,16 @@ export const messages = {
   actionReinstall: () => localize("actionReinstall"),
   reinstallConfirmReplace: (name: string) =>
     localize("reinstallConfirmReplace", name),
+  reinstallConfirmEdited: (name: string) =>
+    localize("reinstallConfirmEdited", name),
+  reinstallEditedConfirm: (count: number) =>
+    localize("reinstallEditedConfirm", count),
+  reinstallOverwriteEdited: () => localize("reinstallOverwriteEdited"),
+  reinstallSkipEdited: () => localize("reinstallSkipEdited"),
+  reinstallUnverifiedItem: (name: string) =>
+    localize("reinstallUnverifiedItem", name),
+  chatInstallKeptEdited: (name: string) =>
+    localize("chatInstallKeptEdited", name),
   reinstallLocalConflict: () => localize("reinstallLocalConflict"),
   reinstallRecoveryRequired: () => localize("reinstallRecoveryRequired"),
   reinstallFailed: (kind: string) => localize("reinstallFailed", kind),

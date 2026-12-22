@@ -103,6 +103,7 @@ async function run({
   showDetails = false,
   kind = "other",
   ghCliFailure,
+  edits = "clean",
 } = {}) {
   const calls = {
     install: [],
@@ -165,6 +166,10 @@ async function run({
     offerDisableMissingReinstallChecks: async () => 0,
     refreshInstalledViews: () => {},
     getGitHubToken: async () => undefined,
+    detectLocalEdits: async () => edits,
+    resolveManagedSkillDirUri: (rootUri, relative) => ({
+      fsPath: `${rootUri.fsPath}/${relative}`,
+    }),
     getLastGhCliFailure: () => ghCliFailure,
     resolveSkillDownloadTarget: async () => ({
       owner: "owner",
@@ -223,6 +228,19 @@ async function main() {
   assert.ok(asked.warnings[0].message.includes("demo"));
   assert.equal(asked.warnings[0].options.modal, true);
   assert.deepEqual(asked.warnings[0].buttons, [asked.messages.actionReinstall()]);
+
+  const edited = await run({
+    edits: "edited",
+    install: async (options) => {
+      await options.confirmReplace();
+      return { status: "ok" };
+    },
+  });
+  assert.equal(
+    edited.warnings[0].message,
+    edited.messages.reinstallConfirmEdited("demo"),
+    "known local edits are named in the confirmation",
+  );
 
   const japanese = await run({ language: "ja" });
   assert.deepEqual(japanese.infos, ["demo を再インストールしました"]);

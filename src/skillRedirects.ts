@@ -12,8 +12,8 @@ export interface SourceSkillRedirect extends SkillRedirect {
 }
 
 export const SKILL_REDIRECTS_FILE = "skill-redirects.json";
-export const SKILL_REDIRECTS_MAX_BYTES = 64 * 1024;
-const MAX_REDIRECTS = 500;
+export const SKILL_REDIRECTS_MAX_BYTES = 256 * 1024;
+const MAX_REDIRECTS = 1000;
 const MAX_PATH_LENGTH = 512;
 const MAX_CHAIN_LENGTH = 10;
 
