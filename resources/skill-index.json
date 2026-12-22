@@ -1,6 +1,6 @@
 {
-  "version": "1.36.0",
-  "lastUpdated": "2026-12-14",
+  "version": "1.37.0",
+  "lastUpdated": "2026-12-23",
   "retiredSources": [
     {
       "id": "openai-codex"
@@ -147,6 +147,13 @@
       "type": "community",
       "description": "Compound Engineering Plugin",
       "description_ja": "Compound Engineering Plugin",
+      "excludePaths": [
+        "AGENTS.md",
+        ".devin-plugin/",
+        ".grok-plugin/",
+        ".kimi-plugin/",
+        "tests/fixtures/"
+      ],
       "lastIndexedAt": "2026-08-17T05:34:13.586Z"
     },
     {
@@ -649,15 +656,6 @@
       "invocation": "auto",
       "categories": [],
       "description": "Automate Agent Mail tasks via Rube MCP (Composio). Always search tools first for current schemas.",
-      "description_ja": ""
-    },
-    {
-      "name": "agent-only-skill",
-      "source": "compound-engineering",
-      "path": "tests/fixtures/sample-plugin/skills/agent-only-skill",
-      "invocation": "modelOnly",
-      "categories": [],
-      "description": "An agent-only skill not intended for direct user invocation",
       "description_ja": ""
     },
     {
@@ -5266,15 +5264,6 @@
       "license": "Complete terms in LICENSE.txt"
     },
     {
-      "name": "claude-only-skill",
-      "source": "compound-engineering",
-      "path": "tests/fixtures/sample-plugin/skills/claude-only-skill",
-      "invocation": "auto",
-      "categories": [],
-      "description": "A skill restricted to Claude Code only",
-      "description_ja": ""
-    },
-    {
       "name": "clearout-automation",
       "source": "composio-awesome",
       "path": "composio-skills/clearout-automation",
@@ -6441,15 +6430,6 @@
       "description_ja": ""
     },
     {
-      "name": "custom-skill",
-      "source": "compound-engineering",
-      "path": "tests/fixtures/custom-paths/custom-skills/custom-skill",
-      "invocation": "auto",
-      "categories": [],
-      "description": "Custom skill",
-      "description_ja": "Custom Skill"
-    },
-    {
       "name": "Customer.io Automation",
       "source": "composio-awesome",
       "path": "composio-skills/customerio-automation",
@@ -6758,15 +6738,6 @@
       "description_ja": ""
     },
     {
-      "name": "default-skill",
-      "source": "compound-engineering",
-      "path": "tests/fixtures/custom-paths/skills/default-skill",
-      "invocation": "auto",
-      "categories": [],
-      "description": "Default skill",
-      "description_ja": "Default Skill"
-    },
-    {
       "name": "define-goal",
       "source": "openai-skills",
       "path": "skills/.curated/define-goal",
@@ -7012,15 +6983,6 @@
       "invocation": "auto",
       "categories": [],
       "description": "Automate DigitalOcean tasks via Rube MCP (Composio). Always search tools first for current schemas.",
-      "description_ja": ""
-    },
-    {
-      "name": "disabled-skill",
-      "source": "compound-engineering",
-      "path": "tests/fixtures/sample-plugin/skills/disabled-skill",
-      "invocation": "explicitOnly",
-      "categories": [],
-      "description": "A skill with model invocation disabled",
       "description_ja": ""
     },
     {
@@ -16258,15 +16220,6 @@
       "categories": [],
       "description": "Install Codex skills into $CODEX_HOME/skills from a curated list or a GitHub repo path. Use when a user asks to list installable skills, install a curated skill, or install a skill from another repo (including private repos).",
       "description_ja": "Skill Installer"
-    },
-    {
-      "name": "skill-one",
-      "source": "compound-engineering",
-      "path": "tests/fixtures/sample-plugin/skills/skill-one",
-      "invocation": "auto",
-      "categories": [],
-      "description": "Sample skill",
-      "description_ja": "Skill One"
     },
     {
       "name": "skill-share",
