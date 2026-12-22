@@ -20,9 +20,18 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+
+      - name: Check that every bundled catalog path exists upstream
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/audit-skill-installability.js
 
       - name: Download the verified VSIX from the GitHub Release
         env:
