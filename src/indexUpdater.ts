@@ -1670,10 +1670,12 @@ export async function updateSingleSource(
       newIndex.bundles = [...otherBundles, ...updatedBundles];
     }
 
-    await saveSkillIndex(context, newIndex);
+    const savedIndex =
+      (await saveSkillIndex(context, newIndex, { sourceIds: [sourceId] })) ??
+      newIndex;
 
     return {
-      index: newIndex,
+      index: savedIndex,
       addedSkills: updatedSkills.length - oldSkillCount,
       removedSkills:
         oldSkillCount > updatedSkills.length
@@ -1871,7 +1873,10 @@ export async function updateIndexFromSources(
   };
 
   // 保存
-  await saveSkillIndex(context, updatedIndex);
+  const savedIndex =
+    (await saveSkillIndex(context, updatedIndex, {
+      sourceIds: [...updatedSourceIds],
+    })) ?? updatedIndex;
 
   if (identityMismatchedSources.length > 0) {
     vscode.window.showWarningMessage(
@@ -1899,7 +1904,7 @@ export async function updateIndexFromSources(
     );
   }
 
-  return updatedIndex;
+  return savedIndex;
 }
 
 /**
@@ -2027,9 +2032,10 @@ export async function updateIndexFromSingleSource(
   };
 
   // 保存
-  await saveSkillIndex(context, updatedIndex);
-
-  return updatedIndex;
+  return (
+    (await saveSkillIndex(context, updatedIndex, { sourceIds: [sourceId] })) ??
+    updatedIndex
+  );
 }
 
 /**
@@ -2149,9 +2155,12 @@ export async function addSource(
   };
 
   // 保存
-  await saveSkillIndex(context, updatedIndex);
+  const savedIndex =
+    (await saveSkillIndex(context, updatedIndex, {
+      addedSourceIds: [result.source.id],
+    })) ?? updatedIndex;
 
-  return { index: updatedIndex, addedSkills: result.skills.length };
+  return { index: savedIndex, addedSkills: result.skills.length };
 }
 
 /**
@@ -2195,9 +2204,12 @@ export async function removeSource(
   };
 
   // 保存
-  await saveSkillIndex(context, updatedIndex);
+  const savedIndex =
+    (await saveSkillIndex(context, updatedIndex, {
+      removedSourceIds: [sourceId],
+    })) ?? updatedIndex;
 
-  return { index: updatedIndex, removedSkills };
+  return { index: savedIndex, removedSkills };
 }
 
 /**

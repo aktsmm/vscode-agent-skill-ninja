@@ -34,6 +34,8 @@ const {
   getLastRejectedSharedSources,
   readSharedSourcesManifest,
   readSharedSourcesManifestResult,
+  readSharedSourceState,
+  recordSharedSourceState,
   sanitizeSourceEntry,
   syncSharedSourcesManifestFromSources,
   updateSharedSourcesManifest,
@@ -285,7 +287,7 @@ async function run() {
     assert.ok(!fs.existsSync(lockPath), "the lock should be released");
   });
 
-  await test("sync keeps preserved ids and other extension scan stamps", async () => {
+  await test("sync keeps unknown entries and other extension scan stamps", async () => {
     await cleanSharedDir();
     await writeSharedSourcesManifest({
       schemaVersion: 1,
@@ -306,14 +308,13 @@ async function run() {
       updatedBy: "yamapan.agent-resources-ninja",
     });
 
-    await syncSharedSourcesManifestFromSources([validEntry({ id: "alpha" })], {
-      preservedIds: ["retired"],
-    });
+    await syncSharedSourcesManifestFromSources([validEntry({ id: "alpha" })]);
 
     const manifest = await readSharedSourcesManifest();
     const byId = new Map(manifest.sources.map((source) => [source.id, source]));
     assert.deepStrictEqual(Array.from(byId.keys()).sort(), [
       "alpha",
+      "dropped",
       "retired",
     ]);
     assert.strictEqual(
@@ -321,6 +322,86 @@ async function run() {
       "2026-05-02T00:00:00.000Z",
       "another extension's scan stamp must not be wiped",
     );
+  });
+
+  await test("a source added by the sibling survives our save, and only explicit removal deletes", async () => {
+    await cleanSharedDir();
+    const stateDir = path.join(tempRoot, "state-add");
+    await bootstrapSharedSourcesManifest([validEntry({ id: "mine" })], {
+      stateDir,
+    });
+    // 姉妹拡張が追加
+    await updateSharedSourcesManifest((current) => ({
+      ...current,
+      sources: [...current.sources, validEntry({ id: "sibling" })],
+    }));
+
+    await syncSharedSourcesManifestFromSources([validEntry({ id: "mine" })], {
+      stateDir,
+    });
+    let ids = (await readSharedSourcesManifest()).sources.map((s) => s.id);
+    assert.deepStrictEqual(ids, ["mine", "sibling"]);
+
+    await syncSharedSourcesManifestFromSources([validEntry({ id: "mine" })], {
+      stateDir,
+      removedIds: ["sibling"],
+    });
+    ids = (await readSharedSourcesManifest()).sources.map((s) => s.id);
+    assert.deepStrictEqual(ids, ["mine"]);
+  });
+
+  await test("a removal by the sibling propagates and is not written back", async () => {
+    await cleanSharedDir();
+    const stateDir = path.join(tempRoot, "state-remove");
+    await bootstrapSharedSourcesManifest(
+      [validEntry({ id: "keep" }), validEntry({ id: "gone" })],
+      { stateDir },
+    );
+    // 姉妹拡張が削除
+    await updateSharedSourcesManifest((current) => ({
+      ...current,
+      sources: current.sources.filter((source) => source.id !== "gone"),
+    }));
+
+    const state = await readSharedSourceState(stateDir);
+    const manifest = await readSharedSourcesManifestResult();
+    const local = {
+      version: "1",
+      lastUpdated: "2026-06-01",
+      sources: [
+        validEntry({ id: "keep" }),
+        validEntry({ id: "gone" }),
+        validEntry({ id: "new-local" }),
+      ],
+      skills: [],
+      categories: [],
+    };
+    const applied = applySharedSourcesManifestToSkillIndex(
+      local,
+      manifest.manifest,
+      {
+        knownSharedSourceIds: [...state.base, ...state.removed],
+        presentSharedSourceIds: manifest.presentIds,
+      },
+    );
+    assert.deepStrictEqual(
+      applied.sources.map((source) => source.id),
+      ["keep", "new-local"],
+    );
+    await recordSharedSourceState(stateDir, manifest.presentIds);
+
+    // 古い一覧（gone を含む）で保存しても、削除された ID は戻らない
+    await syncSharedSourcesManifestFromSources(local.sources, { stateDir });
+    let ids = (await readSharedSourcesManifest()).sources.map((s) => s.id);
+    assert.deepStrictEqual(ids, ["keep", "new-local"]);
+
+    // 明示的に追加し直せば戻る
+    await syncSharedSourcesManifestFromSources(local.sources, {
+      stateDir,
+      addedIds: ["gone"],
+    });
+    ids = (await readSharedSourcesManifest()).sources.map((s) => s.id);
+    assert.deepStrictEqual(ids, ["keep", "new-local", "gone"]);
   });
 
   await test("local scan history wins over shared manifest stamps", () => {

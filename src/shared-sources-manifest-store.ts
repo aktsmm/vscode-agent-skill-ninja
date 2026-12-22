@@ -1,4 +1,5 @@
 import * as fs from "fs/promises";
+import * as path from "path";
 
 import { SELF_EXTENSION_ID } from "./constants";
 import type { SkillIndex } from "./skillIndex";
@@ -18,6 +19,7 @@ import {
   SHARED_SOURCES_MANIFEST_MAX_BYTES,
   SHARED_SOURCES_MANIFEST_MAX_ENTRIES,
   SHARED_SOURCES_MANIFEST_TEMP_FILE,
+  SHARED_SOURCES_STATE_FILE,
   type SharedSourcesManifest,
   type SourceEntry,
 } from "./shared-manifest";
@@ -294,6 +296,8 @@ export type SharedSourcesManifestRead =
       manifest: SharedSourcesManifest;
       /** この read で落とした entry。並行 read で上書きされないよう結果に載せる */
       rejectedEntries: string[];
+      /** 検証で落とした entry も含め、ファイルに書かれている ID */
+      presentIds: string[];
     }
   /** ファイルはあるが採用できない。bootstrap で上書きしてはいけない */
   | { status: "rejected"; reason: string };
@@ -324,7 +328,8 @@ export async function readSharedSourcesManifestResult(): Promise<SharedSourcesMa
       await handle.close();
     }
 
-    const normalized = normalizeSharedSourcesManifest(JSON.parse(content));
+    const parsed: unknown = JSON.parse(content);
+    const normalized = normalizeSharedSourcesManifest(parsed);
     if (!normalized) {
       return { status: "rejected", reason: "schema or entry cap" };
     }
@@ -334,6 +339,10 @@ export async function readSharedSourcesManifestResult(): Promise<SharedSourcesMa
       status: "valid",
       manifest: normalized.manifest,
       rejectedEntries: normalized.rejectedEntries,
+      presentIds: (parsed as { sources: unknown[] }).sources.flatMap((entry) => {
+        const id = (entry as { id?: unknown } | null)?.id;
+        return typeof id === "string" ? [id.trim()] : [];
+      }),
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -457,6 +466,7 @@ export async function writeSharedSourcesManifest(
 
 export async function bootstrapSharedSourcesManifest(
   sources: SourceEntry[],
+  options: { stateDir?: string } = {},
 ): Promise<SharedSourcesManifest | undefined> {
   const prepared = createEmptySharedSourcesManifest(SELF_EXTENSION_ID);
   prepared.sources = sources
@@ -465,14 +475,100 @@ export async function bootstrapSharedSourcesManifest(
   prepared.lastUpdated = new Date().toISOString();
 
   // missing を読んでから bootstrap するまでに別プロセスがファイルを作ることがある
-  return await updateSharedSourcesManifest((current) =>
+  const result = await updateSharedSourcesManifest((current) =>
     current ? undefined : prepared,
   );
+  if (result && options.stateDir) {
+    await recordSharedSourceState(
+      options.stateDir,
+      result.sources.map((source) => source.id),
+    );
+  }
+  return result;
+}
+
+export interface SharedSourceState {
+  /** 最後に共有ファイルで見た source ID */
+  base: Set<string>;
+  /** 一度見てから共有ファイルから消えた ID。同梱 preset の再マージで復活させない */
+  removed: Set<string>;
+}
+
+function toIdSet(value: unknown): Set<string> {
+  return new Set(
+    Array.isArray(value)
+      ? value
+          .filter(
+            (id): id is string =>
+              typeof id === "string" && SHARED_SOURCE_ID_PATTERN.test(id),
+          )
+          .slice(0, SHARED_SOURCES_MANIFEST_MAX_ENTRIES * 4)
+      : [],
+  );
+}
+
+export async function readSharedSourceState(
+  stateDir: string,
+): Promise<SharedSourceState> {
+  try {
+    const raw = JSON.parse(
+      await fs.readFile(path.join(stateDir, SHARED_SOURCES_STATE_FILE), "utf8"),
+    ) as { base?: unknown; removed?: unknown };
+    return { base: toIdSet(raw.base), removed: toIdSet(raw.removed) };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") {
+      console.warn("[Skill Ninja] Failed to read shared source state:", error);
+    }
+    return { base: new Set(), removed: new Set() };
+  }
+}
+
+/** ファイルに現在ある ID を base にし、base から消えた ID は removed へ移す */
+export async function recordSharedSourceState(
+  stateDir: string,
+  fileIds: Iterable<string>,
+  explicitlyRemoved: Iterable<string> = [],
+): Promise<void> {
+  const previous = await readSharedSourceState(stateDir);
+  const base = new Set(fileIds);
+  const removed = new Set(
+    [...previous.removed, ...previous.base, ...explicitlyRemoved].filter(
+      (id) => !base.has(id),
+    ),
+  );
+  const same = (left: Set<string>, right: Set<string>) =>
+    left.size === right.size && [...left].every((id) => right.has(id));
+  if (same(base, previous.base) && same(removed, previous.removed)) {
+    return;
+  }
+
+  const filePath = path.join(stateDir, SHARED_SOURCES_STATE_FILE);
+  const tempPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    await fs.mkdir(stateDir, { recursive: true });
+    await fs.writeFile(
+      tempPath,
+      JSON.stringify(
+        { version: 1, base: [...base], removed: [...removed] },
+        null,
+        2,
+      ),
+      "utf8",
+    );
+    await fs.rename(tempPath, filePath);
+  } catch (error) {
+    console.warn("[Skill Ninja] Failed to save shared source state:", error);
+    await fs.rm(tempPath, { force: true }).catch(() => undefined);
+  }
 }
 
 export interface ApplySharedSourcesOptions {
   /** 退役した preset source。共有ストア経由で復活させない */
   retiredSourceIds?: Iterable<string>;
+  /** 共有ファイルで一度見た ID。ファイルから消えていれば他で削除されたとみなす */
+  knownSharedSourceIds?: Iterable<string>;
+  /** ファイルに書かれている全 ID。検証で落とした entry はローカル定義を残す */
+  presentSharedSourceIds?: Iterable<string>;
 }
 
 export function applySharedSourcesManifestToSkillIndex(
@@ -484,7 +580,13 @@ export function applySharedSourcesManifestToSkillIndex(
   const localSourcesById = new Map(
     currentIndex.sources.map((source) => [source.id, source]),
   );
-  const nextSources = manifest.sources
+  const known = new Set(options.knownSharedSourceIds || []);
+  const manifestIds = new Set(manifest.sources.map((source) => source.id));
+  const present = new Set([
+    ...manifestIds,
+    ...(options.presentSharedSourceIds || []),
+  ]);
+  const sharedSources = manifest.sources
     .filter((source) => !retired.has(source.id))
     .map((source) => {
       // 共有マニフェストは source 登録の SSOT。走査履歴はローカル index を正とし、
@@ -496,6 +598,14 @@ export function applySharedSourcesManifestToSkillIndex(
         lastIndexedBy: local?.lastIndexedBy,
       };
     });
+  // まだ共有していないローカル source は残す。以前見た ID が消えたら他で削除されたもの
+  const localOnlySources = currentIndex.sources.filter(
+    (source) =>
+      !manifestIds.has(source.id) &&
+      !retired.has(source.id) &&
+      (present.has(source.id) || !known.has(source.id)),
+  );
+  const nextSources = [...sharedSources, ...localOnlySources];
   const currentSourceIds = new Set(nextSources.map((source) => source.id));
   const nextBundles = (currentIndex.bundles || []).filter((bundle) =>
     currentSourceIds.has(bundle.source),
@@ -512,51 +622,81 @@ export function applySharedSourcesManifestToSkillIndex(
 }
 
 export interface SyncSharedSourcesOptions {
-  /** 自分の index からは消えているが共有ストアには残す id（退役 preset など） */
-  preservedIds?: Iterable<string>;
+  /** 共有状態を保存する globalStorage のフォルダ。省略時は「base なし」として扱う */
+  stateDir?: string;
+  /** 利用者が明示的に追加した ID。以前削除されていても書き戻す */
+  addedIds?: Iterable<string>;
+  /** 利用者が明示的に削除した ID。共有ファイルから消すのはこれだけ */
+  removedIds?: Iterable<string>;
 }
 
 export async function syncSharedSourcesManifestFromSources(
   sources: SourceEntry[],
   options: SyncSharedSourcesOptions = {},
 ): Promise<SharedSourcesWriteOutcome> {
-  const preserved = new Set(options.preservedIds || []);
+  const added = new Set(options.addedIds || []);
+  const removed = new Set(options.removedIds || []);
   const ownSources = sources
     .map((source) => sanitizeSourceEntry(source))
     .filter((source): source is SourceEntry => source !== undefined);
-  const ownIds = new Set(ownSources.map((source) => source.id));
+  const ownById = new Map(ownSources.map((source) => [source.id, source]));
+  const state = options.stateDir
+    ? await readSharedSourceState(options.stateDir)
+    : { base: new Set<string>(), removed: new Set<string>() };
 
   const written = await updateSharedSourcesManifest((current) => {
-    const currentById = new Map(
-      (current?.sources || []).map((source) => [source.id, source]),
+    const fileSources = current?.sources || [];
+    const fileIds = new Set(fileSources.map((source) => source.id));
+
+    // 知らない entry はそのまま残し、削除は明示されたものだけにする
+    const merged = fileSources
+      .filter((existing) => !removed.has(existing.id))
+      .map((existing) => {
+        const source = ownById.get(existing.id);
+        if (!source) {
+          return existing;
+        }
+        if (source.lastIndexedAt || !existing.lastIndexedAt) {
+          return source;
+        }
+
+        // 他拡張の走査履歴を消さない
+        return {
+          ...source,
+          lastIndexedAt: existing.lastIndexedAt,
+          lastIndexedBy: existing.lastIndexedBy,
+        };
+      });
+    // 他で削除された ID は、明示的に追加し直さない限り戻さない
+    const additions = ownSources.filter(
+      (source) =>
+        !fileIds.has(source.id) &&
+        !removed.has(source.id) &&
+        (added.has(source.id) ||
+          (!state.base.has(source.id) && !state.removed.has(source.id))),
     );
-
-    const mergedOwnSources = ownSources.map((source) => {
-      const existing = currentById.get(source.id);
-      if (source.lastIndexedAt || !existing?.lastIndexedAt) {
-        return source;
-      }
-
-      // 他拡張の走査履歴を消さない
-      return {
-        ...source,
-        lastIndexedAt: existing.lastIndexedAt,
-        lastIndexedBy: existing.lastIndexedBy,
-      };
-    });
-
-    // 自分の view から隠しただけの entry を、共有ストアから消さない
-    const keptFromCurrent = (current?.sources || []).filter(
-      (source) => !ownIds.has(source.id) && preserved.has(source.id),
-    );
+    const nextSources = [...merged, ...additions];
+    if (nextSources.length > SHARED_SOURCES_MANIFEST_MAX_ENTRIES) {
+      console.warn(
+        "[Skill Ninja] Refused to write the shared sources manifest because it would exceed the entry limit",
+      );
+      return undefined;
+    }
 
     return {
       schemaVersion: SHARED_MANIFEST_SCHEMA_VERSION,
-      sources: [...mergedOwnSources, ...keptFromCurrent],
+      sources: nextSources,
       lastUpdated: new Date().toISOString(),
       updatedBy: SELF_EXTENSION_ID,
     };
   });
 
+  if (written && options.stateDir) {
+    await recordSharedSourceState(
+      options.stateDir,
+      written.sources.map((source) => source.id),
+      removed,
+    );
+  }
   return written ? "written" : "refused";
 }

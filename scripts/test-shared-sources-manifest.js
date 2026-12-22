@@ -58,6 +58,12 @@ const vscodeStub = {
       async createDirectory(target) {
         await fs.promises.mkdir(target.fsPath, { recursive: true });
       },
+      async rename(source, target) {
+        await fs.promises.rename(source.fsPath, target.fsPath);
+      },
+      async delete(target) {
+        await fs.promises.rm(target.fsPath, { force: true });
+      },
     },
   },
 };
@@ -359,20 +365,42 @@ async function run() {
       await saveSkillIndex(context, updatedIndex);
       const manifest = await readSharedSourcesManifest();
       assert.ok(manifest);
+      // 明示削除していない alpha は残り、追加した gamma が並ぶ
       assert.deepStrictEqual(
-        JSON.parse(JSON.stringify(manifest.sources)),
-        JSON.parse(JSON.stringify(updatedIndex.sources)),
+        JSON.parse(JSON.stringify(manifest.sources.map((source) => source.id))),
+        ["alpha", "gamma"],
+      );
+      assert.deepStrictEqual(
+        JSON.parse(JSON.stringify(manifest.sources[1])),
+        JSON.parse(JSON.stringify(updatedIndex.sources[0])),
       );
     });
 
     await test("applySharedSourcesManifestToSkillIndex prunes removed source entries", async () => {
-      const nextIndex = applySharedSourcesManifestToSkillIndex(bundledIndex, {
+      const manifest = {
         schemaVersion: 1,
         lastUpdated: new Date().toISOString(),
         updatedBy: "yamapan.agent-resources-ninja",
         sources: [bundledIndex.sources[1]],
-      });
+      };
+      // base が無ければ和集合。alpha はまだ共有していないだけかもしれない
+      assert.deepStrictEqual(
+        JSON.parse(
+          JSON.stringify(
+            applySharedSourcesManifestToSkillIndex(
+              bundledIndex,
+              manifest,
+            ).sources.map((source) => source.id),
+          ),
+        ),
+        ["beta", "alpha"],
+      );
 
+      const nextIndex = applySharedSourcesManifestToSkillIndex(
+        bundledIndex,
+        manifest,
+        { knownSharedSourceIds: ["alpha", "beta"] },
+      );
       assert.deepStrictEqual(
         JSON.parse(
           JSON.stringify(nextIndex.sources.map((source) => source.id)),
@@ -541,39 +569,51 @@ async function run() {
         globalStorageUri: vscodeStub.Uri.file(
           path.join(tempRoot, "remove-source-storage"),
         ),
-        extensionUri: context.extensionUri,
+        extensionUri: vscodeStub.Uri.file(path.join(tempRoot, "no-bundle")),
+      };
+      const stored = {
+        version: "1.0.0",
+        lastUpdated: "2026-06-21",
+        sources: [bundledIndex.sources[0], bundledIndex.sources[1]],
+        skills: [
+          { name: "keep", source: "alpha", path: "keep", categories: [] },
+          { name: "drop", source: "beta", path: "drop", categories: [] },
+        ],
+        categories: [],
+        bundles: [
+          {
+            id: "drop-bundle",
+            name: "Drop Bundle",
+            source: "beta",
+            description: "",
+            skills: ["drop"],
+          },
+        ],
+      };
+      await fs.promises.mkdir(removalContext.globalStorageUri.fsPath, {
+        recursive: true,
+      });
+      await fs.promises.writeFile(
+        path.join(removalContext.globalStorageUri.fsPath, "skill-index.json"),
+        JSON.stringify(stored),
+        "utf8",
+      );
+      vscodeStub.__configBySection.skillNinja = {
+        useSharedSourcesManifest: false,
       };
       const result = await indexUpdaterExports.removeSource(
         removalContext,
-        {
-          version: "1.0.0",
-          lastUpdated: "2026-06-21",
-          sources: [bundledIndex.sources[0], bundledIndex.sources[1]],
-          skills: [
-            { name: "keep", source: "alpha", path: "keep", categories: [] },
-            { name: "drop", source: "beta", path: "drop", categories: [] },
-          ],
-          categories: [],
-          bundles: [
-            {
-              id: "drop-bundle",
-              name: "Drop Bundle",
-              source: "beta",
-              description: "",
-              skills: ["drop"],
-            },
-          ],
-        },
+        stored,
         "beta",
       );
 
       assert.strictEqual(result.removedSkills, 1);
       assert.deepStrictEqual(
-        result.index.sources.map((source) => source.id),
+        Array.from(result.index.sources.map((source) => source.id)),
         ["alpha"],
       );
       assert.deepStrictEqual(
-        result.index.skills.map((skill) => skill.source),
+        Array.from(result.index.skills.map((skill) => skill.source)),
         ["alpha"],
       );
       assert.strictEqual(result.index.bundles, undefined);

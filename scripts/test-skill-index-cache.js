@@ -82,6 +82,12 @@ function makeHarness(root, { sharedManifest, attachChannel = true } = {}) {
         async createDirectory(target) {
           await fs.promises.mkdir(target.fsPath, { recursive: true });
         },
+        async rename(from, to) {
+          await fs.promises.rename(from.fsPath, to.fsPath);
+        },
+        async delete(target) {
+          await fs.promises.rm(target.fsPath, { force: true });
+        },
         async stat(target) {
           counters.stat += 1;
           if (statError) {
@@ -654,6 +660,44 @@ async function main() {
       await assert.rejects(harness.module.loadSkillIndex(harness.context), /write failed/);
       assert.strictEqual(harness.counters.writes, 1, "do not retry a write with bundled-only data");
       assert.strictEqual(fs.readFileSync(target, "utf8"), before);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  await test("saving a rescanned source keeps other windows' changes and does not revive removals", async () => {
+    const root = fs.mkdtempSync(path.join(repoRoot, ".skill-index-cache-"));
+    try {
+      const harness = makeHarness(root);
+      const beta = { ...BASE_INDEX.sources[0], id: "beta", name: "Beta" };
+      const scanned = {
+        ...BASE_INDEX,
+        sources: [BASE_INDEX.sources[0], beta],
+        skills: [
+          { name: "rescanned", source: "alpha", path: "a", categories: [], description: "" },
+          { name: "stale-beta", source: "beta", path: "b", categories: [], description: "" },
+        ],
+      };
+      // 走査中に別ウィンドウが beta を削除し、gamma を追加した
+      const gamma = { ...BASE_INDEX.sources[0], id: "gamma", name: "Gamma" };
+      writeLocal(harness, { ...BASE_INDEX, sources: [BASE_INDEX.sources[0], gamma] });
+
+      const saved = await harness.module.saveSkillIndex(harness.context, scanned, {
+        sourceIds: ["alpha", "beta"],
+      });
+      assert.deepStrictEqual(
+        Array.from(saved.sources.map((source) => source.id)),
+        ["alpha", "gamma"],
+      );
+      assert.deepStrictEqual(
+        Array.from(saved.skills.map((skill) => skill.name)),
+        ["rescanned"],
+      );
+      assert.deepStrictEqual(
+        fs.readdirSync(harness.context.globalStorageUri.fsPath),
+        ["skill-index.json"],
+        "the staging file is renamed into place",
+      );
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

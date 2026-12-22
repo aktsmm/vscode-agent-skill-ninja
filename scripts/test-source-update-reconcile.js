@@ -56,6 +56,9 @@ const vscodeStub = {
       async createDirectory(target) {
         await fs.promises.mkdir(target.fsPath, { recursive: true });
       },
+      async rename(from, to) {
+        await fs.promises.rename(from.fsPath, to.fsPath);
+      },
     },
   },
 };

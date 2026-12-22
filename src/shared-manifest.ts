@@ -31,6 +31,8 @@ export const SHARED_MANIFEST_SCHEMA_VERSION = 1;
 export const SHARED_AGENT_NINJA_DIR_WINDOWS = "agent-ninja";
 export const SHARED_SOURCES_MANIFEST_FILE = "sources.json";
 export const SHARED_SOURCES_MANIFEST_TEMP_FILE = "sources.json.tmp";
+// 共有ストアではなく各拡張の globalStorage に置く。最後に見た source ID と、そこから消えた ID
+export const SHARED_SOURCES_STATE_FILE = "shared-sources-base.json";
 export const SHARED_STORE_LOCK_FILE = "index.lock";
 // 回収は削除ではなく rename なので、遷移先の prefix も sibling との契約に含む
 export const SHARED_STORE_LOCK_RECLAIM_SUFFIX = ".reclaim-";

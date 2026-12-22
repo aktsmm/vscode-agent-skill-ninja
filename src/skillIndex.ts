@@ -9,6 +9,8 @@ import {
   applySharedSourcesManifestToSkillIndex,
   bootstrapSharedSourcesManifest,
   readSharedSourcesManifestResult,
+  readSharedSourceState,
+  recordSharedSourceState,
   syncSharedSourcesManifestFromSources,
 } from "./shared-sources-manifest-store";
 import type { SkillExecutionContext, SkillInvocation } from "./skillInvocation";
@@ -438,7 +440,22 @@ async function readBundledSkillIndex(
   }
 }
 
-async function writeLocalSkillIndex(
+let localIndexWriteCount = 0;
+let localIndexWriteQueue: Promise<unknown> = Promise.resolve();
+
+function writeLocalSkillIndex(
+  context: vscode.ExtensionContext,
+  index: SkillIndex,
+): Promise<void> {
+  // 同じファイルへの rename が並ぶと Windows では失敗するので直列化する
+  const run = localIndexWriteQueue.then(() =>
+    writeLocalSkillIndexNow(context, index),
+  );
+  localIndexWriteQueue = run.catch(() => undefined);
+  return run;
+}
+
+async function writeLocalSkillIndexNow(
   context: vscode.ExtensionContext,
   index: SkillIndex,
 ): Promise<void> {
@@ -447,13 +464,38 @@ async function writeLocalSkillIndex(
     "skill-index.json",
   );
   await vscode.workspace.fs.createDirectory(context.globalStorageUri);
+  // 別ウィンドウが書きかけを読まないように、一時ファイルから rename する
+  const tempPath = vscode.Uri.joinPath(
+    context.globalStorageUri,
+    `skill-index.json.${process.pid}.${Date.now()}.${(localIndexWriteCount += 1)}.tmp`,
+  );
   await vscode.workspace.fs.writeFile(
-    localIndexPath,
+    tempPath,
     Buffer.from(JSON.stringify(index, null, 2), "utf-8"),
   );
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await vscode.workspace.fs.rename(tempPath, localIndexPath, {
+        overwrite: true,
+      });
+      return;
+    } catch (error) {
+      // Windows では他プロセスが読み取り中だと一時的に失敗することがある
+      if (attempt >= 3) {
+        try {
+          await vscode.workspace.fs.delete(tempPath);
+        } catch {
+          // 一時ファイルが残っても index は壊れない
+        }
+        throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100 * attempt));
+    }
+  }
 }
 
 async function loadSharedSourcesIntoSkillIndex(
+  context: vscode.ExtensionContext,
   currentIndex: SkillIndex,
   rejectedSourceIds = new Set<string>(),
   bootstrap = true,
@@ -462,8 +504,10 @@ async function loadSharedSourcesIntoSkillIndex(
     return currentIndex;
   }
 
+  const stateDir = context.globalStorageUri.fsPath;
   const retiredSourceIds = getRetiredSourceIds(currentIndex.retiredSources);
   const result = await readSharedSourcesManifestResult();
+  const state = await readSharedSourceState(stateDir);
   if (result.status === "valid") {
     const merged = normalizeSkillIndex(
       applySharedSourcesManifestToSkillIndex(
@@ -477,9 +521,16 @@ async function loadSharedSourcesIntoSkillIndex(
             rejectedSourceIds,
           ),
         },
-        { retiredSourceIds },
+        {
+          retiredSourceIds,
+          knownSharedSourceIds: [...state.base, ...state.removed],
+          presentSharedSourceIds: result.presentIds,
+        },
       ),
     );
+    if (result.presentIds) {
+      await recordSharedSourceState(stateDir, result.presentIds);
+    }
     return rejectedSourceIds.size
       ? {
           ...merged,
@@ -490,18 +541,29 @@ async function loadSharedSourcesIntoSkillIndex(
       : merged;
   }
 
+  // 削除済みの source は、ファイルが読めない間も同梱 preset から復活させない
+  const visibleIndex = state.removed.size
+    ? {
+        ...currentIndex,
+        sources: currentIndex.sources.filter((source) => !state.removed.has(source.id)),
+        skills: currentIndex.skills.filter((skill) => !state.removed.has(skill.source)),
+        bundles: currentIndex.bundles?.filter((bundle) => !state.removed.has(bundle.source)),
+      }
+    : currentIndex;
+
   // 採用できないだけで中身はある。bootstrap で上書きすると sibling の登録が消える
   if (result.status === "rejected") {
     warnInvalidIndex(
       "Shared sources manifest was rejected; leaving it untouched.",
     );
-    return currentIndex;
+    return visibleIndex;
   }
 
-  if (!bootstrap) return currentIndex;
+  if (!bootstrap) return visibleIndex;
   try {
     await bootstrapSharedSourcesManifest(
-      currentIndex.sources.map((source) => ({ ...source })),
+      visibleIndex.sources.map((source) => ({ ...source })),
+      { stateDir },
     );
   } catch {
     warnInvalidIndex(
@@ -509,7 +571,7 @@ async function loadSharedSourcesIntoSkillIndex(
     );
   }
 
-  return currentIndex;
+  return visibleIndex;
 }
 
 /**
@@ -560,7 +622,7 @@ export async function loadSkillIndex(
     if (missing && bundledIndex) {
       // ローカルにコピー
       await writeLocalSkillIndex(context, bundledIndex);
-      return loadSharedSourcesIntoSkillIndex(bundledIndex);
+      return loadSharedSourcesIntoSkillIndex(context, bundledIndex);
     }
 
     // バンドルされたインデックスもない場合は空のインデックスを返す
@@ -575,7 +637,7 @@ export async function loadSkillIndex(
       categories: [],
     };
     return missing
-      ? loadSharedSourcesIntoSkillIndex(emptyIndex, rejectedSourceIds, false)
+      ? loadSharedSourcesIntoSkillIndex(context, emptyIndex, rejectedSourceIds, false)
       : emptyIndex;
   }
 
@@ -583,7 +645,7 @@ export async function loadSkillIndex(
     ? mergeSkillIndexes(localIndex, bundledIndex)
     : localIndex;
   const sharedMergedIndex = await loadSharedSourcesIntoSkillIndex(
-    mergedIndex, rejectedSourceIds, !localInvalid,
+    context, mergedIndex, rejectedSourceIds, !localInvalid,
   );
   const safeIndex = rejectedSourceIds.size
     ? {
@@ -886,10 +948,89 @@ function shouldPersistMergedIndex(
 /**
  * スキルインデックスを保存する
  */
-export async function saveSkillIndex(
+export interface SkillIndexChange {
+  /** 走査や編集をした source。定義・skills・bundles を保存直前の index へ差し替える */
+  sourceIds?: readonly string[];
+  /** 利用者が追加した source。最新の index に無くても加える */
+  addedSourceIds?: readonly string[];
+  /** 利用者が削除した source */
+  removedSourceIds?: readonly string[];
+}
+
+/**
+ * 別ウィンドウや別拡張の変更を消さないよう、今回変えた source だけを最新 index へ適用する。
+ * 走査中に削除された source は戻さない。
+ */
+export function applySkillIndexChange(
+  latest: SkillIndex,
+  updated: SkillIndex,
+  change: SkillIndexChange,
+): SkillIndex {
+  const removed = new Set(change.removedSourceIds || []);
+  const added = new Set(change.addedSourceIds || []);
+  const latestIds = new Set(latest.sources.map((source) => source.id));
+  const updatedById = new Map(
+    updated.sources.map((source) => [source.id, source]),
+  );
+  const replaced = new Set(
+    [...(change.sourceIds || []), ...added].filter(
+      (id) =>
+        !removed.has(id) &&
+        updatedById.has(id) &&
+        (latestIds.has(id) || added.has(id)),
+    ),
+  );
+  const dropped = new Set([...replaced, ...removed]);
+  const sources = latest.sources
+    .filter((source) => !removed.has(source.id))
+    .map((source) =>
+      replaced.has(source.id) ? updatedById.get(source.id)! : source,
+    )
+    .concat(
+      [...replaced]
+        .filter((id) => !latestIds.has(id))
+        .map((id) => updatedById.get(id)!),
+    );
+  const bundles = [
+    ...(latest.bundles || []).filter((bundle) => !dropped.has(bundle.source)),
+    ...(updated.bundles || []).filter((bundle) => replaced.has(bundle.source)),
+  ];
+
+  return {
+    ...latest,
+    lastScannedAt:
+      [latest.lastScannedAt, updated.lastScannedAt]
+        .filter((value): value is string => Boolean(value))
+        .sort()
+        .at(-1),
+    sources,
+    skills: [
+      ...latest.skills.filter((skill) => !dropped.has(skill.source)),
+      ...updated.skills.filter((skill) => replaced.has(skill.source)),
+    ],
+    bundles: bundles.length > 0 ? bundles : undefined,
+  };
+}
+
+let indexSaveQueue: Promise<unknown> = Promise.resolve();
+
+export function saveSkillIndex(
   context: vscode.ExtensionContext,
   index: SkillIndex,
-): Promise<void> {
+  change?: SkillIndexChange,
+): Promise<SkillIndex> {
+  const run = indexSaveQueue.then(() =>
+    saveSkillIndexNow(context, index, change),
+  );
+  indexSaveQueue = run.catch(() => undefined);
+  return run;
+}
+
+async function saveSkillIndexNow(
+  context: vscode.ExtensionContext,
+  index: SkillIndex,
+  change?: SkillIndexChange,
+): Promise<SkillIndex> {
   const localIndexPath = vscode.Uri.joinPath(context.globalStorageUri, "skill-index.json");
   let content: Uint8Array | undefined;
   try {
@@ -923,16 +1064,24 @@ export async function saveSkillIndex(
       }
     }
   }
-  await writeLocalSkillIndex(context, index);
+  // 走査の間に他で保存された内容を、古い一覧で上書きしない
+  const next = change
+    ? applySkillIndexChange(await loadSkillIndex(context), index, change)
+    : index;
+  await writeLocalSkillIndex(context, next);
 
   if (!getConfiguredUseSharedSourcesManifest()) {
-    return;
+    return next;
   }
 
   try {
     const outcome = await syncSharedSourcesManifestFromSources(
-      index.sources.map((source) => ({ ...source })),
-      { preservedIds: getRetiredSourceIds(index.retiredSources) },
+      next.sources.map((source) => ({ ...source })),
+      {
+        stateDir: context.globalStorageUri.fsPath,
+        addedIds: change?.addedSourceIds,
+        removedIds: change?.removedSourceIds,
+      },
     );
     if (outcome === "refused") {
       console.warn(
@@ -945,6 +1094,7 @@ export async function saveSkillIndex(
       error,
     );
   }
+  return next;
 }
 
 // デフォルトブランチのキャッシュ（リポジトリURL → ブランチ名）

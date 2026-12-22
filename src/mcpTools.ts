@@ -2398,7 +2398,9 @@ ${localizeMcpText("Try searching for the skill first with skillNinja_search.", "
 
       if (updated) {
         // インデックスを保存
-        await saveSkillIndex(requireExtContext(), index);
+        await saveSkillIndex(requireExtContext(), index, {
+          sourceIds: [skill.source],
+        });
       }
 
       const summaryTable = renderMarkdownTable(
