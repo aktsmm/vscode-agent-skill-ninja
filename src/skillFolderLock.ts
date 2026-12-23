@@ -193,10 +193,12 @@ export async function writeSharedRecoveryMarker(
 }
 
 /**
- * 自分の目印だけを消す。読めない・消せないときは投げて、呼び出し側の復旧記録を残す
+ * 自分の目印だけを消す。backupPath を渡せばその処理の目印に限る。
+ * 読めない・消せないときは投げて、呼び出し側の復旧記録を残す
  */
 export async function removeSharedRecoveryMarker(
   target: string,
+  backupPath?: string,
 ): Promise<void> {
   const { key } = await skillFolderKey(target);
   const filePath = path.join(
@@ -210,7 +212,12 @@ export async function removeSharedRecoveryMarker(
       return;
     }
     if (marker !== "unreadable") {
-      if (marker.extensionId === EXTENSION_ID) {
+      if (
+        marker.extensionId === EXTENSION_ID &&
+        (backupPath === undefined ||
+          comparable(path.resolve(marker.backupPath)) ===
+            comparable(path.resolve(backupPath)))
+      ) {
         await fs.rm(filePath, { force: true, maxRetries: 3, retryDelay: 100 });
       }
       return;

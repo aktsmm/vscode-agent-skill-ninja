@@ -1948,14 +1948,17 @@ export async function reinstallSkillStaged(
     ): Promise<SkillInstallResult> => {
       // 承認した後に変わった、または編集中のコピーは置き換えない
       const assertUnchanged = async () => {
+        const unchanged =
+          (await snapshotSkillForReinstall(destination.fsPath)) === approved;
+        // 走査中の取り消しや入力も拾えるように、同期の確認は走査の後にする
         throwIfCancelled();
         if (
+          !unchanged ||
           (vscode.workspace.textDocuments ?? []).some(
             (document) =>
               document.isDirty &&
               isOpenedInside(destination.fsPath, document.uri.fsPath),
-          ) ||
-          (await snapshotSkillForReinstall(destination.fsPath)) !== approved
+          )
         ) {
           throw new SkillUpdateConflictError();
         }

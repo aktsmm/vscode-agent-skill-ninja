@@ -92,6 +92,24 @@ export function registerSkillRecoveryCommand(
       `${messages.recoveryTransactionLabel()}: ${record.transactionPath}`,
     );
     channel.show(true);
+    // 別の window が先に解決した古い確認では、何も変えない
+    const applyUnderLock = (mutate: () => Promise<void>) =>
+      withSkillFolderLock(
+        record.targetPath,
+        async (lease) => {
+          const current = (await listSkillUpdateRecoveries(context)).some(
+            (candidate) => candidate.id === record.id,
+          );
+          if (!current) {
+            throw new Error("The recovery record was already resolved");
+          }
+          await lease.assertStillOwned();
+          await mutate();
+        },
+        { resolvingOwnRecovery: true },
+      );
+    const removeMarker = () =>
+      removeSharedRecoveryMarker(record.targetPath, record.backupPath);
     try {
       if (isSkillUpdateRecoveryInUse(record)) {
         throw new SkillUpdateRecoveryInUseError();
@@ -110,22 +128,16 @@ export function registerSkillRecoveryCommand(
         if (choice !== restore && choice !== forget) {
           return;
         }
-        await withSkillFolderLock(
-          record.targetPath,
-          async (lease) => {
-            await lease.assertStillOwned();
-            if (choice === restore) {
-              // 戻せなければ目印を残し、もう一方の拡張が書かないようにする
-              await restoreSkillUpdateBackup(context, record);
-              await removeSharedRecoveryMarker(record.targetPath);
-            } else {
-              // 記録だけを解除するので、目印を先に消す
-              await removeSharedRecoveryMarker(record.targetPath);
-              await discardSkillUpdateRecovery(context, record);
-            }
-          },
-          { resolvingOwnRecovery: true },
-        );
+        await applyUnderLock(async () => {
+          if (choice === restore) {
+            // 戻す→目印を消す→記録を消す の順にし、どこで失敗しても解決し直せる
+            await restoreSkillUpdateBackup(context, record, removeMarker);
+          } else {
+            // 記録だけを解除するので、目印を先に消す
+            await removeMarker();
+            await discardSkillUpdateRecovery(context, record);
+          }
+        });
         await clearNotice(context);
         void vscode.window.showInformationMessage(
           choice === restore
@@ -143,8 +155,10 @@ export function registerSkillRecoveryCommand(
       if (choice !== action) {
         return;
       }
-      await removeSharedRecoveryMarker(record.targetPath);
-      await resolveSkillUpdateRecovery(context, record);
+      await applyUnderLock(async () => {
+        await removeMarker();
+        await resolveSkillUpdateRecovery(context, record);
+      });
       await clearNotice(context);
       void vscode.window.showInformationMessage(messages.recoveryResolved());
     } catch (error) {

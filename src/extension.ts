@@ -560,8 +560,7 @@ async function installBulkItem(
       item.approvedSnapshot ??= await snapshotSkillForReinstall(
         installedDir,
       ).catch(() => "unreadable");
-    }
-    // 取得元に届かない・配布元から消えたなら、取得せずに古いコピーを残す
+    }    // 取得元に届かない・配布元から消えたなら、取得せずに古いコピーを残す
     if (item.uninstallRelativePath && resolveSourceRevision) {
       const index = await loadSkillIndex(context);
       const target = await resolveSkillDownloadTarget(
@@ -700,6 +699,17 @@ async function runBulkInstall(
   }
 
   try {
+    // 後の項目や再試行でも、開始時の内容だけを置き換える。読めなければ置き換えない
+    for (const item of items) {
+      if (item.uninstallRelativePath) {
+        item.approvedSnapshot ??= await snapshotSkillForReinstall(
+          resolveManagedSkillDirUri(
+            item.root.rootUri,
+            item.uninstallRelativePath,
+          ).fsPath,
+        ).catch(() => "unreadable");
+      }
+    }
     const resolveSourceRevision = createSkillRevisionResolver(
       await getGitHubToken(),
       abortController.signal,

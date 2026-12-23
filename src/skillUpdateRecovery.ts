@@ -427,6 +427,8 @@ export async function canRestoreSkillUpdateBackup(
 export async function restoreSkillUpdateBackup(
   context: RecoveryContext,
   record: SkillUpdateRecoveryRecord,
+  /** 戻した後、記録を消す前に呼ぶ。投げれば記録を残す */
+  beforeFinish?: () => Promise<void>,
 ): Promise<void> {
   if (isSkillUpdateRecoveryInUse(record)) {
     throw new SkillUpdateRecoveryInUseError();
@@ -446,6 +448,7 @@ export async function restoreSkillUpdateBackup(
   }
   await fs.mkdir(path.dirname(record.targetPath), { recursive: true });
   await fs.rename(record.backupPath, record.targetPath);
+  await beforeFinish?.();
   await finishSkillUpdateRecovery(context, record);
   // 空になった作業フォルダだけを消す。中身があれば残す
   for (const directory of [
