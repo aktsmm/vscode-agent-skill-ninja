@@ -20,7 +20,7 @@ export interface SkillUpdateRecoveryRecord {
 
 const activeRecords = new Set<string>();
 const RECORD_FILE = "record.json";
-const RECORD_DIRECTORY = "skill-update-recovery-v1";
+export const SKILL_RECOVERY_RECORD_DIRECTORY = "skill-update-recovery-v1";
 const MAX_RECORD_BYTES = 16 * 1024;
 const MAX_RECORDS = 4096;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -108,7 +108,7 @@ export function getSkillRecoveryDirectory(context: RecoveryContext): string {
   ) {
     throw new SkillUpdateRecoveryStoreError();
   }
-  return path.join(storage.fsPath, RECORD_DIRECTORY);
+  return path.join(storage.fsPath, SKILL_RECOVERY_RECORD_DIRECTORY);
 }
 
 function validRecord(

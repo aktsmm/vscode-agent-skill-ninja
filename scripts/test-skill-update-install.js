@@ -115,6 +115,7 @@ function harness(existingTemporary) {
     },
     async writeFile(target, bytes) {
       await fs.promises.writeFile(target.fsPath, bytes);
+      await state.writeHook?.(target);
     },
     async readDirectory(target) {
       return (
@@ -1435,6 +1436,28 @@ async function main() {
     assertUntouched();
     fs.rmSync(path.join(env.destination, "later.txt"));
 
+    // 引き継いだ後に保存された説明は、置き換えずに残す
+    const metaFile = path.join(env.destination, ".skill-meta.json");
+    env.state.writeHook = (target) => {
+      if (
+        target.fsPath.includes(`stage${path.sep}`) &&
+        target.fsPath.endsWith(".skill-meta.json") &&
+        fs.readFileSync(target.fsPath, "utf8").includes("my custom text")
+      ) {
+        fs.writeFileSync(
+          metaFile,
+          JSON.stringify({ ...env.meta, customWhenToUse: "saved during swap" }),
+        );
+      }
+    };
+    await assert.rejects(
+      reinstall(),
+      (error) => error.constructor.name === "SkillUpdateConflictError",
+    );
+    env.state.writeHook = undefined;
+    assert.match(fs.readFileSync(metaFile, "utf8"), /saved during swap/);
+    fs.writeFileSync(metaFile, JSON.stringify(env.meta));
+    assertUntouched();
     // 配置できなければ、新しい版を復旧記録に残して確認コマンドで置けるようにする
     env.state.afterDeleteHook = (target) => {
       if (target.fsPath === env.destination) {

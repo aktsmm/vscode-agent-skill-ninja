@@ -1946,10 +1946,25 @@ export async function reinstallSkillStaged(
     const place = async (
       assertOwned: () => Promise<void>,
     ): Promise<SkillInstallResult> => {
+      // 引き継いだ後に「使いどころ」などが保存されたら、置き換えない
+      const readMeta = () =>
+        vscode.workspace.fs
+          .readFile(vscode.Uri.joinPath(destination, SKILL_META_FILE_NAME))
+          .then(
+            (bytes) => Buffer.from(bytes).toString("utf-8"),
+            (error) => {
+              if (isFileNotFoundError(error)) {
+                return "";
+              }
+              throw error;
+            },
+          );
+      let copiedMeta: string | undefined;
       // 承認した後に変わった、または編集中のコピーは置き換えない
       const assertUnchanged = async () => {
         const unchanged =
-          (await snapshotSkillForReinstall(destination.fsPath)) === approved;
+          (await snapshotSkillForReinstall(destination.fsPath)) === approved &&
+          (copiedMeta === undefined || (await readMeta()) === copiedMeta);
         // 走査中の取り消しや入力も拾えるように、同期の確認は走査の後にする
         throwIfCancelled();
         if (
@@ -1964,15 +1979,10 @@ export async function reinstallSkillStaged(
         }
       };
       await assertUnchanged();
+      copiedMeta = await readMeta();
       let previous: Partial<SkillMeta> = {};
       try {
-        previous = JSON.parse(
-          Buffer.from(
-            await vscode.workspace.fs.readFile(
-              vscode.Uri.joinPath(destination, SKILL_META_FILE_NAME),
-            ),
-          ).toString("utf-8"),
-        ) as SkillMeta;
+        previous = JSON.parse(copiedMeta) as SkillMeta;
       } catch {
         // メタデータが読めない壊れたコピーは、引き継ぐものが無い
       }

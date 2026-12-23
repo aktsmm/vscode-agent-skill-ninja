@@ -93,6 +93,7 @@ import {
 } from "./skillUpdates";
 import {
   assertNoSkillUpdateRecovery,
+  SKILL_RECOVERY_RECORD_DIRECTORY,
   SkillUpdateRecoveryStoreError,
 } from "./skillUpdateRecovery";
 import {
@@ -7304,9 +7305,18 @@ Add examples here
       ) {
         const globalStoragePath = context.globalStorageUri.fsPath;
         try {
-          await vscode.workspace.fs.delete(vscode.Uri.file(globalStoragePath), {
-            recursive: true,
-          });
+          const storage = vscode.Uri.file(globalStoragePath);
+          // 中断した更新の記録は残す。消すと共有の目印だけが残り、書けなくなる
+          for (const [name] of await vscode.workspace.fs.readDirectory(
+            storage,
+          )) {
+            if (name !== SKILL_RECOVERY_RECORD_DIRECTORY) {
+              await vscode.workspace.fs.delete(
+                vscode.Uri.joinPath(storage, name),
+                { recursive: true },
+              );
+            }
+          }
         } catch {
           // フォルダが存在しない場合は無視
         }
