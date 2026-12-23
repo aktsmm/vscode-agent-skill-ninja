@@ -1670,7 +1670,7 @@ test("README files document root inline maintenance actions and renamed labels",
       "Regenerate Skill Output / Create / Refresh View / Settings",
     ),
   );
-  assert.ok(readme.includes("Update Changed Skills in This Root"));
+  assert.ok(readme.includes("Update Changed Only"));
   assert.ok(readme.includes("disabled for future reinstall checks"));
   assert.ok(
     readme.includes("Legacy `source: unknown` skills without a `remotePath`"),
@@ -1682,7 +1682,7 @@ test("README files document root inline maintenance actions and renamed labels",
       "スキル出力 / スキル出力を再生成 / 新規作成 / ビューを更新 / 設定",
     ),
   );
-  assert.ok(readmeJa.includes("このルートの変更されたスキルを更新"));
+  assert.ok(readmeJa.includes("変わった分だけ更新"));
   assert.ok(readmeJa.includes("今後確認しない"));
   assert.ok(readmeJa.includes("`source: unknown` かつ `remotePath` が無い"));
   assert.ok(readmeJa.includes("Agent Skills Ninja: スキル出力を再生成"));
