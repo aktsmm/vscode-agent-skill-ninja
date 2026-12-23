@@ -110,6 +110,13 @@ function loadModule(fsImpl = new FsBackedFs(), textDocuments = [], managedRoots 
           getSourceBranch: async () => "main",
         };
       }
+      if (request === "./skillFolderLock") {
+        return {
+          withSkillFolderLock: async (_target, task) => task(),
+          removeSharedRecoveryMarker: async () => {},
+          writeSharedRecoveryMarker: async () => "",
+        };
+      }
       if (request === "./i18n") {
         return { isJapanese: () => false };
       }

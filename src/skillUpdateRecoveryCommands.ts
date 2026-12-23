@@ -14,6 +14,10 @@ import {
   SkillUpdateRecoveryTargetMissingError,
   type SkillUpdateRecoveryRecord,
 } from "./skillUpdateRecovery";
+import {
+  removeSharedRecoveryMarker,
+  withSkillFolderLock,
+} from "./skillFolderLock";
 
 const RECOVERY_NOTICE_KEY = "skillNinja.recoveryNoticeFingerprint";
 const REVIEW_COMMAND = "skillNinja.reviewInterruptedUpdates";
@@ -106,11 +110,18 @@ export function registerSkillRecoveryCommand(
         if (choice !== restore && choice !== forget) {
           return;
         }
-        if (choice === restore) {
-          await restoreSkillUpdateBackup(context, record);
-        } else {
-          await discardSkillUpdateRecovery(context, record);
-        }
+        await withSkillFolderLock(
+          record.targetPath,
+          async () => {
+            if (choice === restore) {
+              await restoreSkillUpdateBackup(context, record);
+            } else {
+              await discardSkillUpdateRecovery(context, record);
+            }
+            await removeSharedRecoveryMarker(record.targetPath);
+          },
+          { resolvingOwnRecovery: true },
+        );
         await clearNotice(context);
         void vscode.window.showInformationMessage(
           choice === restore
@@ -129,6 +140,7 @@ export function registerSkillRecoveryCommand(
         return;
       }
       await resolveSkillUpdateRecovery(context, record);
+      await removeSharedRecoveryMarker(record.targetPath);
       await clearNotice(context);
       void vscode.window.showInformationMessage(messages.recoveryResolved());
     } catch (error) {

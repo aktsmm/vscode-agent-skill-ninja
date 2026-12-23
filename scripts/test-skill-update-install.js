@@ -8,6 +8,15 @@ const { fork, spawnSync } = require("node:child_process");
 const { createHash } = require("node:crypto");
 const ts = require("typescript");
 
+// 共有ロックは実体を使うので、実際の %APPDATA% や HOME を書かない
+const isolatedHome = fs.mkdtempSync(path.join(os.tmpdir(), "skill-ninja-home-"));
+process.env.APPDATA = path.join(isolatedHome, "appdata");
+process.env.HOME = isolatedHome;
+process.env.USERPROFILE = isolatedHome;
+process.on("exit", () =>
+  fs.rmSync(isolatedHome, { recursive: true, force: true }),
+);
+
 const sourceRoot = path.join(__dirname, "../src");
 const sha = "a".repeat(40);
 const revision = {
@@ -310,6 +319,10 @@ function harness(existingTemporary) {
         URL,
         URLSearchParams,
         AbortController,
+        setTimeout,
+        clearTimeout,
+        setInterval,
+        clearInterval,
         console: { log() {}, warn() {}, error() {} },
       },
       { filename: file },

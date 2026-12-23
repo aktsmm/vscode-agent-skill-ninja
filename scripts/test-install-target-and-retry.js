@@ -313,6 +313,13 @@ function loadInstaller({
           getSourceBranch: async (source) => source.branch || "main",
         };
       }
+      if (request === "./skillFolderLock") {
+        return {
+          withSkillFolderLock: async (_target, task) => task(),
+          removeSharedRecoveryMarker: async () => {},
+          writeSharedRecoveryMarker: async () => "",
+        };
+      }
       if (request === "./i18n") {
         return {
           isJapanese: () => false,

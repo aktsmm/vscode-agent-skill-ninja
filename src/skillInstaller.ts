@@ -71,6 +71,11 @@ import {
 } from "./skillUpdateRecovery";
 
 export { SkillUpdateRecoveryRequiredError } from "./skillUpdateRecovery";
+import {
+  removeSharedRecoveryMarker,
+  withSkillFolderLock,
+  writeSharedRecoveryMarker,
+} from "./skillFolderLock";
 
 function normalizeNewlines(text: string): string {
   return text.replace(/\r\n/g, "\n");
@@ -1555,6 +1560,7 @@ export async function installSkillUpdate(
           remotePath,
         },
         sourceRevision: revision,
+        staging: true,
       },
     );
     checkCancelled();
@@ -1640,114 +1646,131 @@ export async function installSkillUpdate(
       staged.fsPath,
       checkCancelled,
     );
-    if ((await contentSnapshot(destination.fsPath)) !== baseline) {
-      throw new SkillUpdateConflictError();
-    }
-    assertNoUnsavedEdits();
-    checkCancelled();
-    recovery = await beginSkillUpdateRecovery(
-      context,
-      root.rootUri.fsPath,
-      destination.fsPath,
-      transaction.fsPath,
-      scannedRoots,
-    );
-    const finishRecovery = async () => {
-      if (!recovery) {
-        throw new Error("Missing skill update recovery record");
-      }
-      try {
-        await finishSkillUpdateRecovery(context, recovery);
-        recovery = undefined;
-      } catch {
-        retainBackup = true;
-        throw new SkillUpdateRecoveryRequiredError(backup.fsPath);
-      }
-    };
-    try {
-      await vscode.workspace.fs.rename(destination, backup, {
-        overwrite: false,
-      });
-    } catch (error) {
-      await finishRecovery();
-      // rename は途中で止まらないので、ここで失敗しても元のフォルダはそのまま残る
-      throw new Error(
-        `Skill update could not start: the installed folder could not be moved aside (it may be open in another application or locked). The installed version was not changed. (${error instanceof Error ? error.message : String(error)})`,
-      );
-    }
-    let placed = false;
-    try {
-      checkCancelled();
-      if ((await contentSnapshot(backup.fsPath)) !== baseline) {
-        throw new SkillUpdateConflictError();
-      }
-      // 直前の読取後にメタデータが変わっていれば、変更を保持して元へ戻す
-      let movedMetadata: Buffer | undefined;
-      try {
-        movedMetadata = Buffer.from(
-          await vscode.workspace.fs.readFile(
-            vscode.Uri.joinPath(backup, SKILL_META_FILE_NAME),
-          ),
-        );
-      } catch (error) {
-        if (!isFileNotFoundError(error)) throw error;
-      }
-      if (
-        merged === undefined
-          ? movedMetadata !== undefined
-          : movedMetadata === undefined || !merged.equals(movedMetadata)
-      ) {
+    // 取得と検証はここまで。入れ替えの間だけ共有ロックを持つ
+    const swap = async (backup: vscode.Uri): Promise<SkillInstallResult> => {
+      if ((await contentSnapshot(destination.fsPath)) !== baseline) {
         throw new SkillUpdateConflictError();
       }
       assertNoUnsavedEdits();
-      assertContained(destination);
-      await vscode.workspace.fs.rename(staged, destination, {
-        overwrite: false,
-      });
-      placed = true;
-      if (
-        (await snapshotSkillDirectory(destination.fsPath, checkCancelled)) !==
-        stagedSnapshot
-      ) {
-        throw new SkillUpdateConflictError();
-      }
-    } catch (error) {
-      try {
-        assertContained(backup);
-        assertContained(destination);
-        if (placed) {
-          if (
-            (await snapshotSkillDirectory(destination.fsPath, () => {})) !==
-            stagedSnapshot
-          ) {
-            throw new SkillUpdateConflictError();
-          }
-          await vscode.workspace.fs.rename(destination, staged, {
-            overwrite: false,
-          });
+      checkCancelled();
+      recovery = await beginSkillUpdateRecovery(
+        context,
+        root.rootUri.fsPath,
+        destination.fsPath,
+        transaction!.fsPath,
+        scannedRoots,
+      );
+      const finishRecovery = async () => {
+        if (!recovery) {
+          throw new Error("Missing skill update recovery record");
         }
-        await vscode.workspace.fs.rename(backup, destination, {
-          overwrite: false,
-        });
-      } catch {
-        retainBackup = true;
-        throw new SkillUpdateRecoveryRequiredError(backup.fsPath);
-      }
-      await finishRecovery();
-      if (
-        error instanceof SkillUpdateConflictError ||
-        (error instanceof Error && error.name === "AbortError")
-      ) {
+        try {
+          await finishSkillUpdateRecovery(context, recovery);
+          recovery = undefined;
+        } catch {
+          retainBackup = true;
+          throw new SkillUpdateRecoveryRequiredError(backup.fsPath);
+        }
+        await removeSharedRecoveryMarker(destination.fsPath).catch(() =>
+          console.warn(
+            "[Skill Ninja] Failed to clear a shared recovery marker",
+          ),
+        );
+      };
+      try {
+        await writeSharedRecoveryMarker(destination.fsPath, backup.fsPath);
+      } catch (error) {
+        await finishRecovery();
         throw error;
       }
-      throw new Error("Skill update switch failed; the original was restored");
-    }
-    await finishRecovery();
-    return {
-      ...result,
-      installedRoot: root.rootUri.fsPath,
-      installedPath: relativePath,
+      try {
+        await vscode.workspace.fs.rename(destination, backup, {
+          overwrite: false,
+        });
+      } catch (error) {
+        await finishRecovery();
+        // rename は途中で止まらないので、ここで失敗しても元のフォルダはそのまま残る
+        throw new Error(
+          `Skill update could not start: the installed folder could not be moved aside (it may be open in another application or locked). The installed version was not changed. (${error instanceof Error ? error.message : String(error)})`,
+        );
+      }
+      let placed = false;
+      try {
+        checkCancelled();
+        if ((await contentSnapshot(backup.fsPath)) !== baseline) {
+          throw new SkillUpdateConflictError();
+        }
+        // 直前の読取後にメタデータが変わっていれば、変更を保持して元へ戻す
+        let movedMetadata: Buffer | undefined;
+        try {
+          movedMetadata = Buffer.from(
+            await vscode.workspace.fs.readFile(
+              vscode.Uri.joinPath(backup, SKILL_META_FILE_NAME),
+            ),
+          );
+        } catch (error) {
+          if (!isFileNotFoundError(error)) throw error;
+        }
+        if (
+          merged === undefined
+            ? movedMetadata !== undefined
+            : movedMetadata === undefined || !merged.equals(movedMetadata)
+        ) {
+          throw new SkillUpdateConflictError();
+        }
+        assertNoUnsavedEdits();
+        assertContained(destination);
+        await vscode.workspace.fs.rename(staged, destination, {
+          overwrite: false,
+        });
+        placed = true;
+        if (
+          (await snapshotSkillDirectory(destination.fsPath, checkCancelled)) !==
+          stagedSnapshot
+        ) {
+          throw new SkillUpdateConflictError();
+        }
+      } catch (error) {
+        try {
+          assertContained(backup);
+          assertContained(destination);
+          if (placed) {
+            if (
+              (await snapshotSkillDirectory(destination.fsPath, () => {})) !==
+              stagedSnapshot
+            ) {
+              throw new SkillUpdateConflictError();
+            }
+            await vscode.workspace.fs.rename(destination, staged, {
+              overwrite: false,
+            });
+          }
+          await vscode.workspace.fs.rename(backup, destination, {
+            overwrite: false,
+          });
+        } catch {
+          retainBackup = true;
+          throw new SkillUpdateRecoveryRequiredError(backup.fsPath);
+        }
+        await finishRecovery();
+        if (
+          error instanceof SkillUpdateConflictError ||
+          (error instanceof Error && error.name === "AbortError")
+        ) {
+          throw error;
+        }
+        throw new Error(
+          "Skill update switch failed; the original was restored",
+        );
+      }
+      await finishRecovery();
+      return {
+        ...result,
+        installedRoot: root.rootUri.fsPath,
+        installedPath: relativePath,
+      };
     };
+    return await withSkillFolderLock(destination.fsPath, () => swap(backup));
   } finally {
     if (recovery) {
       retainBackup = true;
@@ -1775,6 +1798,8 @@ type SkillInstallOptions = {
   downloadTarget?: SkillDownloadTarget;
   sourceRevision?: SkillSourceRevision;
   resolveSourceRevision?: ReturnType<typeof createSkillRevisionResolver>;
+  /** 作業フォルダへの取得。入れ替える側でロックする */
+  staging?: boolean;
 };
 
 export class SkillTargetOccupiedError extends Error {}
@@ -1790,13 +1815,11 @@ export async function installSkill(
   const target = vscode.Uri.joinPath(root, resolveSkillFolderName(skill));
   const releaseWrite = await acquireSkillWrite(target.fsPath);
   try {
-    return await installSkillCore(
-      skill,
-      workspaceUri,
-      context,
-      targetRoot,
-      options,
-    );
+    const install = () =>
+      installSkillCore(skill, workspaceUri, context, targetRoot, options);
+    return options?.staging || root.scheme !== "file"
+      ? await install()
+      : await withSkillFolderLock(target.fsPath, install);
   } finally {
     releaseWrite();
   }
@@ -1839,7 +1862,7 @@ export async function restoreSkill(
       workspaceUri,
       context,
       { ...root, rootUri: transaction, rootPath: transaction.fsPath },
-      { ...pinned, interactive: false, allowRetry: false },
+      { ...pinned, interactive: false, allowRetry: false, staging: true },
     );
     if (result.status !== "ok") {
       throw new SkillInstallIncompleteError(
@@ -1876,18 +1899,20 @@ export async function restoreSkill(
       );
     }
     // 中身のあるフォルダへの rename は失敗するので、後から作られたコピーは残る
-    await assertNoSkillUpdateRecovery(context, destination.fsPath);
-    if (await occupied()) {
-      throw new SkillTargetOccupiedError(destination.fsPath);
-    }
-    try {
-      await fs.rename(staged.fsPath, destination.fsPath);
-    } catch (error) {
+    await withSkillFolderLock(destination.fsPath, async () => {
+      await assertNoSkillUpdateRecovery(context, destination.fsPath);
       if (await occupied()) {
         throw new SkillTargetOccupiedError(destination.fsPath);
       }
-      throw error;
-    }
+      try {
+        await fs.rename(staged.fsPath, destination.fsPath);
+      } catch (error) {
+        if (await occupied()) {
+          throw new SkillTargetOccupiedError(destination.fsPath);
+        }
+        throw error;
+      }
+    });
   } finally {
     // 後片付けの失敗で、復元の成功や書き込みの解放を取り消さない
     await fs
@@ -2625,11 +2650,15 @@ export async function uninstallSkillByPath(
     throw new Error(messages.skillWriteBusy());
   }
   try {
-    await deleteSkillDirectory(basePath, skillPath, {
-      useTrash: options.useTrash ?? true,
+    await withSkillFolderLock(skillPath.fsPath, async () => {
+      try {
+        await deleteSkillDirectory(basePath, skillPath, {
+          useTrash: options.useTrash ?? true,
+        });
+      } catch (error) {
+        throw new Error(`Failed to delete skill directory: ${error}`);
+      }
     });
-  } catch (error) {
-    throw new Error(`Failed to delete skill directory: ${error}`);
   } finally {
     releaseWrite();
   }

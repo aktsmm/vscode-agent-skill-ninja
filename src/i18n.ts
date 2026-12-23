@@ -244,6 +244,8 @@ const jaMessages = {
   uninstallChanged: "確認中に内容が変わったため残しました",
   skillWriteBusy:
     "このスキルは別の操作で書き換え中です。終わってからもう一度実行してください。",
+  skillRecoveryPending:
+    "中断したスキル更新が残っています（{0}）。バックアップ: {1}。その拡張の「中断したスキル更新の復旧を確認」で解決してから実行してください。",
   restoreOccupied:
     "「{0}」の場所には別のコピーがあるため、再インストールしませんでした。",
   uninstallReasonEdited:
@@ -775,6 +777,8 @@ const enMessages: MessageDictionary = {
   uninstallChanged: "Kept because it changed during the check",
   skillWriteBusy:
     "This skill is being changed by another operation. Try again when it finishes.",
+  skillRecoveryPending:
+    "An interrupted skill update is pending ({0}). Backup: {1}. Resolve it with that extension's interrupted-update review, then try again.",
   restoreOccupied:
     "Not reinstalled: another copy of \"{0}\" is already there.",
   uninstallReasonEdited:
@@ -1621,6 +1625,8 @@ export const messages = {
   uninstallNested: (names: string) => localize("uninstallNested", names),
   uninstallChanged: () => localize("uninstallChanged"),
   skillWriteBusy: () => localize("skillWriteBusy"),
+  skillRecoveryPending: (extension: string, backup: string) =>
+    localize("skillRecoveryPending", extension, backup),
   restoreOccupied: (name: string) => localize("restoreOccupied", name),
   uninstallReasonEdited: (name: string) =>
     localize("uninstallReasonEdited", name),

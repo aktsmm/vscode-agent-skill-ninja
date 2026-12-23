@@ -17,6 +17,18 @@ const path = require("path");
 
 const SCRIPTS_DIR = __dirname;
 
+// テストが実際の共有ストア（%APPDATA%\agent-ninja や ~/.agent-ninja）を書かないようにする
+const ISOLATED_HOME = fs.mkdtempSync(path.join(os.tmpdir(), "skill-ninja-home-"));
+const TEST_ENV = {
+  ...process.env,
+  APPDATA: path.join(ISOLATED_HOME, "appdata"),
+  HOME: ISOLATED_HOME,
+  USERPROFILE: ISOLATED_HOME,
+};
+process.on("exit", () =>
+  fs.rmSync(ISOLATED_HOME, { recursive: true, force: true }),
+);
+
 // 1 本のテストが固まっても集計まで進めるための上限
 const PER_TEST_TIMEOUT_MS = 10 * 60 * 1000;
 
@@ -51,7 +63,7 @@ function runScript(script) {
   return new Promise((resolve) => {
     const startedAt = Date.now();
     const child = spawn(process.execPath, [path.join(SCRIPTS_DIR, script)], {
-      env: process.env,
+      env: TEST_ENV,
       stdio: ["ignore", "pipe", "pipe"],
     });
 

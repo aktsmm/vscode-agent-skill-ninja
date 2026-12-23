@@ -22,6 +22,8 @@ export interface SharedStoreLockPayload {
   acquiredAt: string;
   extensionId: string;
   generation: string;
+  /** スキルフォルダのロックだけが持つ、保護している場所 */
+  targetPath?: string;
 }
 
 /**
@@ -123,6 +125,9 @@ function normalizeLockPayload(
     extensionId: candidate.extensionId,
     generation:
       typeof candidate.generation === "string" ? candidate.generation : "",
+    ...(typeof candidate.targetPath === "string"
+      ? { targetPath: candidate.targetPath }
+      : {}),
   };
 }
 
@@ -132,13 +137,16 @@ interface SharedStoreLockState {
   mtimeMs?: number;
 }
 
-async function readLockState(lockPath: string): Promise<SharedStoreLockState> {
+async function readLockState(
+  lockPath: string,
+  maxBytes = SHARED_STORE_LOCK_MAX_BYTES,
+): Promise<SharedStoreLockState> {
   let handle: fs.FileHandle | undefined;
   try {
     // stat と read を同じ handle で行う。別々に開くと、間に差し替えて上限を迂回できる
     handle = await fs.open(lockPath, "r");
     const stats = await handle.stat();
-    if (stats.size > SHARED_STORE_LOCK_MAX_BYTES) {
+    if (stats.size > maxBytes) {
       return { exists: true, mtimeMs: stats.mtimeMs };
     }
 
@@ -165,8 +173,25 @@ async function readLockState(lockPath: string): Promise<SharedStoreLockState> {
 
 async function readLockPayload(
   lockPath: string,
+  maxBytes?: number,
 ): Promise<SharedStoreLockPayload | undefined> {
-  return (await readLockState(lockPath)).payload;
+  return (await readLockState(lockPath, maxBytes)).payload;
+}
+
+/** 他の処理が保持中のロック。古くて回収できるものは無いとみなす */
+export async function readActiveLock(
+  lockPath: string,
+  maxBytes: number,
+): Promise<SharedStoreLockPayload | undefined> {
+  const { payload } = await readLockState(lockPath, maxBytes);
+  if (!payload) {
+    return undefined;
+  }
+  const age = runtime.now() - Date.parse(payload.acquiredAt);
+  const stale =
+    age > SHARED_STORE_LOCK_HARD_STALE_MS ||
+    (age > SHARED_STORE_LOCK_STALE_MS && !runtime.isProcessAlive(payload.pid));
+  return stale ? undefined : payload;
 }
 
 /** 記録された pid が生きているなら、その所有者はまだ動いている可能性が高い */
@@ -196,8 +221,11 @@ function isProcessAliveBySignal(pid: number): boolean {
  * PID 再利用で恒久停止しないよう、十分に古いロックは生存判定に関わらず回収する。
  * 読めないロックは、書き込み途中で落ちた残骸なのでファイル自体の古さで判断する。
  */
-async function removeStaleLock(lockPath: string): Promise<void> {
-  const state = await readLockState(lockPath);
+async function removeStaleLock(
+  lockPath: string,
+  maxBytes?: number,
+): Promise<void> {
+  const state = await readLockState(lockPath, maxBytes);
   if (!state.exists) {
     return;
   }
@@ -221,7 +249,7 @@ async function removeStaleLock(lockPath: string): Promise<void> {
     }
 
     // 読み直しの間に heartbeat が延長した、または別プロセスが取り直したなら触らない
-    const current = await readLockState(lockPath);
+    const current = await readLockState(lockPath, maxBytes);
     if (
       !current.payload ||
       current.payload.generation !== state.payload.generation ||
@@ -240,7 +268,7 @@ async function removeStaleLock(lockPath: string): Promise<void> {
     return;
   }
 
-  const current = await readLockState(lockPath);
+  const current = await readLockState(lockPath, maxBytes);
   if (current.payload || current.mtimeMs !== state.mtimeMs) {
     return;
   }
@@ -370,8 +398,9 @@ async function sweepStaleStagingFiles(sharedDir: string): Promise<void> {
 async function releaseOwnedLock(
   lockPath: string,
   generation: string,
+  maxBytes?: number,
 ): Promise<void> {
-  const payload = await readLockPayload(lockPath);
+  const payload = await readLockPayload(lockPath, maxBytes);
   if (!payload || payload.generation !== generation) {
     // 奪われた後のロックは他プロセスの所有物なので消さない
     return;
@@ -380,13 +409,38 @@ async function releaseOwnedLock(
   await fs.rm(lockPath, { force: true });
 }
 
+export interface LockFileOptions {
+  lockPath: string;
+  maxBytes?: number;
+  targetPath?: string;
+  /** 取得直後の確認。false ならロックを返して取り直す */
+  accept?: (generation: string) => Promise<boolean>;
+}
+
 export async function withSharedStoreLock<T>(
   extensionId: string,
   task: (lease: SharedStoreLease) => Promise<T>,
 ): Promise<T> {
   const sharedDir = getAgentNinjaSharedDirectoryPath();
-  const lockPath = getSharedStoreLockPath();
   await fs.mkdir(sharedDir, { recursive: true });
+  return withLockFile(
+    { lockPath: getSharedStoreLockPath() },
+    extensionId,
+    async (lease) => {
+      await sweepStaleStagingFiles(sharedDir);
+      return task(lease);
+    },
+  );
+}
+
+/** `index.lock` と同じ手順で任意のロックファイルを保持する */
+export async function withLockFile<T>(
+  options: LockFileOptions,
+  extensionId: string,
+  task: (lease: SharedStoreLease) => Promise<T>,
+): Promise<T> {
+  const { lockPath, maxBytes, targetPath, accept } = options;
+  await fs.mkdir(path.dirname(lockPath), { recursive: true });
 
   for (let attempt = 0; attempt < SHARED_STORE_LOCK_RETRY_COUNT; attempt += 1) {
     const generation = runtime.createGeneration();
@@ -395,10 +449,17 @@ export async function withSharedStoreLock<T>(
       acquiredAt: new Date(runtime.now()).toISOString(),
       extensionId,
       generation,
+      ...(targetPath ? { targetPath } : {}),
     };
 
-    if (!(await publishLockFile(lockPath, payload))) {
-      await removeStaleLock(lockPath);
+    let acquired = await publishLockFile(lockPath, payload);
+    if (!acquired) {
+      await removeStaleLock(lockPath, maxBytes);
+    } else if (accept && !(await accept(generation))) {
+      await releaseOwnedLock(lockPath, generation, maxBytes);
+      acquired = false;
+    }
+    if (!acquired) {
       // retry 予算は payload や stale しきい値と違いプロセス間契約ではないので、待ちだけ伸ばす
       await delay(SHARED_STORE_RETRY_DELAY_MS * 2 ** attempt);
       continue;
@@ -413,7 +474,7 @@ export async function withSharedStoreLock<T>(
         }
       },
       assertStillOwned: async () => {
-        const current = await readLockPayload(lockPath);
+        const current = await readLockPayload(lockPath, maxBytes);
         if (!current || current.generation !== generation) {
           held = false;
           throw new SharedStoreLeaseLostError(generation);
@@ -428,7 +489,7 @@ export async function withSharedStoreLock<T>(
         return;
       }
 
-      const current = await readLockPayload(lockPath);
+      const current = await readLockPayload(lockPath, maxBytes);
       if (!current || current.generation !== generation) {
         held = false;
         return;
@@ -476,7 +537,6 @@ export async function withSharedStoreLock<T>(
     }
 
     try {
-      await sweepStaleStagingFiles(sharedDir);
       return await task(lease);
     } finally {
       if (heartbeat) {
@@ -484,7 +544,7 @@ export async function withSharedStoreLock<T>(
       }
       held = false;
       await pendingHeartbeat;
-      await releaseOwnedLock(lockPath, generation);
+      await releaseOwnedLock(lockPath, generation, maxBytes);
     }
   }
 

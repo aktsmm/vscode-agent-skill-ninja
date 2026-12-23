@@ -102,6 +102,11 @@ function commandHarness(context) {
     exports: module.exports,
     require: (request) => {
       if (request === "vscode") return vscode;
+      if (request === "./skillFolderLock")
+        return {
+          withSkillFolderLock: async (_target, task) => task(),
+          removeSharedRecoveryMarker: async () => {},
+        };
       if (request === "./i18n") return { messages };
       if (request === "./skillUpdateRecovery") return recovery;
       return require(request);
