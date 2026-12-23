@@ -93,7 +93,7 @@ export async function runBulkInstallPlan<TItem>(
       result.failureKinds?.includes("transport")
     ) {
       outcomes.push(...notAttempted(items.slice(index + 1), "transport"));
-      break;
+      return outcomes;
     }
   }
 

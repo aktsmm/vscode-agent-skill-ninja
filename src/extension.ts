@@ -552,6 +552,7 @@ async function installBulkItem(
         resolveSourceRevision(target).catch((error) => {
           if (
             isSourceUnreachableError(error) ||
+            isGitHubResponseError(error) ||
             error instanceof SkillSourcePathMissingError
           ) {
             unreachable = error;
@@ -2614,7 +2615,7 @@ export function activate(
       remotePath?: string;
       reinstallDisabled?: boolean;
     }>,
-    options: { confirm?: boolean } = {},
+    options: { confirm?: boolean; isCancelled?: () => boolean } = {},
   ): Promise<SkillIndex> {
     const affectedSourceId = resolveSingleAffectedSourceId(
       metas,
@@ -2705,8 +2706,11 @@ export function activate(
                 index,
                 affectedSourceId,
                 progress,
+                options.isCancelled,
               )
-            : await updateIndexFromSources(context, index, progress);
+            : await updateIndexFromSources(context, index, progress, {
+                isCancelled: options.isCancelled,
+              });
         },
       );
     } catch (error) {
@@ -2871,7 +2875,7 @@ export function activate(
   async function resolveReinstallEntriesFromIndex(
     index: SkillIndex,
     entries: ReinstallEntry[],
-    options: { interactive: boolean },
+    options: { interactive: boolean; isCancelled?: () => boolean },
   ): Promise<{
     index: SkillIndex;
     installableEntries: ReinstallEntry[];
@@ -2883,7 +2887,10 @@ export function activate(
       entries,
       {
         refreshIndex: (currentIndex, metas, refreshOptions) =>
-          refreshIndexForInstalledMetas(currentIndex, metas, refreshOptions),
+          refreshIndexForInstalledMetas(currentIndex, metas, {
+            ...refreshOptions,
+            isCancelled: options.isCancelled,
+          }),
         offerDisableMissingChecks: (missing) =>
           offerDisableMissingReinstallChecks(missing),
         isIndexed: (currentIndex, entry) =>
@@ -2936,7 +2943,10 @@ export function activate(
             resolveReinstallEntriesFromIndex(
               await loadSkillIndex(context),
               options.entries,
-              { interactive: false },
+              {
+                interactive: false,
+                isCancelled: () => token.isCancellationRequested,
+              },
             ),
             new Promise<undefined>((resolve) =>
               token.onCancellationRequested(() => resolve(undefined)),

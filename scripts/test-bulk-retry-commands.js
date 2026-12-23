@@ -215,6 +215,7 @@ function harness() {
     loadSkillIndex: async () => ({ sources: [] }),
     resolveSkillDownloadTarget: async () => ({ owner: "o" }),
     isSourceUnreachableError: (error) => error.message === "fetch failed",
+    isGitHubResponseError: () => false,
     SkillSourcePathMissingError: class extends Error {},
     AbortController,
     process: { platform: "test-platform" },
