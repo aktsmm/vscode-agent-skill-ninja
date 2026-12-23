@@ -169,7 +169,9 @@ export async function assessUninstall(
     return lost;
   }
   // 別のフォルダへ入る、または記録と違う版になる入れ直しは「元に戻す」にならない
-  const folder = normalizePath(target.relativePath).replace(/\/SKILL\.md$/i, "");
+  const folder = normalizePath(
+    path.relative(target.root.rootUri.fsPath, target.skillDir),
+  );
   if (
     folder !== deps.folderName(skill) ||
     (meta.sourceRevision && !pinnedRevision(meta, skill))

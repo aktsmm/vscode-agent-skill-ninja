@@ -53,7 +53,7 @@ import {
   toSafeRelativeSegments,
 } from "./pathSafety";
 import { createHash, randomUUID } from "crypto";
-import { createReadStream, promises as fs, realpathSync } from "fs";
+import { createReadStream, promises as fs, realpathSync, statSync } from "fs";
 import {
   normalizeSkillInvocation,
   readSkillInvocationFromText,
@@ -248,12 +248,24 @@ export function resolveTrustedRelativePath(
  * 区切り非依存で末尾の `SKILL.md` を落とし、安全なセグメントが 1 つ以上
  * 残ることを要求する。空になるとルート自身を指してしまう。
  */
+function isExistingDirectory(fsPath: string): boolean {
+  try {
+    return statSync(fsPath).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
 export function resolveManagedSkillDirUri(
   skillsRootUri: vscode.Uri,
   relativePath: string,
 ): vscode.Uri {
   const rawSegments = (relativePath ?? "").split(/[\\/]/).filter(Boolean);
-  if (rawSegments.at(-1)?.toLowerCase() === "skill.md") {
+  // SKILL.md という名前のフォルダは、そのフォルダ自体がスキル。親を指さないようにする
+  if (
+    rawSegments.at(-1)?.toLowerCase() === "skill.md" &&
+    !isExistingDirectory(path.join(skillsRootUri.fsPath, ...rawSegments))
+  ) {
     rawSegments.pop();
   }
 
@@ -1889,25 +1901,30 @@ async function installSkillCore(
     downloadTarget,
   );
 
-  // 通信を終えてから確かめ、後から作られたコピーへ書き込まない
-  if (
-    options?.createOnly &&
-    (await vscode.workspace.fs.stat(skillPath).then(
-      () => true,
-      () => false,
-    ))
-  ) {
-    throw new SkillTargetOccupiedError(skillPath.fsPath);
+  // 作成だけを許す場合は、通信を終えてから空フォルダを自分で作れたときだけ書く。
+  // 別のウィンドウが先に作っていれば、そのコピーには触れない
+  if (options?.createOnly) {
+    await vscode.workspace.fs.createDirectory(skillsRootUri);
+    try {
+      await fs.mkdir(skillPath.fsPath);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+        throw new SkillTargetOccupiedError(skillPath.fsPath);
+      }
+      throw error;
+    }
   }
 
-  const { replaceExisting, existedBefore } = await ensureInstallTargetAvailable(
-    skillPath,
-    skill,
-    safeName,
-    normalizedSourceId,
-    interactive,
-    index.sources,
-  );
+  const { replaceExisting, existedBefore } = options?.createOnly
+    ? { replaceExisting: false, existedBefore: false }
+    : await ensureInstallTargetAvailable(
+        skillPath,
+        skill,
+        safeName,
+        normalizedSourceId,
+        interactive,
+        index.sources,
+      );
   // 既存フォルダへ上書きインストールする場合、後片付けはユーザーの唯一のコピーを消しうる
   const cleanupUsesTrash = existedBefore;
   if (replaceExisting) {
@@ -2268,6 +2285,11 @@ async function installSkillCore(
       allowRetry: options?.allowRetry !== false,
       interactive,
       cleanupUsesTrash,
+      // 再試行でも同じ版を取りに行く
+      pinned: {
+        downloadTarget: options?.downloadTarget,
+        sourceRevision: options?.sourceRevision,
+      },
     },
   );
 
@@ -2304,6 +2326,7 @@ async function reportInstallResult(
     interactive: boolean;
     /** インストール前からあったフォルダなら、削除はユーザーのコピーを消すことになる */
     cleanupUsesTrash: boolean;
+    pinned?: Pick<SkillInstallOptions, "downloadTarget" | "sourceRevision">;
   },
 ): Promise<SkillInstallResult | undefined> {
   const skipped = result.skippedUnsafeEntries ?? [];
@@ -2364,7 +2387,11 @@ async function reportInstallResult(
       options.workspaceUri,
       options.context,
       options.targetRoot,
-      { allowRetry: false, interactive: options.interactive },
+      {
+        ...options.pinned,
+        allowRetry: false,
+        interactive: options.interactive,
+      },
     );
   }
 

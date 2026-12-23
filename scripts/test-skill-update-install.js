@@ -1257,6 +1257,28 @@ async function main() {
     assert.equal(records[0].backupPath, recovery.backupPath);
     await assert.rejects(env.run(), /recovery required/);
   });
+  await test("create-only restore never writes into an existing folder", async (env) => {
+    const demo = path.join(env.rootPath, "demo");
+    fs.mkdirSync(demo);
+    fs.writeFileSync(path.join(demo, "SKILL.md"), "newer copy");
+    await assert.rejects(
+      env.runFresh({ createOnly: true }),
+      (error) => error.constructor.name === "SkillTargetOccupiedError",
+    );
+    assert.deepEqual(fs.readdirSync(demo), ["SKILL.md"]);
+    assert.equal(fs.readFileSync(path.join(demo, "SKILL.md"), "utf8"), "newer copy");
+
+    fs.rmSync(demo, { recursive: true });
+    assert.equal((await env.runFresh({ createOnly: true })).status, "ok");
+  });
+  await test("a folder named SKILL.md is not resolved to its parent", async (env) => {
+    const { resolveManagedSkillDirUri } = env.installer;
+    const resolve = () =>
+      resolveManagedSkillDirUri(uri(env.rootPath), "group/SKILL.md").fsPath;
+    assert.equal(resolve(), path.join(env.rootPath, "group"));
+    fs.mkdirSync(path.join(env.rootPath, "group", "SKILL.md"));
+    assert.equal(resolve(), path.join(env.rootPath, "group", "SKILL.md"));
+  });
   await test("partial staged install does not persist successful revision", async (env) => {
     env.state.fetchHook = (url) =>
       url.endsWith("new.txt") ? env.response("failure", 500) : undefined;
