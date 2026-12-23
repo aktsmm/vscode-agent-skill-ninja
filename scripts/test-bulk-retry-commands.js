@@ -654,6 +654,7 @@ async function main() {
     for (const note of ["Busy skipped", "Sibling recovery", "Unsaved skipped"]) {
       assert.ok(state.warnings[0].message.includes(note), note);
     }
+    assert.ok(!state.warnings[0].message.includes("retry stopped"));
   });
 
   await test("actual extension: partial/success counts, unsafe skips and recovered retry", async () => {

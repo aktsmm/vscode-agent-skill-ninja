@@ -20,6 +20,7 @@ const failureKinds = new Set([
   "sibling-recovery",
   "unsaved",
 ]);
+const blockedKinds = new Set(["busy", "sibling-recovery", "unsaved"]);
 
 export function formatBulkFailureDetails<TItem>(
   outcomes: BulkInstallOutcomeOf<TItem>[],
@@ -96,9 +97,15 @@ export function showBulkFailureActions<TItem>(
   if (hasRecovery && deps.recoveryLabel && deps.reviewRecovery) {
     actions.push(deps.recoveryLabel);
   }
+  // 利用者が待つか解決すれば済むものは、再試行の停止やバグ報告を勧めない
+  const expected = outcomes
+    .filter((outcome) => outcome.status !== "ok")
+    .every((outcome) =>
+      outcome.failureKinds?.every((kind) => blockedKinds.has(kind)),
+    );
   void deps
     .showWarning(
-      retryable.length || rateLimitReached || hasRecovery
+      retryable.length || rateLimitReached || hasRecovery || expected
         ? summary
         : `${summary}${deps.stoppedText}`,
       ...actions,
