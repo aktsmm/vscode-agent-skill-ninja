@@ -1472,7 +1472,10 @@ async function main() {
     fs.rmSync(env.destination, { recursive: true });
     const [record] = await env.recovery.listSkillUpdateRecoveries(env.context);
     assert.equal(record.targetPath, env.destination);
-    assert.equal(
+    assert.ok(
+      fs.existsSync(path.join(record.transactionPath, "slot-empty")),
+      "the next start may place the new copy",
+    );    assert.equal(
       fs.readFileSync(path.join(record.backupPath, "SKILL.md"), "utf8"),
       content,
     );

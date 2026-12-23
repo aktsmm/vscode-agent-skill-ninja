@@ -23,6 +23,8 @@ export interface SkillUpdateRecoveryRecord {
 const activeRecords = new Set<string>();
 const RECORD_FILE = "record.json";
 export const SKILL_RECOVERY_RECORD_DIRECTORY = "skill-update-recovery-v1";
+/** 入れ替えが対象を空けている間だけ作業フォルダに置く。自動復旧はこれがあるときに限る */
+export const SKILL_SLOT_EMPTY_FILE = "slot-empty";
 const MAX_RECORD_BYTES = 16 * 1024;
 const MAX_RECORDS = 4096;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -454,6 +456,11 @@ export async function restoreSkillUpdateBackup(
   await beforeFinish?.();
   await finishSkillUpdateRecovery(context, record);
   // 空になった作業フォルダだけを消す。中身があれば残す
+  await fs
+    .rm(path.join(record.transactionPath, SKILL_SLOT_EMPTY_FILE), {
+      force: true,
+    })
+    .catch(() => undefined);
   for (const directory of [
     path.join(record.transactionPath, "stage"),
     record.transactionPath,

@@ -347,9 +347,11 @@ async function main() {
 
   await test("startup recovery fills a slot left empty by a dead swap", async (env) => {
     const transaction = env.transaction();
+    const flag = path.join(transaction, "slot-empty");
     fs.mkdirSync(path.join(transaction, "stage"), { recursive: true });
     const record = await env.begin(transaction);
     fs.renameSync(env.target, record.backupPath);
+    fs.writeFileSync(flag, "");
     const ui = commandHarness(env.context);
     assert.equal((await ui.recover()).length, 0, "a running swap is left alone");
     recovery.releaseSkillUpdateRecovery(record);
@@ -368,9 +370,24 @@ async function main() {
     assert.equal((await ui.recover()).length, 0);
     assert.deepEqual(await recovery.listSkillUpdateRecoveries(env.context), []);
 
-    // 以前の版の記録は利用者の確認に残す
+    // 親フォルダごと消されていれば戻さず、確認に残す
     fs.mkdirSync(transaction, { recursive: true });
-    const old = await env.begin(transaction);
+    const removed = await env.begin(transaction);
+    recovery.releaseSkillUpdateRecovery(removed);
+    fs.renameSync(env.target, removed.backupPath);
+    fs.writeFileSync(flag, "");
+    fs.rmdirSync(path.dirname(env.target));
+    assert.equal((await ui.recover()).length, 0);
+    assert.equal(fs.existsSync(path.dirname(env.target)), false);
+    fs.mkdirSync(path.dirname(env.target));
+    // 空けた証拠が無ければ、置いた後に利用者が消したかもしれないので戻さない
+    fs.rmSync(flag);
+    assert.equal((await ui.recover()).length, 0);
+    fs.writeFileSync(flag, "");
+    assert.equal((await ui.recover()).length, 1);
+
+    // 以前の版の記録は利用者の確認に残す
+    fs.mkdirSync(transaction, { recursive: true });    const old = await env.begin(transaction);
     recovery.releaseSkillUpdateRecovery(old);
     fs.renameSync(env.target, old.backupPath);
     const directory = recovery.getSkillRecoveryDirectory(env.context);

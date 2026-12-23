@@ -66,6 +66,7 @@ import {
   canonicalPath,
   finishSkillUpdateRecovery,
   releaseSkillUpdateRecovery,
+  SKILL_SLOT_EMPTY_FILE,
   SkillUpdateRecoveryRequiredError,
   type SkillUpdateRecoveryRecord,
 } from "./skillUpdateRecovery";
@@ -1705,6 +1706,7 @@ export async function installSkillUpdate(
       }
       let placed = false;
       try {
+        await markSlotEmpty(transaction!.fsPath);
         checkCancelled();
         if ((await contentSnapshot(backup.fsPath)) !== baseline) {
           throw new SkillUpdateConflictError();
@@ -1734,6 +1736,12 @@ export async function installSkillUpdate(
           overwrite: false,
         });
         placed = true;
+        // 置いた後に利用者が消したものは戻さない
+        await fs
+          .rm(path.join(transaction!.fsPath, SKILL_SLOT_EMPTY_FILE), {
+            force: true,
+          })
+          .catch(() => undefined);
         if (
           (await snapshotSkillDirectory(destination.fsPath, checkCancelled)) !==
           stagedSnapshot
@@ -2015,12 +2023,13 @@ export async function reinstallSkillStaged(
           );
           try {
             await writeSharedRecoveryMarker(destination.fsPath, backup.fsPath);
-            // 記録を作る間に保存されたものも消さない
-            await assertUnchanged();
+            // 記録を作る間に保存されたものも消さない。確認は削除の直前に置く
             await assertOwned();
+            await assertUnchanged();
             await deleteSkillDirectory(root.rootUri, destination, {
               useTrash: true,
             });
+            await markSlotEmpty(transaction.fsPath);
           } catch (error) {
             await clearRecovery();
             throw error;
@@ -2067,6 +2076,13 @@ export async function reinstallSkillStaged(
     releaseWrite();
     await synchronizeSkillGitignore(root.rootUri, vscode.workspace);
   }
+}
+
+/** 対象を空けたことを残す。書けなければ自動復旧しないだけ */
+async function markSlotEmpty(transactionPath: string): Promise<void> {
+  await fs
+    .writeFile(path.join(transactionPath, SKILL_SLOT_EMPTY_FILE), "")
+    .catch(() => undefined);
 }
 
 /** 一時的に掴まれたフォルダは少し待って移し直す */

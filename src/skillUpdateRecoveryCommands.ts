@@ -11,6 +11,7 @@ import {
   listSkillUpdateRecoveries,
   resolveSkillUpdateRecovery,
   restoreSkillUpdateBackup,
+  SKILL_SLOT_EMPTY_FILE,
   SkillUpdateRecoveryInUseError,
   SkillUpdateRecoveryTargetMissingError,
   type SkillUpdateRecoveryRecord,
@@ -73,6 +74,15 @@ export async function recoverInterruptedSkillSwaps(
               removeSharedRecoveryMarker(record.targetPath, record.backupPath);
             await lease.assertStillOwned();
             if (await canRestoreSkillUpdateBackup(record)) {
+              // 入れ替え中に空けた証拠が無い、または親ごと消えていれば、利用者が消した可能性がある
+              if (
+                (await isMissingPath(
+                  path.join(record.transactionPath, SKILL_SLOT_EMPTY_FILE),
+                )) ||
+                (await isMissingPath(path.dirname(record.targetPath)))
+              ) {
+                return;
+              }
               await restoreSkillUpdateBackup(context, record, removeMarker);
               restored.push(record.targetPath);
             } else if (
