@@ -434,6 +434,16 @@ export async function restoreSkillUpdateBackup(
   if (!(await canRestoreSkillUpdateBackup(record))) {
     throw new SkillUpdateRecoveryTargetMissingError();
   }
+  // 中断後に junction などへ差し替わった場所へは戻さない
+  const root = await canonicalPath(record.rootPath);
+  const target = await canonicalPath(record.targetPath);
+  if (
+    normalized(target) !== normalized(record.canonicalTargetPath) ||
+    !isStrictlyInsidePath(root, target) ||
+    !isStrictlyInsidePath(root, await canonicalPath(record.backupPath))
+  ) {
+    throw new SkillUpdateRecoveryStoreError();
+  }
   await fs.mkdir(path.dirname(record.targetPath), { recursive: true });
   await fs.rename(record.backupPath, record.targetPath);
   await finishSkillUpdateRecovery(context, record);

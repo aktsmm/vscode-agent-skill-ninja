@@ -337,6 +337,26 @@ async function main() {
     assert.deepEqual(await recovery.listSkillUpdateRecoveries(env.context), []);
   });
 
+  await test("restore never follows a parent that now points elsewhere", async (env) => {
+    const transaction = env.transaction();
+    fs.mkdirSync(transaction);
+    const record = await env.begin(transaction);
+    recovery.releaseSkillUpdateRecovery(record);
+    fs.renameSync(env.target, record.backupPath);
+    const elsewhere = path.join(env.temporary, "elsewhere");
+    fs.mkdirSync(elsewhere);
+    fs.rmdirSync(path.dirname(env.target));
+    fs.symlinkSync(elsewhere, path.dirname(env.target), "junction");
+    const ui = commandHarness(env.context);
+    ui.settings.confirm = true;
+    ui.settings.pick = 1;
+    await ui.review();
+    assert.equal(ui.notices.at(-1).message, "recoveryResolveFailed");
+    assert.deepEqual(fs.readdirSync(elsewhere), []);
+    assert.equal(fs.existsSync(path.join(record.backupPath, "SKILL.md")), true);
+    assert.equal((await recovery.listSkillUpdateRecoveries(env.context)).length, 1);
+  });
+
   await test("unreadable recovery opens its local record directory", async (env) => {
     const directory = recovery.getSkillRecoveryDirectory(env.context);
     fs.mkdirSync(path.join(directory, "invalid"), { recursive: true });

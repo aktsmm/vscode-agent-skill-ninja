@@ -159,12 +159,13 @@ import {
   isSourceUnreachableError,
   type LocalEditState,
 } from "./localEdits";
-import { runExclusiveBulk } from "./bulkRunLock";
+import { runExclusiveBulk, tryStartBulkRun } from "./bulkRunLock";
 import {
   assessUninstall,
   normalizeUninstallConfirmation,
   pinnedRevision,
   runUninstall,
+  type UninstallDeps,
   type UninstallTarget,
 } from "./uninstallFlow";
 import {
@@ -2885,12 +2886,18 @@ export function activate(
         const bridge = token.onCancellationRequested(() => abort.abort());
         try {
           progress.report({ message: messages.reinstallPreparing() });
-          const resolved = await resolveReinstallEntriesFromIndex(
-            await loadSkillIndex(context),
-            options.entries,
-            { interactive: false },
-          );
-          if (token.isCancellationRequested) {
+          // index の更新は途中で止められないので、中止されたら結果を待たずに抜ける
+          const resolved = await Promise.race([
+            resolveReinstallEntriesFromIndex(
+              await loadSkillIndex(context),
+              options.entries,
+              { interactive: false },
+            ),
+            new Promise<undefined>((resolve) =>
+              token.onCancellationRequested(() => resolve(undefined)),
+            ),
+          ]);
+          if (!resolved || token.isCancellationRequested) {
             return undefined;
           }
           if (resolved.installableEntries.length === 0) {
@@ -4292,6 +4299,45 @@ export function activate(
       await updateInstructionFilesForRoots(roots);
       refreshAllViews();
     };
+    const reinstallRemoved = async (
+      items: Parameters<UninstallDeps["reinstall"]>[0],
+    ): Promise<void> => {
+      // 1 件はまとめて実行ではないので、そのまま戻す
+      const release = items.length > 1 ? tryStartBulkRun() : () => undefined;
+      if (!release) {
+        const action = messages.actionReinstall();
+        void vscode.window
+          .showInformationMessage(messages.bulkInstallBusy(), action)
+          .then((choice) =>
+            choice === action ? reinstallRemoved(items) : undefined,
+          );
+        return;
+      }
+      try {
+        const restored: SkillRoot[] = [];
+        for (const { target, reinstall } of items) {
+          try {
+            await restoreUninstalledSkill(
+              reinstall,
+              workspaceUriOf(target.root),
+              target.root,
+            );
+            restored.push(target.root);
+          } catch (error) {
+            vscode.window.showErrorMessage(
+              error instanceof SkillTargetOccupiedError
+                ? messages.restoreOccupied(target.name)
+                : messages.reinstallFailed(classifySkillInstallFailure(error)),
+            );
+          }
+        }
+        if (restored.length) {
+          await afterRemove(restored);
+        }
+      } finally {
+        release();
+      }
+    };
     await runUninstall(targets, {
       mode: normalizeUninstallConfirmation(
         vscode.workspace
@@ -4338,28 +4384,7 @@ export function activate(
           target.root.rootUri,
           { useTrash, expectedDir: target.skillDir },
         ),
-      reinstall: async (items) => {
-        const restored: SkillRoot[] = [];
-        for (const { target, reinstall } of items) {
-          try {
-            await restoreUninstalledSkill(
-              reinstall,
-              workspaceUriOf(target.root),
-              target.root,
-            );
-            restored.push(target.root);
-          } catch (error) {
-            vscode.window.showErrorMessage(
-              error instanceof SkillTargetOccupiedError
-                ? messages.restoreOccupied(target.name)
-                : messages.reinstallFailed(classifySkillInstallFailure(error)),
-            );
-          }
-        }
-        if (restored.length) {
-          await afterRemove(restored);
-        }
-      },
+      reinstall: reinstallRemoved,
       afterRemove,
     });
   }

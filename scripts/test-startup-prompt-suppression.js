@@ -29,6 +29,10 @@ const REVIEWED_STARTUP_DIALOGS = {
     mechanical: false,
     why: "only runs from the reinstall commands (runBulkReinstall is declared inside activate)",
   },
+  reinstallRemoved: {
+    mechanical: false,
+    why: "only runs from the Reinstall button of an uninstall notification",
+  },
   uninstallSelected: {
     mechanical: false,
     why: "only runs from the uninstall commands (declared inside activate)",

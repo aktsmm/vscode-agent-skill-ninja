@@ -604,10 +604,7 @@ export function computeLocalFingerprint(
   local: Map<string, LocalFileHash>,
 ): string {
   const lines = [...local]
-    .filter(
-      ([filePath]) =>
-        filePath !== META_FILE_NAME && !isGeneratedFilePath(filePath),
-    )
+    .filter(([filePath]) => filePath !== META_FILE_NAME)
     .map(([filePath, hash]) => `${filePath}\0${hash.blobSha}`)
     .sort();
   return createHash("sha256").update(lines.join("\n")).digest("hex");
