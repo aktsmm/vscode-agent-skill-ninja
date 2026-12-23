@@ -11,13 +11,14 @@ applyTo: "**/package.json,**/CHANGELOG.md,**/*.vsix"
 
 ### Release Sequence Guardrail
 
-- `release` 明示時は、品質 gate → VSIX 作成/検査 → Marketplace publish → GitHub Release → tag/公開状態確認まで進める。commit/push だけで release 完了扱いにしない。
-- **最初の外部ゲートとして、版上げ・index再生成・audit fix・VSIX作成より前に** `pwsh -NoProfile -File scripts/Test-ReleaseCredentials.ps1` を実行する。候補版が決まっている場合は `-ExpectedVersion X.Y.Z` も渡す。版一覧の `vsce show --json` だけでは公開直後の stale metadata を見逃すため、preflight は版指定 Marketplace VSIX も GET する。200 と非空 artifact は公開済み、404 だけを未公開とみなし、それ以外の応答や空 artifact は確認不能として停止する。期限切れ・権限不足・同版公開済みなら、この時点で停止し、tracked release metadataを変更しない。
+- `release` 明示時は、品質 gate → VSIX 作成/検査 → push → CI 成功 → tag → GitHub Release → Marketplace publish → 公開状態確認まで進める。commit/push だけで release 完了扱いにしない。
+- tag / GitHub Release / publish は、push した release commit の SHA で `ci.yml` が成功してから行う（`gh run watch <id> --exit-status`）。ローカルの成功は、Git に無い fixture や CI の短い形式の TEMP パスを再現しない（v0.9.71 は tag 後に CI が失敗し、下書きのまま）。
+- **最初の外部ゲートとして、版上げ・index再生成・audit fix・VSIX作成より前に** `pwsh -NoProfile -File scripts/Test-ReleaseCredentials.ps1` を実行する（Trusted Publishing で公開するときは `-TrustedPublishing` を付ける。版の重複だけを調べ、認証は確認しない）。候補版が決まっている場合は `-ExpectedVersion X.Y.Z` も渡す。版一覧の `vsce show --json` だけでは公開直後の stale metadata を見逃すため、preflight は版指定 Marketplace VSIX も GET する。200 と非空 artifact は公開済み、404 だけを未公開とみなし、それ以外の応答や空 artifact は確認不能として停止する。期限切れ・権限不足・同版公開済みなら、この時点で停止し、tracked release metadataを変更しない。
 - preflight は User スコープの `VSCE_PAT` を Process へ読み直し、PAT をCLI引数やログへ出さない。PAT はチャットやrepoへ保存せず、Azure DevOpsで `Marketplace > Manage` と将来の有効期限を設定する。
 - `vsce publish --azure-credential` の `already exists` は認証の証明にならない（2026-12-14 実測: 重複チェックが権限チェックより先に走り、同じ `az login` で未公開版を publish すると `Access Denied ... needs the following permission(s) on the resource /yamapan/agent-skill-ninja` で失敗した）。Entra で公開するには、その ID を publisher のメンバーに追加する必要がある。既公開の版への publish を認証の確認に使わず、`vsce verify-pat yamapan`（PAT）か、publisher へ追加済みの ID で判定する。認証を確認できないまま push や版上げをしない。
 - `vsce package` 後、publish前に `pwsh -NoProfile -File scripts/Test-ReleaseArtifact.ps1 -VsixPath <path> -ExpectedVersion X.Y.Z` を通す。収録物の有無だけでなく、パッケージ内Changelogの版とコードフェンス外の端末・秘密入力 transcript 汚染を検査する。
 - version bump 後に publish へ進めない blocker が出たら、`Version / VSIX / Publish / GitHub Release / Tag` の状態を分けて報告し、同じ version を再利用してよい状態か確認する。
-- blocker 後の再開では `git status`、候補版のMarketplace不在、remote HEAD、VSIXのSHA256を再確認する。source/metadataがcheckpoint作成後に変わっていれば、古いVSIXを公開せず品質gateとpackageをやり直す。Marketplace publish成功前に「公開済み」を示すtag/GitHub Releaseを作らない。
+- blocker 後の再開では `git status`、候補版のMarketplace不在、remote HEAD、VSIXのSHA256を再確認する。source/metadataがcheckpoint作成後に変わっていれば、古いVSIXを公開せず品質gateとpackageをやり直す。PAT 経路では Marketplace publish成功前に「公開済み」を示すtag/GitHub Releaseを作らない（OIDC 経路は Release が先で、失敗したら下書きへ戻す）。
 - `npm audit fix` で `package-lock.json` が変わった場合は、`npm test` と package metadata 同期を再確認し、dirty tree のまま tag / publish へ進まない。
 
 ### テスト実行（必須）
@@ -221,7 +222,7 @@ npx vsce publish --packagePath artifacts/vsix/agent-skill-ninja-X.X.X.vsix  # Ma
 4. 失敗して Marketplace に載らなかった場合は、`gh release edit vX.Y.Z --draft` で Release を非公開へ戻してから原因を直す。
 5. 公開完了は、下の「成果物のハッシュで行う」3 経路照合で判定する。
 
-認証の証明は、公開済みの版を指定した実行では不十分（2026-12-14 は `already exists` で失敗しつつポリシーが有効化されただけ）。**未公開の版を実際に公開できた時点**を初回の成功とし、それまでは `VSCE_PAT`（2027-01-13 失効）を残す。成功したら PAT を失効し、User 環境変数 `VSCE_PAT` を削除する。
+認証の証明は、公開済みの版を指定した実行では不十分（2026-12-14 は `already exists` で失敗しつつポリシーが有効化されただけ）。2026-12-23 の v0.9.72 で未公開版の公開に成功した。残る `VSCE_PAT`（2027-01-13 失効）は PAT 経路の予備で、失効・削除は本人が行う。削除後の preflight は `-TrustedPublishing` が必要。
 
 対象バージョンの publish が `already exists` を返した場合、そのバージョンは Marketplace 側で公開済みと扱ってよい。ただし Marketplace metadata は反映遅延することがあるため、GitHub Release、VSIX asset、必要なら後続の `vsce show` で別経路確認を続ける（2026-05-11 / GitHub Copilot）。
 

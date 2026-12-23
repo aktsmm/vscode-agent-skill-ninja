@@ -17,6 +17,7 @@ function run({
   expected = "0.9.50",
   verifyFails = false,
   packageStatus = 404,
+  trustedPublishing = false,
 } = {}) {
   fs.writeFileSync(
     mock,
@@ -44,7 +45,7 @@ function run({
       "    return [pscustomobject]@{ StatusCode = 200 }",
       "  }",
       "}",
-      "& $Script -UseProcessCredential -VsceExecutable $Vsce -ExpectedVersion $Version",
+      `& $Script -UseProcessCredential -VsceExecutable $Vsce -ExpectedVersion $Version${trustedPublishing ? " -TrustedPublishing" : ""}`,
       "exit $LASTEXITCODE",
     ].join("\r\n"),
   );
@@ -93,6 +94,18 @@ try {
   const missing = run({ pat: "" });
   assert.notEqual(missing.status, 0);
   assert.match(normalizedOutput(missing), /VSCE_PAT is not configured/);
+
+  const oidc = run({ pat: "", verifyFails: true, trustedPublishing: true });
+  assert.equal(oidc.status, 0, oidc.stderr);
+  assert.match(oidc.stdout, /not verified locally/);
+
+  const oidcDuplicate = run({
+    pat: "",
+    trustedPublishing: true,
+    packageStatus: 200,
+  });
+  assert.notEqual(oidcDuplicate.status, 0);
+  assert.match(normalizedOutput(oidcDuplicate), /already exists/);
 
   const duplicate = run({ expected: "0.9.49" });
   assert.notEqual(duplicate.status, 0);

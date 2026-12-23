@@ -4,19 +4,21 @@ param(
     [string]$ExtensionId = "yamapan.agent-skill-ninja",
     [string]$ExpectedVersion,
     [switch]$UseProcessCredential,
-    [string]$VsceExecutable
+    [string]$VsceExecutable,
+    # OIDC の認証は CI でしか確認できないので、PAT を見ずに版の重複だけを調べる
+    [switch]$TrustedPublishing
 )
 
 $ErrorActionPreference = "Stop"
 
-if (-not $UseProcessCredential) {
+if (-not $TrustedPublishing -and -not $UseProcessCredential) {
     $userPat = [Environment]::GetEnvironmentVariable("VSCE_PAT", "User")
     if (-not [string]::IsNullOrWhiteSpace($userPat)) {
         $env:VSCE_PAT = $userPat
     }
 }
 
-if ([string]::IsNullOrWhiteSpace($env:VSCE_PAT)) {
+if (-not $TrustedPublishing -and [string]::IsNullOrWhiteSpace($env:VSCE_PAT)) {
     throw "VSCE_PAT is not configured. Set a User-scoped PAT with Marketplace > Manage and a future expiration date."
 }
 
@@ -35,9 +37,11 @@ if ($VsceExecutable) {
     $prefix = @("--yes", "@vscode/vsce")
 }
 
-& $command @prefix verify-pat $Publisher
-if ($LASTEXITCODE -ne 0) {
-    throw "Marketplace credential verification failed. Stop before changing version metadata or creating release commits."
+if (-not $TrustedPublishing) {
+    & $command @prefix verify-pat $Publisher
+    if ($LASTEXITCODE -ne 0) {
+        throw "Marketplace credential verification failed. Stop before changing version metadata or creating release commits."
+    }
 }
 
 if ($ExpectedVersion) {
@@ -92,5 +96,5 @@ if ($ExpectedVersion) {
     Publisher = $Publisher
     ExtensionId = $ExtensionId
     ExpectedVersion = $ExpectedVersion
-    CredentialSource = if ($UseProcessCredential) { "process" } else { "user-or-process" }
+    CredentialSource = if ($TrustedPublishing) { "trusted-publishing (not verified locally)" } elseif ($UseProcessCredential) { "process" } else { "user-or-process" }
 }
