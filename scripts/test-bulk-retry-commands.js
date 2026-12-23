@@ -680,6 +680,20 @@ async function main() {
     assert.equal(state.deletes.length, 0);
   });
 
+  await test("actual extension: a reinstall stopped by Cancel is neither processed nor failed", async () => {
+    const state = harness();
+    state.install = () => {
+      state.token.cancel();
+      return state.fail(["cancelled"]);
+    };
+    const outcomes = await state.run([makeItem("first"), makeItem("second")], {
+      allowUninstall: true,
+      token: state.token,
+    });
+    assert.equal(state.installs.length, 1);
+    assert.equal(outcomes.length, 0);
+  });
+
   await test("actual extension: canceled skipped items are not reported as attempted failures", async () => {
     const state = harness();
     const items = [makeItem("first"), makeItem("second")];

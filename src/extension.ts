@@ -742,7 +742,14 @@ async function runBulkInstall(
       },
     );
 
-    return outcomes.map((outcome) => ({
+    // 取り消した入れ直しは古いコピーに触れていないので、処理した件数にも失敗にも数えない
+    const untouchedByCancel = (outcome: (typeof outcomes)[number]) =>
+      options.token?.isCancellationRequested === true &&
+      !!outcome.item.uninstallRelativePath &&
+      outcome.status === "failed" &&
+      !!outcome.failureKinds?.length &&
+      outcome.failureKinds.every((kind) => kind === "cancelled");
+    return outcomes.filter((outcome) => !untouchedByCancel(outcome)).map((outcome) => ({
       item: outcome.item,
       status: outcome.status,
       retryable: outcome.retryable,
