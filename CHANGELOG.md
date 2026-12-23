@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.71] - 2026-12-23
+
 ### Added
 
 - **Search Installed Skills** - A search button on the Installed and User / Global views finds installed skills by name, description or source across every location, shows where each copy lives, and opens or previews its `SKILL.md` / Installed と User / Global の両ビューの検索ボタンから、すべての場所のインストール済みスキルを名前・説明・ソースで検索し、置き場所を示して `SKILL.md` を開くかプレビューできます。
