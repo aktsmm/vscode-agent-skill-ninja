@@ -79,6 +79,7 @@ import {
 } from "./skillUpdateCommands";
 import {
   createSkillRevisionResolver,
+  primeSkillSnapshot,
   readSkillRemoteFiles,
   SkillSourcePathMissingError,
   type SkillRemoteFiles,
@@ -247,7 +248,7 @@ import {
 } from "./rateLimitResume";
 import { isGitHubResponseError } from "./githubResponse";
 import { createAuthRecovery } from "./authRecovery";
-import { resetGitHubSsoCache } from "./githubFetch";
+import { resetGitHubSsoCache, fetchGitHubWithOptionalAuthRetry } from "./githubFetch";
 import {
   formatGitHubUsageSummary,
   getGitHubQuotaResetAt,
@@ -4398,6 +4399,13 @@ export function activate(
     // まとめて取得した配布元の内容。ローカルとの比較は確認の時点で行う
     const remoteFiles = new Map<string, SkillRemoteFiles>();
     let unreachable = false;
+    // GitHub の予約分は使わず、残りは「確認できない」にする
+    const request: typeof fetchGitHubWithOptionalAuthRetry = (...args) => {
+      if (isGitHubQuotaLow()) {
+        throw new Error("GitHub quota reserve reached");
+      }
+      return fetchGitHubWithOptionalAuthRetry(...args);
+    };
     const readRemote: typeof readSkillRemoteFiles = async (
       revision,
       auth,
@@ -4406,7 +4414,7 @@ export function activate(
       const key = JSON.stringify(revision);
       const files =
         remoteFiles.get(key) ??
-        (await readSkillRemoteFiles(revision, auth, signal));
+        (await readSkillRemoteFiles(revision, auth, signal, request));
       remoteFiles.set(key, files);
       return files;
     };
@@ -4444,6 +4452,8 @@ export function activate(
             signal,
             onProgress,
             readRemote,
+            prime: (owner, repo, commitSha, auth, abort) =>
+              primeSkillSnapshot(owner, repo, commitSha, auth, abort, request),
           });
         } catch {
           // 届かないときは残りを問い合わせず「確認できない」にする

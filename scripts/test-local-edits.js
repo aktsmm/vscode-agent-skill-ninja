@@ -202,6 +202,15 @@ async function main() {
       }),
       { name: "AbortError" },
     );
+    // 応答が返らない要求があっても、取り消せば戻る
+    const stalled = new AbortController();
+    const pending = detectLocalEditsForAll(targets, undefined, {
+      signal: stalled.signal,
+      prime: async () => undefined,
+      readRemote: () => new Promise(() => {}),
+    });
+    setImmediate(() => stalled.abort());
+    await assert.rejects(pending, { name: "AbortError" });
     console.log("PASS a batch check of 83 skills fetches one tree per commit");
   } finally {
     fs.rmSync(root, { recursive: true, force: true });

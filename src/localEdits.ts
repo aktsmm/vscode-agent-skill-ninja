@@ -143,7 +143,20 @@ export async function detectLocalEditsForAll(
     );
   };
 
-  try {
+  // 応答が止まった要求を待たず、取り消したらすぐに返す
+  const cancelled = new Promise<never>((_, reject) =>
+    options.signal?.addEventListener(
+      "abort",
+      () =>
+        reject(
+          Object.assign(new Error("Local edit check cancelled"), {
+            name: "AbortError",
+          }),
+        ),
+      { once: true },
+    ),
+  );
+  const checkAll = async () => {
     const groups = new Map<string, number[]>();
     targets.forEach(({ meta }, index) => {
       const revision = meta.sourceRevision;
@@ -190,6 +203,10 @@ export async function detectLocalEditsForAll(
       });
     }
     return states;
+  };
+
+  try {
+    return await Promise.race([checkAll(), cancelled]);
   } finally {
     options.signal?.removeEventListener("abort", cancel);
   }
