@@ -25,6 +25,7 @@ import {
   formatGitignoreFailure,
   GITIGNORE_LOCK_NAME,
   GITIGNORE_SETTING,
+  STAGING_FOLDER,
   type GitignoreSyncResult,
 } from "./gitignoreManager";
 import {
@@ -61,6 +62,7 @@ import {
   type SkillMeta,
 } from "./skillInstaller";
 import {
+  describeBlockedSkillFolder,
   SkillFolderBusyError,
   SkillRecoveryPendingError,
 } from "./skillFolderLock";
@@ -4478,10 +4480,13 @@ export function activate(
             );
             restored.push(target.root);
           } catch (error) {
+            const blocked = describeBlockedSkillFolder(error);
             vscode.window.showErrorMessage(
-              error instanceof SkillTargetOccupiedError
-                ? messages.restoreOccupied(target.name)
-                : messages.reinstallFailed(classifySkillInstallFailure(error)),
+              blocked
+                ? `${target.name}: ${blocked}`
+                : error instanceof SkillTargetOccupiedError
+                  ? messages.restoreOccupied(target.name)
+                  : messages.reinstallFailed(classifySkillInstallFailure(error)),
             );
           }
         }
@@ -5220,12 +5225,15 @@ export function activate(
           return;
         }
         skillStateChannel.appendLine(`[Reinstall] ${kind}`);
+        const blocked = describeBlockedSkillFolder(error);
         vscode.window.showErrorMessage(
-          error instanceof SkillUpdateConflictError
-            ? messages.reinstallLocalConflict()
-            : kind === "rate-limit" && getLastGhCliFailure() === "timeout"
-              ? `${messages.reinstallFailed(kind)} ${messages.ghCliTimeoutRateLimitHint()}`
-              : messages.reinstallFailed(kind),
+          blocked
+            ? `${skill.name}: ${blocked}`
+            : error instanceof SkillUpdateConflictError
+              ? messages.reinstallLocalConflict()
+              : kind === "rate-limit" && getLastGhCliFailure() === "timeout"
+                ? `${messages.reinstallFailed(kind)} ${messages.ghCliTimeoutRateLimitHint()}`
+                : messages.reinstallFailed(kind),
         );
         return;
       }
@@ -5291,6 +5299,7 @@ export function activate(
 
       let deletedCount = 0;
       let failedCount = 0;
+      let blockedReason: string | undefined;
       await vscode.window.withProgress(
         {
           location: vscode.ProgressLocation.Notification,
@@ -5317,6 +5326,10 @@ export function activate(
             } catch (error) {
               failedCount++;
               console.error(`Failed to uninstall ${meta.name}:`, error);
+              const blocked = describeBlockedSkillFolder(error);
+              if (blocked) {
+                blockedReason ??= `${meta.name}: ${blocked}`;
+              }
             }
             completed++;
           }
@@ -5329,7 +5342,8 @@ export function activate(
 
       refreshAllViews();
       vscode.window.showInformationMessage(
-        messages.bulkUninstallSummary(deletedCount, failedCount),
+        messages.bulkUninstallSummary(deletedCount, failedCount) +
+          (blockedReason ? ` ${blockedReason}` : ""),
       );
     }),
   );
@@ -8045,7 +8059,7 @@ Add examples here
       !isContextActive() ||
       uri.fsPath
         .split(/[\\/]/)
-        .some((segment) => segment.startsWith(".skill-update-"))
+        .some((segment) => STAGING_FOLDER.test(segment))
     ) {
       return;
     }

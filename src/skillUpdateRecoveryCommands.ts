@@ -17,6 +17,7 @@ import {
   type SkillUpdateRecoveryRecord,
 } from "./skillUpdateRecovery";
 import {
+  describeBlockedSkillFolder,
   removeSharedRecoveryMarker,
   withSkillFolderLock,
 } from "./skillFolderLock";
@@ -266,7 +267,8 @@ export function registerSkillRecoveryCommand(
           ? messages.recoveryInUse()
           : error instanceof SkillUpdateRecoveryTargetMissingError
             ? messages.recoveryMissingTarget()
-            : messages.recoveryResolveFailed();
+            : (describeBlockedSkillFolder(error) ??
+              messages.recoveryResolveFailed());
       void vscode.window.showErrorMessage(message);
     }
   });

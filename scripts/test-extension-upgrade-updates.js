@@ -294,6 +294,14 @@ async function main() {
     { compilerOptions: { target: ts.ScriptTarget.ES2022 } },
   ).outputText;
   const watcherModule = { exports: {} };
+  const stagingFolder = vm.runInNewContext(
+    /export const STAGING_FOLDER = (\/.+\/);/.exec(
+      fs.readFileSync(
+        path.join(__dirname, "..", "src", "gitignoreManager.ts"),
+        "utf8",
+      ),
+    )[1],
+  );
   const scheduled = [];
   let blocked = true;
   let storeBroken = false;
@@ -318,6 +326,7 @@ async function main() {
     SkillUpdateRecoveryStoreError: RecoveryStoreError,
     context: {},
     path,
+    STAGING_FOLDER: stagingFolder,
     refreshSingleSkillMetadata: async () => { refreshed++; return false; },
     vscode: {
       Uri: { joinPath: () => ({}) },
@@ -326,6 +335,7 @@ async function main() {
   });
   await watcherModule.exports({ fsPath: "C:\\skills\\.skill-update-test\\stage\\demo\\SKILL.md" });
   await watcherModule.exports({ fsPath: "/skills/.skill-update-test/backup/SKILL.md" });
+  await watcherModule.exports({ fsPath: "/skills/.resource-ninja-update-test/stage/SKILL.md" });
   assert.equal(scheduled.length, 0, "transaction files must not schedule metadata writes");
   await watcherModule.exports({ fsPath: "C:\\skills\\demo\\SKILL.md" });
   assert.equal(scheduled.length, 1, "ordinary skill saves must still be watched");

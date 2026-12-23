@@ -6,6 +6,8 @@ import type * as vscode from "vscode";
 export const GITIGNORE_SETTING = "autoManageGitignore";
 export const GITIGNORE_LOCK_NAME = ".gitignore.agent-ninja.lock";
 export const SKILLS_IGNORE_OWNER = "Agent Skills Ninja";
+/** 両拡張が入れ替えの間だけ使う作業フォルダ。スキルとして扱わない */
+export const STAGING_FOLDER = /^\.(?:skill|resource-ninja)-update-/;
 
 export interface GitignoreSyncResult {
   status: "updated" | "unchanged" | "skipped" | "failed";
@@ -443,7 +445,7 @@ export async function collectSkillIgnoreEntries(
       if (
         child.isSymbolicLink() ||
         child.name === ".git" ||
-        child.name.startsWith(".skill-update-")
+        STAGING_FOLDER.test(child.name)
       ) {
         entries.push({
           relativePath: childRelativePath,
@@ -524,7 +526,7 @@ export async function synchronizeSkillGitignore(
     path
       .relative(folder.uri.fsPath, rootUri.fsPath)
       .split(path.sep)
-      .some((segment) => segment.startsWith(".skill-update-"))
+      .some((segment) => STAGING_FOLDER.test(segment))
   ) {
     return { status: "skipped", reason: "out-of-scope" };
   }

@@ -49,7 +49,7 @@ async function test(name, callback) {
   }
 }
 
-function commandHarness(context) {
+function commandHarness(context, lock) {
   const state = new Map();
   const notices = [];
   const lines = [];
@@ -104,9 +104,12 @@ function commandHarness(context) {
       if (request === "vscode") return vscode;
       if (request === "./skillFolderLock")
         return {
-          withSkillFolderLock: async (_target, task) =>
-            task({ assertStillOwned: async () => {} }),
+          withSkillFolderLock:
+            lock ??
+            (async (_target, task) => task({ assertStillOwned: async () => {} })),
           removeSharedRecoveryMarker: async () => {},
+          describeBlockedSkillFolder: (error) =>
+            error?.name === "SkillRecoveryPendingError" ? error.message : undefined,
         };
       if (request === "./i18n") return { messages };
       if (request === "./skillUpdateRecovery") return recovery;
@@ -417,6 +420,23 @@ async function main() {
     assert.equal(ui.notices.at(-1).message, "recoveryResolveFailed");
     assert.deepEqual(fs.readdirSync(elsewhere), []);
     assert.equal(fs.existsSync(path.join(record.backupPath, "SKILL.md")), true);
+    assert.equal((await recovery.listSkillUpdateRecoveries(env.context)).length, 1);
+  });
+
+  await test("resolving a folder held by the other extension says why", async (env) => {
+    const transaction = env.transaction();
+    fs.mkdirSync(transaction);
+    const record = await env.begin(transaction);
+    recovery.releaseSkillUpdateRecovery(record);
+    const blocked = Object.assign(new Error("held by sibling"), {
+      name: "SkillRecoveryPendingError",
+    });
+    const ui = commandHarness(env.context, async () => {
+      throw blocked;
+    });
+    ui.settings.confirm = true;
+    await ui.review();
+    assert.equal(ui.notices.at(-1).message, "held by sibling");
     assert.equal((await recovery.listSkillUpdateRecoveries(env.context)).length, 1);
   });
 

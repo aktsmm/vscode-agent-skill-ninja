@@ -1796,7 +1796,7 @@ async function main() {
     const pending = env.run();
     await waiting;
     try {
-      await assert.rejects(env.run(), /already running/);
+      await assert.rejects(env.run(), { name: "SkillFolderBusyError" });
       await assert.rejects(
         env.installer.installSkillUpdate(
           skill,
@@ -1806,7 +1806,7 @@ async function main() {
           { ...env.meta, relativePath: "group" },
           revision,
         ),
-        /already running/,
+        { name: "SkillFolderBusyError" },
       );
     } finally {
       release();
@@ -1833,7 +1833,7 @@ async function main() {
             groupedRoot,
             { interactive: false },
           ),
-          /already running/,
+          { name: "SkillFolderBusyError" },
         );
       },
     });
@@ -1869,7 +1869,7 @@ async function main() {
     );
     await waiting;
     try {
-      await assert.rejects(env.run(), /already running/);
+      await assert.rejects(env.run(), { name: "SkillFolderBusyError" });
     } finally {
       release();
     }

@@ -42,6 +42,7 @@ import {
   SkillUpdateRecoveryStoreError,
 } from "./skillUpdateRecovery";
 import type { LocalEditState } from "./localEdits";
+import { describeBlockedSkillFolder } from "./skillFolderLock";
 
 export interface SkillUpdateEntry {
   meta: SkillMeta;
@@ -297,13 +298,14 @@ export function registerSkillUpdateCommands(
       return safeKinds.join(", ");
     };
     const failureReason = (error: unknown, kinds: string) =>
-      error instanceof SkillUpdateNestedSkillError
+      describeBlockedSkillFolder(error) ??
+      (error instanceof SkillUpdateNestedSkillError
         ? error.reason === "independent"
           ? messages.updateNestedIndependent()
           : error.reason === "modified"
             ? messages.updateNestedModified()
             : messages.updateNestedUnverified()
-        : kinds;
+        : kinds);
     let upstream:
       | {
           inspector: ReturnType<typeof createUpstreamInspector>;
@@ -1765,12 +1767,13 @@ export function registerSkillUpdateCommands(
             ),
           );
         }
-      } catch {
+      } catch (error) {
+        const blocked = describeBlockedSkillFolder(error);
         void vscode.window.showWarningMessage(
           text(
             `Could not install ${offer.name}. The old copy was preserved.`,
             `${offer.name} をインストールできませんでした。旧コピーは保持しています。`,
-          ),
+          ) + (blocked ? ` ${blocked}` : ""),
         );
       } finally {
         running = false;

@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Bulk Reinstall Verifies Before Replacing** - Each new copy is downloaded and verified first; only then is the current copy moved to the Trash and the new one placed in the same folder, keeping your When to Use and registration setting. A failed or incomplete download leaves the current copy as it is, and a copy changed after you confirmed is not replaced / 一括再インストールは新版を取得して確かめてから、現在のコピーをごみ箱へ移して同じ場所に新版を置きます（以前は配布元の名前のフォルダに置きました）。使いどころと登録状態は引き継ぎ、取得に失敗・不完全なら現在のコピーを残し、確認の後に変わったコピーは置き換えません。
 - **Root Menu Wording** - The root row menu lists **Update Changed Only** and **Reinstall All** (this root); the global **Reinstall All Skills** is no longer on the row menu and stays in the Command Palette / ルート行のメニューは「変わった分だけ更新」と「すべて再インストール」（そのルート）にし、全ルート対象の「全スキルを再インストール」は行のメニューから外してコマンドパレットに残します。
 
+### Fixed
+
+- **Blocked Folder Says Why** - When a folder is being written or the other extension left an interrupted update, single reinstall, restore, uninstall-all, update and recovery review name the other extension and the backup instead of a generic failure / スキルのフォルダを書き換え中、または相手の拡張の中断した更新が残っているときは、個別の再インストール、削除の取り消し、全削除、更新、中断した更新の確認で、「unknown」などではなく相手の拡張とバックアップを示します。
+- **Staging Folders Are Ignored** - Temporary `.skill-update-*` and `.resource-ninja-update-*` folders are skipped by the SKILL.md watcher and `.gitignore` management / 一時フォルダ `.skill-update-*` と `.resource-ninja-update-*` は、SKILL.md の監視と `.gitignore` の管理の対象外です。
+
 ## [0.9.73] - 2026-12-23
 
 ### Fixed

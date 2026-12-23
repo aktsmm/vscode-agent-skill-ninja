@@ -73,6 +73,32 @@ function loadI18n(language) {
   return module.exports;
 }
 
+// 実際の skillFolderLock の判定を使う。読み込み時に使わない依存は空にする
+function loadFolderLock(messages) {
+  const file = path.join(root, "src", "skillFolderLock.ts");
+  const module = { exports: {} };
+  vm.runInNewContext(
+    ts.transpileModule(fs.readFileSync(file, "utf8"), {
+      compilerOptions: {
+        target: ts.ScriptTarget.ES2022,
+        module: ts.ModuleKind.CommonJS,
+      },
+    }).outputText,
+    {
+      module,
+      exports: module.exports,
+      require: (id) =>
+        id === "./i18n"
+          ? { messages }
+          : id.startsWith("./")
+            ? {}
+            : require(id),
+    },
+    { filename: file },
+  );
+  return module.exports;
+}
+
 class ConflictError extends Error {}
 class RecoveryRequiredError extends Error {
   constructor(backupPath) {
@@ -117,6 +143,8 @@ async function run({
   };
   const i18n = loadI18n(language);
   calls.messages = i18n.messages;
+  const folderLock = loadFolderLock(i18n.messages);
+  calls.folderLock = folderLock;
   let handler;
   const indexSkill = { name: "demo", source: "src", path: "group/demo" };
   const vscode = {
@@ -180,13 +208,14 @@ async function run({
     createSkillRevisionResolver: () => async () => ({ commitSha: "a".repeat(40) }),
     installSkillUpdate: async (_skill, _workspace, _context, _root, meta, _revision, options) => {
       calls.install.push({ meta, options });
-      return install ? install(options) : { status: "ok" };
+      return install ? install(options, folderLock) : { status: "ok" };
     },
     markRecentlyInstalled: () => {},
     statusBarItem: { show() {}, hide() {}, text: "" },
     refreshAllViews: () => {
       calls.refresh++;
     },
+    describeBlockedSkillFolder: folderLock.describeBlockedSkillFolder,
     classifySkillInstallFailure: (error) =>
       error?.name === "AbortError" ? "cancelled" : kind,
     SkillUpdateConflictError: ConflictError,
@@ -336,6 +365,33 @@ async function main() {
     },
   });
   assert.equal(recoveryDetails.channelShown, 1);
+
+  // 相手の拡張が残した中断は、相手とバックアップを示す（「unknown」にしない）
+  const sibling = await run({
+    language: "ja",
+    install: async (_options, lock) => {
+      throw new lock.SkillRecoveryPendingError(
+        "yamapan.agent-resources-ninja",
+        "/skills/.resource-ninja-update-x/backup",
+      );
+    },
+  });
+  assert.equal(sibling.errors.length, 1);
+  assert.match(sibling.errors[0].message, /^demo: /);
+  assert.ok(sibling.errors[0].message.includes("yamapan.agent-resources-ninja"));
+  assert.ok(
+    sibling.errors[0].message.includes("/skills/.resource-ninja-update-x/backup"),
+  );
+  assert.ok(!sibling.errors[0].message.includes("unknown"));
+  const busy = await run({
+    install: async (_options, lock) => {
+      throw new lock.SkillFolderBusyError();
+    },
+  });
+  assert.equal(
+    busy.errors[0].message,
+    `demo: ${busy.messages.skillWriteBusy()}`,
+  );
 
   const legacy = await run({
     metas: [{ ...demoMeta, remotePath: undefined }],

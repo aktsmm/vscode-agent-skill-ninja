@@ -74,6 +74,7 @@ import {
 export { SkillUpdateRecoveryRequiredError } from "./skillUpdateRecovery";
 import {
   removeSharedRecoveryMarker,
+  SkillFolderBusyError,
   withSkillFolderLock,
   writeSharedRecoveryMarker,
 } from "./skillFolderLock";
@@ -1177,7 +1178,7 @@ async function acquireSkillWrite(targetPath: string): Promise<() => void> {
       isContainedPath(active, lockPath) ||
       isContainedPath(lockPath, active)
     ) {
-      throw new Error("An overlapping skill operation is already running");
+      throw new SkillFolderBusyError();
     }
   }
   activeSkillUpdates.add(lockPath);

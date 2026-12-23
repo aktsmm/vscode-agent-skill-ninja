@@ -43,6 +43,19 @@ export class SkillRecoveryPendingError extends Error {
   }
 }
 
+/** 書き換え中や中断した更新で断られたときの理由。相手の拡張とバックアップを含む */
+export function describeBlockedSkillFolder(error: unknown): string | undefined {
+  const { name, message } = (error ?? {}) as {
+    name?: unknown;
+    message?: unknown;
+  };
+  return (name === "SkillFolderBusyError" ||
+    name === "SkillRecoveryPendingError") &&
+    typeof message === "string"
+    ? message
+    : undefined;
+}
+
 export interface SkillRecoveryMarker {
   version: 1;
   id: string;

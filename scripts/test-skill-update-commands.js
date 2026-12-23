@@ -305,6 +305,13 @@ async function scenario({
     vscode,
     "./i18n": load("i18n", { vscode }),
     "./bulkRunLock": bulkRunLock,
+    "./skillFolderLock": load("skillFolderLock", {
+      "./i18n": {},
+      "./pathSafety": {},
+      "./shared-manifest": {},
+      "./shared-store-lock": {},
+      "./skillUpdateRecovery": {},
+    }),
     "./githubResponse": githubResponse,
     "./installedSkillIndex": load("installedSkillIndex", {}),
     "./skillRedirects": skillRedirects,
