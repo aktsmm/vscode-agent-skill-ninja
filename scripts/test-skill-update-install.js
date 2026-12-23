@@ -1257,19 +1257,61 @@ async function main() {
     assert.equal(records[0].backupPath, recovery.backupPath);
     await assert.rejects(env.run(), /recovery required/);
   });
-  await test("create-only restore never writes into an existing folder", async (env) => {
+  await test("restore never writes over another copy and leaves nothing on failure", async (env) => {
     const demo = path.join(env.rootPath, "demo");
-    fs.mkdirSync(demo);
-    fs.writeFileSync(path.join(demo, "SKILL.md"), "newer copy");
-    await assert.rejects(
-      env.runFresh({ createOnly: true }),
-      (error) => error.constructor.name === "SkillTargetOccupiedError",
-    );
-    assert.deepEqual(fs.readdirSync(demo), ["SKILL.md"]);
-    assert.equal(fs.readFileSync(path.join(demo, "SKILL.md"), "utf8"), "newer copy");
+    const pinned = {
+      downloadTarget: {
+        owner: revision.owner,
+        repo: revision.repo,
+        remotePath: revision.remotePath,
+        branch: "main",
+      },
+      sourceRevision: revision,
+    };
+    const restore = () =>
+      env.installer.restoreSkill(
+        skill,
+        uri(env.rootPath),
+        env.context,
+        env.root,
+        pinned,
+        { customWhenToUse: "kept text" },
+      );
+    const occupied = (error) =>
+      error.constructor.name === "SkillTargetOccupiedError";
+    const write = () => {
+      fs.mkdirSync(demo, { recursive: true });
+      fs.writeFileSync(path.join(demo, "SKILL.md"), "newer copy");
+    };
+    const assertKept = () => {
+      assert.deepEqual(fs.readdirSync(demo), ["SKILL.md"]);
+      assert.equal(fs.readFileSync(path.join(demo, "SKILL.md"), "utf8"), "newer copy");
+      env.clean();
+      fs.rmSync(demo, { recursive: true });
+    };
 
-    fs.rmSync(demo, { recursive: true });
-    assert.equal((await env.runFresh({ createOnly: true })).status, "ok");
+    write();
+    await assert.rejects(restore(), occupied);
+    assertKept();
+
+    // 取得の途中で別の場所から入った場合も残る
+    env.state.fetchHook = () => {
+      write();
+      return undefined;
+    };
+    await assert.rejects(restore(), occupied);
+    assertKept();
+
+    env.state.fetchHook = (url) =>
+      url.endsWith("new.txt") ? env.response("failure", 500) : undefined;
+    await assert.rejects(restore());
+    assert.equal(fs.existsSync(demo), false);
+    env.clean();
+
+    env.state.fetchHook = undefined;
+    await restore();
+    assert.equal(env.readFreshMeta().customWhenToUse, "kept text");
+    env.clean();
   });
   await test("a folder named SKILL.md is not resolved to its parent", async (env) => {
     const { resolveManagedSkillDirUri } = env.installer;
@@ -1278,6 +1320,17 @@ async function main() {
     assert.equal(resolve(), path.join(env.rootPath, "group"));
     fs.mkdirSync(path.join(env.rootPath, "group", "SKILL.md"));
     assert.equal(resolve(), path.join(env.rootPath, "group", "SKILL.md"));
+    // 確認の間にそのフォルダが消えたら、親を消さずにやめる
+    fs.rmdirSync(path.join(env.rootPath, "group", "SKILL.md"));
+    await assert.rejects(
+      env.installer.uninstallSkillByPath(
+        "group/SKILL.md",
+        uri(env.rootPath),
+        uri(env.rootPath),
+        { expectedDir: path.join(env.rootPath, "group", "SKILL.md") },
+      ),
+    );
+    assert.equal(fs.existsSync(path.join(env.rootPath, "group")), true);
   });
   await test("partial staged install does not persist successful revision", async (env) => {
     env.state.fetchHook = (url) =>

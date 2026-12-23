@@ -32,6 +32,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Update Index Reported Success When Every Source Failed** - It now shows the failure and the recovery actions / すべてのソースが失敗しても成功と表示していたのを修正し、失敗と回復手段を表示します。
 - **Paths Containing `#` Or `?`** - GitHub URLs for such skill paths are no longer truncated / `#` や `?` を含むスキルパスの GitHub URL が途中で切れないようにしました。
 - **Commands Without An Implementation** - Removed `Browse by Category` and `Recently Installed`, which failed when run / 実行すると失敗していた「カテゴリで検索」と「最近インストールしたスキル」のコマンドを削除しました。
+- **Reinstall After Uninstall** - The notification's **Reinstall** downloads to a staging folder and moves it into place, so it never overwrites a copy installed in the meantime and leaves nothing behind if the download fails / 通知の「再インストール」は別のフォルダへ取得してから置くので、その間に入れた別のコピーを上書きせず、取得に失敗しても中途半端なフォルダを残しません。
+- **Folders Named `SKILL.md`** - Uninstalling a skill in a folder named `SKILL.md` no longer resolves to its parent folder / `SKILL.md` という名前のフォルダにあるスキルをアンインストールしても、親フォルダを対象にしないようにしました。
+- **Remote View Counts** - Source and bundle counts are shown in Japanese / リモート一覧のソースとバンドルの件数を日本語で表示します。
 
 ## [0.9.70] - 2026-12-14
 

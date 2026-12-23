@@ -1769,8 +1769,6 @@ type SkillInstallOptions = {
   downloadTarget?: SkillDownloadTarget;
   sourceRevision?: SkillSourceRevision;
   resolveSourceRevision?: ReturnType<typeof createSkillRevisionResolver>;
-  /** 既にフォルダがあれば、何も書かずに失敗する */
-  createOnly?: boolean;
 };
 
 export class SkillTargetOccupiedError extends Error {}
@@ -1796,6 +1794,96 @@ export async function installSkill(
   } finally {
     releaseWrite();
   }
+}
+
+/**
+ * アンインストールしたスキルを入れ直す。別の場所へ取得してから置くので、
+ * その間に他で作られたコピーは上書きせず、失敗しても何も残さない
+ */
+export async function restoreSkill(
+  skill: Skill,
+  workspaceUri: vscode.Uri,
+  context: vscode.ExtensionContext,
+  root: SkillRoot,
+  pinned: Pick<SkillInstallOptions, "downloadTarget" | "sourceRevision">,
+  preserved: Pick<SkillMeta, "customWhenToUse" | "registrationDisabled">,
+): Promise<void> {
+  const folder = resolveSkillFolderName(skill);
+  const destination = vscode.Uri.joinPath(root.rootUri, folder);
+  const occupied = () =>
+    vscode.workspace.fs.stat(destination).then(
+      () => true,
+      () => false,
+    );
+  const releaseWrite = await acquireSkillWrite(destination.fsPath);
+  // 更新の作業フォルダと同じ名前にして、スキャンと Gitignore の対象外にする
+  const transaction = vscode.Uri.joinPath(
+    root.rootUri,
+    `.skill-update-${randomUUID()}`,
+  );
+  try {
+    if (await occupied()) {
+      throw new SkillTargetOccupiedError(destination.fsPath);
+    }
+    await vscode.workspace.fs.createDirectory(transaction);
+    const result = await installSkill(
+      skill,
+      workspaceUri,
+      context,
+      { ...root, rootUri: transaction, rootPath: transaction.fsPath },
+      { ...pinned, interactive: false, allowRetry: false },
+    );
+    if (result.status !== "ok") {
+      throw new SkillInstallIncompleteError(
+        skill.name,
+        result.errors,
+        result.failures,
+      );
+    }
+    const staged = vscode.Uri.joinPath(transaction, folder);
+    if (
+      preserved.customWhenToUse !== undefined ||
+      preserved.registrationDisabled
+    ) {
+      const metaUri = vscode.Uri.joinPath(staged, ".skill-meta.json");
+      const meta = JSON.parse(
+        Buffer.from(await vscode.workspace.fs.readFile(metaUri)).toString(
+          "utf-8",
+        ),
+      ) as SkillMeta;
+      await vscode.workspace.fs.writeFile(
+        metaUri,
+        Buffer.from(
+          JSON.stringify(
+            {
+              ...meta,
+              customWhenToUse: preserved.customWhenToUse,
+              registrationDisabled: preserved.registrationDisabled,
+            },
+            null,
+            2,
+          ),
+          "utf-8",
+        ),
+      );
+    }
+    // 中身のあるフォルダへの rename は失敗するので、後から作られたコピーは残る
+    if (await occupied()) {
+      throw new SkillTargetOccupiedError(destination.fsPath);
+    }
+    try {
+      await fs.rename(staged.fsPath, destination.fsPath);
+    } catch (error) {
+      if (await occupied()) {
+        throw new SkillTargetOccupiedError(destination.fsPath);
+      }
+      throw error;
+    }
+  } finally {
+    await fs.rm(transaction.fsPath, { recursive: true, force: true });
+    releaseWrite();
+  }
+  await synchronizeSkillGitignore(root.rootUri, vscode.workspace);
 }
 
 async function installSkillCore(
@@ -1901,30 +1989,14 @@ async function installSkillCore(
     downloadTarget,
   );
 
-  // 作成だけを許す場合は、通信を終えてから空フォルダを自分で作れたときだけ書く。
-  // 別のウィンドウが先に作っていれば、そのコピーには触れない
-  if (options?.createOnly) {
-    await vscode.workspace.fs.createDirectory(skillsRootUri);
-    try {
-      await fs.mkdir(skillPath.fsPath);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "EEXIST") {
-        throw new SkillTargetOccupiedError(skillPath.fsPath);
-      }
-      throw error;
-    }
-  }
-
-  const { replaceExisting, existedBefore } = options?.createOnly
-    ? { replaceExisting: false, existedBefore: false }
-    : await ensureInstallTargetAvailable(
-        skillPath,
-        skill,
-        safeName,
-        normalizedSourceId,
-        interactive,
-        index.sources,
-      );
+  const { replaceExisting, existedBefore } = await ensureInstallTargetAvailable(
+    skillPath,
+    skill,
+    safeName,
+    normalizedSourceId,
+    interactive,
+    index.sources,
+  );
   // 既存フォルダへ上書きインストールする場合、後片付けはユーザーの唯一のコピーを消しうる
   const cleanupUsesTrash = existedBefore;
   if (replaceExisting) {
@@ -2285,11 +2357,6 @@ async function installSkillCore(
       allowRetry: options?.allowRetry !== false,
       interactive,
       cleanupUsesTrash,
-      // 再試行でも同じ版を取りに行く
-      pinned: {
-        downloadTarget: options?.downloadTarget,
-        sourceRevision: options?.sourceRevision,
-      },
     },
   );
 
@@ -2326,7 +2393,6 @@ async function reportInstallResult(
     interactive: boolean;
     /** インストール前からあったフォルダなら、削除はユーザーのコピーを消すことになる */
     cleanupUsesTrash: boolean;
-    pinned?: Pick<SkillInstallOptions, "downloadTarget" | "sourceRevision">;
   },
 ): Promise<SkillInstallResult | undefined> {
   const skipped = result.skippedUnsafeEntries ?? [];
@@ -2387,11 +2453,7 @@ async function reportInstallResult(
       options.workspaceUri,
       options.context,
       options.targetRoot,
-      {
-        ...options.pinned,
-        allowRetry: false,
-        interactive: options.interactive,
-      },
+      { allowRetry: false, interactive: options.interactive },
     );
   }
 
@@ -2514,10 +2576,14 @@ export async function uninstallSkillByPath(
   relativePath: string,
   workspaceUri: vscode.Uri,
   skillsRootUri?: vscode.Uri,
-  options: { useTrash?: boolean } = {},
+  options: { useTrash?: boolean; expectedDir?: string } = {},
 ): Promise<void> {
   const basePath = resolveSkillsRootUri(workspaceUri, skillsRootUri);
   const skillPath = resolveManagedSkillDirUri(basePath, relativePath);
+  // 確認の間に動かされると、パスの解決先が親フォルダへ変わることがある
+  if (options.expectedDir && skillPath.fsPath !== options.expectedDir) {
+    throw new Error(messages.uninstallChanged());
+  }
 
   try {
     await deleteSkillDirectory(basePath, skillPath, {

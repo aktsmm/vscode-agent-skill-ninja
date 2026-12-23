@@ -35,6 +35,7 @@ import {
 } from "./skillSearch";
 import {
   installSkill,
+  restoreSkill,
   installSkillUpdate,
   uninstallSkillByPath,
   getInstalledSkillsWithMeta,
@@ -4186,7 +4187,7 @@ export function activate(
           target.relativePath,
           workspaceUriOf(target.root),
           target.root.rootUri,
-          { useTrash },
+          { useTrash, expectedDir: target.skillDir },
         ),
       reinstall: async (items) => {
         const restored: SkillRoot[] = [];
@@ -4205,6 +4206,8 @@ export function activate(
                 : messages.reinstallFailed(classifySkillInstallFailure(error)),
             );
           }
+        }
+        if (restored.length) {
           await afterRemove(restored);
         }
       },
@@ -4219,10 +4222,12 @@ export function activate(
     root: SkillRoot,
   ): Promise<void> {
     const pinned = pinnedRevision(meta, skill);
-    const result = await installSkill(skill, workspaceUri, context, root, {
-      // 通知を押すまでに入れ直されていたら、そのコピーを上書きしない
-      createOnly: true,
-      ...(pinned
+    await restoreSkill(
+      skill,
+      workspaceUri,
+      context,
+      root,
+      pinned
         ? {
             downloadTarget: {
               owner: pinned.owner,
@@ -4232,36 +4237,8 @@ export function activate(
             },
             sourceRevision: pinned,
           }
-        : {}),
-    });
-    if (result.status !== "ok") {
-      throw new Error("Skill restore was incomplete");
-    }
-    if (meta.customWhenToUse === undefined && !meta.registrationDisabled) {
-      return;
-    }
-    const metaUri = vscode.Uri.joinPath(
-      root.rootUri,
-      resolveSkillFolderName(skill),
-      ".skill-meta.json",
-    );
-    const current = JSON.parse(
-      Buffer.from(await vscode.workspace.fs.readFile(metaUri)).toString("utf-8"),
-    ) as SkillMeta;
-    await vscode.workspace.fs.writeFile(
-      metaUri,
-      Buffer.from(
-        JSON.stringify(
-          {
-            ...current,
-            customWhenToUse: meta.customWhenToUse,
-            registrationDisabled: meta.registrationDisabled,
-          },
-          null,
-          2,
-        ),
-        "utf-8",
-      ),
+        : {},
+      meta,
     );
   }
 
