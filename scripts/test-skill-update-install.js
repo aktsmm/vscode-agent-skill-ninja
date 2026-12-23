@@ -146,7 +146,7 @@ function harness(existingTemporary) {
       getConfiguration: () => ({ get: () => undefined }),
     },
     window: {
-      showErrorMessage() {},
+      showErrorMessage: async () => state.errorChoice,
       showWarningMessage() {},
       showInformationMessage() {},
     },
@@ -1256,6 +1256,27 @@ async function main() {
     assert.equal(records.length, 1);
     assert.equal(records[0].backupPath, recovery.backupPath);
     await assert.rejects(env.run(), /recovery required/);
+  });
+  await test("retrying an incomplete pinned install keeps the pinned revision", async (env) => {
+    let failures = 2; // 取得は内部でもう一度試される
+    env.state.fetchHook = (url) =>
+      url.endsWith("SKILL.md") && failures-- > 0
+        ? env.response("failure", 500)
+        : undefined;
+    // i18n の stub はすべて同じ文言なので、最初の選択肢（再試行）になる
+    env.state.errorChoice = "test message";
+    const result = await env.runFresh({
+      interactive: true,
+      downloadTarget: {
+        owner: revision.owner,
+        repo: revision.repo,
+        remotePath: revision.remotePath,
+        branch: "main",
+      },
+      sourceRevision: revision,
+    });
+    assert.equal(result.status, "ok");
+    assert.equal(env.readFreshMeta().sourceRevision.commitSha, revision.commitSha);
   });
   await test("restore never writes over another copy and leaves nothing on failure", async (env) => {
     const demo = path.join(env.rootPath, "demo");

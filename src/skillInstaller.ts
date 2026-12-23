@@ -1822,6 +1822,8 @@ export async function restoreSkill(
     `.skill-update-${randomUUID()}`,
   );
   try {
+    // 失敗した更新の退避が残る場所は、復旧が済むまで埋めない
+    await assertNoSkillUpdateRecovery(context, destination.fsPath);
     if (await occupied()) {
       throw new SkillTargetOccupiedError(destination.fsPath);
     }
@@ -1868,6 +1870,7 @@ export async function restoreSkill(
       );
     }
     // 中身のあるフォルダへの rename は失敗するので、後から作られたコピーは残る
+    await assertNoSkillUpdateRecovery(context, destination.fsPath);
     if (await occupied()) {
       throw new SkillTargetOccupiedError(destination.fsPath);
     }
@@ -1880,7 +1883,20 @@ export async function restoreSkill(
       throw error;
     }
   } finally {
-    await fs.rm(transaction.fsPath, { recursive: true, force: true });
+    // 後片付けの失敗で、復元の成功や書き込みの解放を取り消さない
+    await fs
+      .rm(transaction.fsPath, {
+        recursive: true,
+        force: true,
+        maxRetries: 3,
+        retryDelay: 100,
+      })
+      .catch((error) =>
+        console.warn(
+          `[Skill Ninja] Failed to remove ${transaction.fsPath}:`,
+          error,
+        ),
+      );
     releaseWrite();
   }
   await synchronizeSkillGitignore(root.rootUri, vscode.workspace);
@@ -2357,6 +2373,11 @@ async function installSkillCore(
       allowRetry: options?.allowRetry !== false,
       interactive,
       cleanupUsesTrash,
+      // 改名先のように版を指定した導入は、再試行でも同じ版を取りに行く
+      pinned: {
+        downloadTarget: options?.downloadTarget,
+        sourceRevision: options?.sourceRevision,
+      },
     },
   );
 
@@ -2393,6 +2414,7 @@ async function reportInstallResult(
     interactive: boolean;
     /** インストール前からあったフォルダなら、削除はユーザーのコピーを消すことになる */
     cleanupUsesTrash: boolean;
+    pinned?: Pick<SkillInstallOptions, "downloadTarget" | "sourceRevision">;
   },
 ): Promise<SkillInstallResult | undefined> {
   const skipped = result.skippedUnsafeEntries ?? [];
@@ -2453,7 +2475,11 @@ async function reportInstallResult(
       options.workspaceUri,
       options.context,
       options.targetRoot,
-      { allowRetry: false, interactive: options.interactive },
+      {
+        ...options.pinned,
+        allowRetry: false,
+        interactive: options.interactive,
+      },
     );
   }
 
