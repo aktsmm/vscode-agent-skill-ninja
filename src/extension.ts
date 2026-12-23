@@ -4962,8 +4962,8 @@ export function activate(
       const trashAvailable = vscode.env.remoteName === undefined;
       const confirm1 = await vscode.window.showWarningMessage(
         isJapanese()
-          ? `⚠️ ${installedEntries.length} 個のスキルをすべてアンインストールしますか？`
-          : `⚠️ Uninstall all ${installedEntries.length} skills?`,
+          ? `${installedEntries.length} 個のスキルをすべてアンインストールしますか？`
+          : `Uninstall all ${installedEntries.length} skills?`,
         { modal: true },
         isJapanese() ? "続ける" : "Continue",
       );

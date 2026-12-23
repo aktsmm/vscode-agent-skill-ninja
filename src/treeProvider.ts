@@ -488,13 +488,15 @@ export function getSkillRootGroupLabel(root: SkillRoot): string {
   return getRootLabelFromPath(root) || root.label || root.displayPath;
 }
 
+function formatSkillCount(count: number | string): string {
+  return isJapanese() ? `${count} 件のスキル` : `${count} skills`;
+}
+
 export function getSkillRootGroupDescription(
   root: SkillRoot,
   skillCount: number,
 ): string {
-  const countText = isJapanese()
-    ? `${skillCount} 件のスキル`
-    : `${skillCount} skills`;
+  const countText = formatSkillCount(skillCount);
   if (root.scope === "workspace") {
     // パスは行ラベルに出しているので、ここでは件数だけにする
     return countText;
@@ -522,7 +524,7 @@ export function formatSourceDescription(
     return messages.sourceIndexNotIndexed();
   }
 
-  return `${skillCount} skills`;
+  return formatSkillCount(skillCount);
 }
 
 function getSkillRootGroupCollapsibleState(
@@ -1823,7 +1825,7 @@ export class BrowseSkillsProvider implements vscode.TreeDataProvider<SkillTreeIt
         if (favoriteSkillCount > 0) {
           const favItem = new SkillTreeItem(
             isJapanese() ? "お気に入り" : "Favorites",
-            `${favoriteSkillCount} skills`,
+            formatSkillCount(favoriteSkillCount),
             vscode.TreeItemCollapsibleState.Collapsed,
             "favorites",
           );
@@ -1855,7 +1857,9 @@ export class BrowseSkillsProvider implements vscode.TreeDataProvider<SkillTreeIt
         const item = new SkillTreeItem(
           source.name,
           filtered
-            ? `${matchingCount} / ${this.getSkillCountForSource(source.id, false)} skills`
+            ? formatSkillCount(
+                `${matchingCount} / ${this.getSkillCountForSource(source.id, false)}`,
+              )
             : formatSourceDescription(matchingCount, source),
           vscode.TreeItemCollapsibleState.Collapsed,
           "source",
@@ -1897,7 +1901,9 @@ export class BrowseSkillsProvider implements vscode.TreeDataProvider<SkillTreeIt
       if (bundles.length > 0 && !filtered) {
         const bundleItem = new SkillTreeItem(
           isJapanese() ? "バンドル" : "Bundles",
-          `${bundles.length} bundles`,
+          isJapanese()
+            ? `${bundles.length} 件`
+            : `${bundles.length} bundle${bundles.length === 1 ? "" : "s"}`,
           vscode.TreeItemCollapsibleState.Collapsed,
           "bundleSection",
         );
