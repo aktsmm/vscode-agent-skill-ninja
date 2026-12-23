@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.9.71] - 2026-12-23
+## [0.9.72] - 2026-12-23
 
 ### Added
 
@@ -37,6 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Reinstall After Uninstall** - The notification's **Reinstall** downloads to a staging folder and moves it into place, so it never overwrites a copy installed in the meantime and leaves nothing behind if the download fails / 通知の「再インストール」は別のフォルダへ取得してから置くので、その間に入れた別のコピーを上書きせず、取得に失敗しても中途半端なフォルダを残しません。
 - **Folders Named `SKILL.md`** - Uninstalling a skill in a folder named `SKILL.md` no longer resolves to its parent folder / `SKILL.md` という名前のフォルダにあるスキルをアンインストールしても、親フォルダを対象にしないようにしました。
 - **Remote View Counts** - Source and bundle counts are shown in Japanese / リモート一覧のソースとバンドルの件数を日本語で表示します。
+- **Unsaved Edits Behind Links** - Unsaved edits are now noticed when a skill folder is reached through a junction, symbolic link or short path, before an update, metadata refresh or uninstall / junction・シンボリックリンク・短い名前を経由したスキルフォルダでも、更新・メタデータ再抽出・アンインストールの前に未保存の編集を検出します。
 
 ## [0.9.70] - 2026-12-14
 

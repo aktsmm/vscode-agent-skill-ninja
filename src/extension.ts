@@ -186,6 +186,7 @@ import {
   resolveWorkspaceSkillsRootUri,
   SkillRoot,
 } from "./skillLocations";
+import { isOpenedInside } from "./pathSafety";
 import {
   buildOutputInventory,
   deriveTargetId,
@@ -4184,7 +4185,7 @@ export function activate(
             vscode.workspace.textDocuments.some(
               (document) =>
                 document.isDirty &&
-                isInsidePath(skillDir, document.uri.fsPath),
+                isOpenedInside(skillDir, document.uri.fsPath),
             ),
         }),
       remove: (target, useTrash) =>

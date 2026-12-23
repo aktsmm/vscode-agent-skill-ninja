@@ -890,6 +890,22 @@ async function main() {
     env.clean();
   });
 
+  await test("an edit through a linked path during the swap restores the original", async (env) => {
+    const alias = path.join(path.dirname(env.rootPath), "alias");
+    fs.symlinkSync(env.rootPath, alias, "junction");
+    const document = {
+      isDirty: false,
+      uri: uri(path.join(alias, "group", "original-name", "SKILL.md")),
+    };
+    env.state.textDocuments.push(document);
+    env.state.afterRenameHook = (from) => {
+      if (from.fsPath === env.destination) document.isDirty = true;
+    };
+    await assert.rejects(env.run(), /installed skill changed/);
+    env.unchanged();
+    env.clean();
+  });
+
   await test("a dirty document with a double-dot prefix blocks replacement", async (env) => {
     env.state.textDocuments.push({
       isDirty: true,

@@ -24,4 +24,7 @@ jobs:
 
       - run: npm run compile
 
+      # 共存の結合テストが読む fixture は Git に含めていない
+      - run: node scripts/build-coexistence-fixture.js
+
       - run: npm test

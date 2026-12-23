@@ -79,6 +79,24 @@ export function isSafePathSegment(name: unknown): name is string {
 }
 
 /**
+ * エディタで開いたファイルがフォルダの中にあるか。junction・symlink・短い名前で
+ * 開くと表記が違うので、実体のパスでも比べる
+ */
+export function isOpenedInside(directory: string, filePath: string): boolean {
+  const real = (value: string) => {
+    try {
+      return fs.realpathSync.native(value);
+    } catch {
+      return value;
+    }
+  };
+  return (
+    isContainedPath(directory, filePath) ||
+    isContainedPath(real(directory), real(filePath))
+  );
+}
+
+/**
  * `targetPath` が `rootPath` 配下（または一致）かを判定する。
  */
 export function isContainedPath(rootPath: string, targetPath: string): boolean {

@@ -46,6 +46,7 @@ import {
 } from "./githubDirectoryTraversal";
 import {
   isContainedPath,
+  isOpenedInside,
   isRealPathStrictlyInside,
   isSafePathSegment,
   isSafeRemoteRepoPath,
@@ -1313,15 +1314,20 @@ export async function installSkillUpdate(
   assertContained(destination);
   await assertNoSkillUpdateRecovery(context, destination.fsPath);
   const lockPath = realpathSync.native(destination.fsPath);
+  // 移動後は junction などの別名パスを解決できないので、中を指す文書は見つけた時点で覚える
+  const openedInside = new Set<vscode.TextDocument>();
   const assertNoUnsavedEdits = () => {
-    if (
-      vscode.workspace.textDocuments?.some(
-        ({ isDirty, uri }) =>
-          isDirty &&
-          uri.scheme === "file" &&
-          isContainedPath(lockPath, uri.fsPath),
-      )
-    ) {
+    for (const document of vscode.workspace.textDocuments ?? []) {
+      const { scheme, fsPath } = document.uri;
+      if (
+        scheme === "file" &&
+        (isOpenedInside(destination.fsPath, fsPath) ||
+          isContainedPath(lockPath, fsPath))
+      ) {
+        openedInside.add(document);
+      }
+    }
+    if ([...openedInside].some(({ isDirty }) => isDirty)) {
       throw new SkillUpdateConflictError();
     }
   };
@@ -3215,7 +3221,7 @@ export async function refreshSkillMetadata(
               ({ isDirty, uri }) =>
                 isDirty &&
                 uri.scheme === skillDirectory.scheme &&
-                isContainedPath(skillDirectory.fsPath, uri.fsPath),
+                isOpenedInside(skillDirectory.fsPath, uri.fsPath),
             )
           ) {
             throw new Error("Unsaved skill edits");

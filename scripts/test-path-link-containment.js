@@ -11,7 +11,7 @@ const os = require("os");
 const path = require("path");
 const { loadSrcModule } = require("./load-src-module.js");
 
-const { isRealPathStrictlyInside, isStrictlyInsidePath } =
+const { isRealPathStrictlyInside, isStrictlyInsidePath, isOpenedInside } =
   loadSrcModule("./pathSafety");
 
 let failures = 0;
@@ -187,6 +187,26 @@ function main() {
         isRealPathStrictlyInside(linkedRoot, path.join(linkedRoot, "demo")),
         true,
         "a workspace reached through a link must keep working",
+      );
+    });
+  });
+
+  test("a file opened by its real path counts as inside a linked skill folder", () => {
+    withTempTree((base) => {
+      const realSkill = path.join(base, "real", "demo");
+      fs.mkdirSync(realSkill, { recursive: true });
+      fs.writeFileSync(path.join(realSkill, "SKILL.md"), "x");
+      const linkedRoot = path.join(base, "linked");
+      linkDirectory(path.join(base, "real"), linkedRoot);
+      const linkedSkill = path.join(linkedRoot, "demo");
+
+      assert.strictEqual(
+        isOpenedInside(linkedSkill, path.join(realSkill, "SKILL.md")),
+        true,
+      );
+      assert.strictEqual(
+        isOpenedInside(linkedSkill, path.join(base, "real", "other.md")),
+        false,
       );
     });
   });

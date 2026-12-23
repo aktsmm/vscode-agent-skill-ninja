@@ -13,9 +13,12 @@ let enabled = true;
 let configurationUri;
 const folderSettings = new Map();
 const workerMode = process.argv[2] === "--sync-worker";
+// 本体は realpath したルートを走査するので、junction や短い名前の TEMP でも同じ形にする
 const workspacePath = workerMode
   ? process.argv[3]
-  : fs.mkdtempSync(path.join(os.tmpdir(), "ninja-ignore-"));
+  : fs.realpathSync.native(
+      fs.mkdtempSync(path.join(os.tmpdir(), "ninja-ignore-")),
+    );
 const vscode = {
   workspace: {
     isTrusted: true,
