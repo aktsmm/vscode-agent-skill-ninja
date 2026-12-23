@@ -1385,14 +1385,14 @@ async function main() {
   });
   await test("a staged reinstall keeps the old copy until the new one is complete", async (env) => {
     const demo = path.join(env.rootPath, "demo");
-    const reinstall = () =>
+    const reinstall = (extra = {}) =>
       env.installer.reinstallSkillStaged(
         skill,
         uri(env.rootPath),
         env.context,
         env.root,
         env.installedPath,
-        { resolveSourceRevision: async () => revision },
+        { resolveSourceRevision: async () => revision, ...extra },
       );
     const oldSkill = () =>
       fs.readFileSync(path.join(env.destination, "SKILL.md"), "utf8");
@@ -1431,6 +1431,54 @@ async function main() {
     );
     assertUntouched();
     fs.rmSync(demo, { recursive: true });
+
+    const approved = await env.installer.snapshotSkillForReinstall(
+      env.destination,
+    );
+    fs.writeFileSync(path.join(env.destination, "later.txt"), "saved later");
+    await assert.rejects(
+      reinstall({ expectedSnapshot: approved }),
+      (error) => error.constructor.name === "SkillUpdateConflictError",
+    );
+    assertUntouched();
+    fs.rmSync(path.join(env.destination, "later.txt"));
+
+    // 配置できなければ、新しい版を復旧記録に残して確認コマンドで置けるようにする
+    env.state.deleteHook = (target) => {
+      if (target.fsPath === env.destination) {
+        fs.mkdirSync(path.join(demo, "blocker"), { recursive: true });
+      }
+    };
+    await assert.rejects(
+      reinstall(),
+      (error) => error.constructor.name === "SkillReinstallPlaceError",
+    );
+    env.state.deleteHook = undefined;
+    fs.rmSync(demo, { recursive: true });
+    const [record] = await env.recovery.listSkillUpdateRecoveries(env.context);
+    assert.equal(record.targetPath, env.destination);
+    assert.equal(
+      fs.readFileSync(path.join(record.backupPath, "SKILL.md"), "utf8"),
+      content,
+    );
+    await env.recovery.restoreSkillUpdateBackup(env.context, record);
+    assert.equal(oldSkill(), content);
+    fs.rmSync(env.destination, { recursive: true });
+    fs.mkdirSync(env.destination);
+    fs.writeFileSync(
+      path.join(env.destination, "SKILL.md"),
+      "locally edited original",
+    );
+    fs.writeFileSync(
+      path.join(env.destination, ".skill-meta.json"),
+      JSON.stringify(env.meta),
+    );
+    env.state.deletes.length = 0;
+    // 記録を解決した後の目印は、戻すものが無いので自動で消える
+    fs.rmSync(path.join(process.env.APPDATA, "agent-ninja", "skill-recovery"), {
+      recursive: true,
+      force: true,
+    });
 
     const result = await reinstall();
     assert.equal(result.status, "ok");

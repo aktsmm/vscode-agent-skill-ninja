@@ -411,6 +411,7 @@ async function scenario({
           remotePath: skill.path,
         };
       },
+      snapshotSkillDirectory: async () => "snapshot",
       installSkillUpdate: async (...args) => {
         installed.push(args);
         const [, , , installRoot, meta] = args;

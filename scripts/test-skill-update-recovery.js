@@ -104,7 +104,8 @@ function commandHarness(context) {
       if (request === "vscode") return vscode;
       if (request === "./skillFolderLock")
         return {
-          withSkillFolderLock: async (_target, task) => task(),
+          withSkillFolderLock: async (_target, task) =>
+            task({ assertStillOwned: async () => {} }),
           removeSharedRecoveryMarker: async () => {},
         };
       if (request === "./i18n") return { messages };

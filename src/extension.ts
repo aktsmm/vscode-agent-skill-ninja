@@ -53,6 +53,7 @@ import {
   SkillTargetOccupiedError,
   reinstallSkillStaged,
   SkillReinstallPlaceError,
+  snapshotSkillForReinstall,
   SkillUpdateRecoveryRequiredError,
   classifySkillInstallFailure,
   isRetryableInstallFailure,
@@ -450,6 +451,8 @@ interface BulkInstallItem {
   uninstallRelativePath?: string;
   /** 入れ直し前のローカル編集の確認に使う */
   installedMeta?: SkillMeta;
+  /** 承認した時点の内容。これと違っていれば置き換えない */
+  approvedSnapshot?: string;
 }
 
 /**
@@ -465,6 +468,15 @@ async function confirmEditedReinstall(
   const checked = items.filter(
     (item) => item.installedMeta && item.uninstallRelativePath,
   );
+  // 編集の確認より前の内容を覚え、確認中や承認後の変更を上書きしない
+  for (const item of items) {
+    if (item.uninstallRelativePath) {
+      item.approvedSnapshot = await snapshotSkillForReinstall(
+        resolveManagedSkillDirUri(item.root.rootUri, item.uninstallRelativePath)
+          .fsPath,
+      ).catch(() => undefined);
+    }
+  }
   const states = await detectLocalEditsForAll(
     checked.map((item) => ({
       skillDir: resolveManagedSkillDirUri(
@@ -588,7 +600,7 @@ async function installBulkItem(
           context,
           item.root,
           item.uninstallRelativePath,
-          options,
+          { ...options, expectedSnapshot: item.approvedSnapshot },
         )
       : await installSkill(item.skill, workspaceUri, context, item.root, {
           ...options,

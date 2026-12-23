@@ -1290,6 +1290,8 @@ export async function installSkillUpdate(
     confirmReplace?: () => Promise<boolean>;
     /** 入れ替える直前に呼ばれる。例外を投げると、元のフォルダに触れずに中止する */
     beforeSwap?: (staged: vscode.Uri) => Promise<void>;
+    /** 編集を確認した時点の内容（メタデータを除く）。違っていれば置き換えない */
+    expectedSnapshot?: string;
   },
 ): Promise<SkillInstallResult> {
   const rebind = options?.rebind === true;
@@ -1429,6 +1431,12 @@ export async function installSkillUpdate(
     const contentSnapshot = (directory: string, cancelled = checkCancelled) =>
       snapshotSkillDirectory(directory, cancelled, { ignoreMetadata: true });
     const baseline = await contentSnapshot(lockPath);
+    if (
+      options?.expectedSnapshot !== undefined &&
+      baseline !== options.expectedSnapshot
+    ) {
+      throw new SkillUpdateConflictError();
+    }
     const initialMetadata = await readCurrent();
     const verifyNestedSkills = async (
       directory: vscode.Uri,
@@ -1647,7 +1655,10 @@ export async function installSkillUpdate(
       checkCancelled,
     );
     // 取得と検証はここまで。入れ替えの間だけ共有ロックを持つ
-    const swap = async (backup: vscode.Uri): Promise<SkillInstallResult> => {
+    const swap = async (
+      backup: vscode.Uri,
+      assertOwned: () => Promise<void>,
+    ): Promise<SkillInstallResult> => {
       if ((await contentSnapshot(destination.fsPath)) !== baseline) {
         throw new SkillUpdateConflictError();
       }
@@ -1665,17 +1676,14 @@ export async function installSkillUpdate(
           throw new Error("Missing skill update recovery record");
         }
         try {
+          // 目印を先に消す。途中で落ちても、記録が残れば確認コマンドで解決できる
+          await removeSharedRecoveryMarker(destination.fsPath);
           await finishSkillUpdateRecovery(context, recovery);
           recovery = undefined;
         } catch {
           retainBackup = true;
           throw new SkillUpdateRecoveryRequiredError(backup.fsPath);
         }
-        await removeSharedRecoveryMarker(destination.fsPath).catch(() =>
-          console.warn(
-            "[Skill Ninja] Failed to clear a shared recovery marker",
-          ),
-        );
       };
       try {
         await writeSharedRecoveryMarker(destination.fsPath, backup.fsPath);
@@ -1684,6 +1692,7 @@ export async function installSkillUpdate(
         throw error;
       }
       try {
+        await assertOwned();
         await vscode.workspace.fs.rename(destination, backup, {
           overwrite: false,
         });
@@ -1720,6 +1729,7 @@ export async function installSkillUpdate(
         }
         assertNoUnsavedEdits();
         assertContained(destination);
+        await assertOwned();
         await vscode.workspace.fs.rename(staged, destination, {
           overwrite: false,
         });
@@ -1770,7 +1780,9 @@ export async function installSkillUpdate(
         installedPath: relativePath,
       };
     };
-    return await withSkillFolderLock(destination.fsPath, () => swap(backup));
+    return await withSkillFolderLock(destination.fsPath, (lease) =>
+      swap(backup, () => lease.assertStillOwned()),
+    );
   } finally {
     if (recovery) {
       retainBackup = true;
@@ -1858,7 +1870,7 @@ export async function reinstallSkillStaged(
   options: Pick<
     SkillInstallOptions,
     "signal" | "isCancelled" | "resolveSourceRevision"
-  > = {},
+  > & { expectedSnapshot?: string } = {},
 ): Promise<SkillInstallResult> {
   const destination = resolveManagedSkillDirUri(root.rootUri, relativePath);
   if (!isRealPathStrictlyInside(root.rootUri.fsPath, destination.fsPath)) {
@@ -1892,29 +1904,29 @@ export async function reinstallSkillStaged(
     root.rootUri,
     `.skill-update-${randomUUID()}`,
   );
+  const stageRoot = vscode.Uri.joinPath(transaction, "stage");
+  // 復旧記録と同じ場所に置くと、中断しても確認コマンドから配置できる
+  const backup = vscode.Uri.joinPath(transaction, "backup");
   let keepStaged = false;
   try {
-    let previous: Partial<SkillMeta> = {};
-    try {
-      previous = JSON.parse(
-        Buffer.from(
-          await vscode.workspace.fs.readFile(
-            vscode.Uri.joinPath(destination, SKILL_META_FILE_NAME),
-          ),
-        ).toString("utf-8"),
-      ) as SkillMeta;
-    } catch {
-      // メタデータが読めない壊れたコピーは、引き継ぐものが無い
-    }
-    await vscode.workspace.fs.createDirectory(transaction);
+    const approved =
+      options.expectedSnapshot ??
+      (await snapshotSkillForReinstall(destination.fsPath));
+    await vscode.workspace.fs.createDirectory(stageRoot);
     const result = await installSkill(
       skill,
       workspaceUri,
       context,
-      { ...root, rootUri: transaction, rootPath: transaction.fsPath },
-      { ...options, interactive: false, staging: true },
+      { ...root, rootUri: stageRoot, rootPath: stageRoot.fsPath },
+      {
+        signal: options.signal,
+        isCancelled: options.isCancelled,
+        resolveSourceRevision: options.resolveSourceRevision,
+        interactive: false,
+        staging: true,
+      },
     );
-    const staged = resolveManagedSkillDirUri(transaction, result.installedPath);
+    const staged = resolveManagedSkillDirUri(stageRoot, result.installedPath);
     if (result.status !== "ok" || !(await hasRealSkillMd(staged, skill))) {
       throw new SkillInstallIncompleteError(
         skill.name,
@@ -1922,9 +1934,10 @@ export async function reinstallSkillStaged(
         result.failures,
       );
     }
-    await carryUserSkillMeta(staged, previous);
-    throwIfCancelled();
-    return await withSkillFolderLock(destination.fsPath, async () => {
+    const place = async (
+      assertOwned: () => Promise<void>,
+    ): Promise<SkillInstallResult> => {
+      throwIfCancelled();
       if (
         (vscode.workspace.textDocuments ?? []).some(
           (document) =>
@@ -1934,38 +1947,97 @@ export async function reinstallSkillStaged(
       ) {
         throw new SkillUpdateConflictError();
       }
+      // 承認した後に変わったコピーは置き換えない
       if (
-        path.relative(destination.fsPath, target.fsPath) !== "" &&
-        (await exists(target))
+        (await snapshotSkillForReinstall(destination.fsPath)) !== approved
       ) {
+        throw new SkillUpdateConflictError();
+      }
+      if (moved && (await exists(target))) {
         throw new SkillTargetOccupiedError(target.fsPath);
       }
-      if (await exists(destination)) {
-        await deleteSkillDirectory(root.rootUri, destination, {
-          useTrash: true,
-        });
-      }
-      keepStaged = true;
+      let previous: Partial<SkillMeta> = {};
       try {
-        try {
-          await fs.rename(staged.fsPath, target.fsPath);
-        } catch {
-          await fs.cp(staged.fsPath, target.fsPath, {
-            recursive: true,
-            force: false,
-            errorOnExist: true,
-          });
-        }
+        previous = JSON.parse(
+          Buffer.from(
+            await vscode.workspace.fs.readFile(
+              vscode.Uri.joinPath(destination, SKILL_META_FILE_NAME),
+            ),
+          ).toString("utf-8"),
+        ) as SkillMeta;
       } catch {
-        throw new SkillReinstallPlaceError(staged.fsPath);
+        // メタデータが読めない壊れたコピーは、引き継ぐものが無い
       }
-      keepStaged = false;
+      await carryUserSkillMeta(staged, previous);
+      const replacing = await exists(destination);
+      let recovery: SkillUpdateRecoveryRecord | undefined;
+      const clearRecovery = async () => {
+        // 目印を先に消す。途中で落ちても、記録が残れば確認コマンドで解決できる
+        await removeSharedRecoveryMarker(destination.fsPath);
+        if (recovery) {
+          await finishSkillUpdateRecovery(context, recovery);
+          recovery = undefined;
+        }
+      };
+      try {
+        await fs.rename(staged.fsPath, backup.fsPath);
+        if (replacing) {
+          recovery = await beginSkillUpdateRecovery(
+            context,
+            root.rootUri.fsPath,
+            destination.fsPath,
+            transaction.fsPath,
+            [root.rootUri.fsPath],
+          );
+          await writeSharedRecoveryMarker(destination.fsPath, backup.fsPath);
+          try {
+            await assertOwned();
+            await deleteSkillDirectory(root.rootUri, destination, {
+              useTrash: true,
+            });
+          } catch (error) {
+            await clearRecovery();
+            throw error;
+          }
+        }
+        keepStaged = true;
+        try {
+          await assertOwned();
+          await renameWithRetry(backup.fsPath, target.fsPath);
+        } catch {
+          throw new SkillReinstallPlaceError(backup.fsPath);
+        }
+        keepStaged = false;
+        await clearRecovery();
+      } finally {
+        if (recovery) {
+          // 配置できなかった記録は残し、確認コマンドから戻せるようにする
+          keepStaged = true;
+          releaseSkillUpdateRecovery(recovery);
+        }
+      }
       return {
         ...result,
         installedRoot: root.rootUri.fsPath,
         installedPath: resolveTrustedRelativePath(root.rootUri, target)!,
       };
-    });
+    };
+    const moved = path.relative(destination.fsPath, target.fsPath) !== "";
+    // 名前のフォルダが別なら、そちらも書くのでロックする
+    const nested =
+      isContainedPath(destination.fsPath, target.fsPath) ||
+      isContainedPath(target.fsPath, destination.fsPath);
+    return await withSkillFolderLock(destination.fsPath, (lease) =>
+      moved && !nested
+        ? withSkillFolderLock(target.fsPath, async (targetLease) => {
+            await assertNoSkillUpdateRecovery(context, target.fsPath);
+            return place(async () => {
+              await lease.assertStillOwned();
+              await targetLease.assertStillOwned();
+            });
+          })
+        : place(() => lease.assertStillOwned()),
+    );
   } finally {
     if (!keepStaged) {
       await fs
@@ -1982,6 +2054,40 @@ export async function reinstallSkillStaged(
     releaseWrite();
     await synchronizeSkillGitignore(root.rootUri, vscode.workspace);
   }
+}
+
+/** 一時的に掴まれたフォルダは少し待って移し直す */
+async function renameWithRetry(from: string, to: string): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await fs.rename(from, to);
+      return;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (
+        attempt >= 4 ||
+        (code !== "EPERM" && code !== "EBUSY" && code !== "EACCES")
+      ) {
+        throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100 * 2 ** attempt));
+    }
+  }
+}
+
+/** 入れ直しを承認した時点の内容。無いフォルダは "missing" とする */
+export async function snapshotSkillForReinstall(
+  directory: string,
+): Promise<string> {
+  try {
+    await fs.lstat(directory);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return "missing";
+    }
+    throw error;
+  }
+  return snapshotSkillDirectory(directory, () => {}, { ignoreMetadata: true });
 }
 
 export async function installSkill(
@@ -2079,12 +2185,13 @@ export async function restoreSkill(
       );
     }
     // 中身のあるフォルダへの rename は失敗するので、後から作られたコピーは残る
-    await withSkillFolderLock(destination.fsPath, async () => {
+    await withSkillFolderLock(destination.fsPath, async (lease) => {
       await assertNoSkillUpdateRecovery(context, destination.fsPath);
       if (await occupied()) {
         throw new SkillTargetOccupiedError(destination.fsPath);
       }
       try {
+        await lease.assertStillOwned();
         await fs.rename(staged.fsPath, destination.fsPath);
       } catch (error) {
         if (await occupied()) {
@@ -2830,8 +2937,9 @@ export async function uninstallSkillByPath(
     throw new Error(messages.skillWriteBusy());
   }
   try {
-    await withSkillFolderLock(skillPath.fsPath, async () => {
+    await withSkillFolderLock(skillPath.fsPath, async (lease) => {
       try {
+        await lease.assertStillOwned();
         await deleteSkillDirectory(basePath, skillPath, {
           useTrash: options.useTrash ?? true,
         });

@@ -112,7 +112,8 @@ function loadModule(fsImpl = new FsBackedFs(), textDocuments = [], managedRoots 
       }
       if (request === "./skillFolderLock") {
         return {
-          withSkillFolderLock: async (_target, task) => task(),
+          withSkillFolderLock: async (_target, task) =>
+            task({ assertStillOwned: async () => {} }),
           removeSharedRecoveryMarker: async () => {},
           writeSharedRecoveryMarker: async () => "",
         };

@@ -346,9 +346,10 @@ const jaMessages = {
     "（別の操作が書き換え中のスキルは変更していません。少し待ってからもう一度実行してください）",
   bulkSiblingRecovery:
     "（別の拡張に中断した更新が残っているスキルは変更していません。その拡張の「中断したスキル更新の復旧を確認」で解決してください）",
-  bulkUnsavedSkipped: "（未保存の編集があるスキルは変更していません）",
+  bulkUnsavedSkipped:
+    "（確認の後に変更されたか、未保存の編集があるスキルは変更していません）",
   reinstallPlaceFailed:
-    "古いコピーはごみ箱へ移しましたが、新しい版を配置できませんでした。取得済みの版は次の場所にあります: {0}",
+    "古いコピーはごみ箱へ移しましたが、新しい版を配置できませんでした。「中断したスキル更新の復旧を確認」で配置できます。取得済みの版: {0}",
   bulkInstallLargeWarning:
     "件数が多いため、時間がかかり GitHub のレート制限に達する可能性があります。途中で中断することもできます。",
   bulkInstallingTitle: "{0} をインストール中...",
@@ -891,9 +892,10 @@ const enMessages: MessageDictionary = {
     " (skills being written by another operation were not changed; try again shortly)",
   bulkSiblingRecovery:
     " (skills with an interrupted update in another extension were not changed; resolve it with that extension's interrupted-update review)",
-  bulkUnsavedSkipped: " (skills with unsaved edits were not changed)",
+  bulkUnsavedSkipped:
+    " (skills changed after you confirmed, or with unsaved edits, were not changed)",
   reinstallPlaceFailed:
-    "The old copy was moved to the Trash, but the new version could not be placed. The downloaded version is at: {0}",
+    "The old copy was moved to the Trash, but the new version could not be placed. Use Review Interrupted Updates to place it. Downloaded version: {0}",
   bulkInstallLargeWarning:
     "This is a large batch. It can take a while and may hit the GitHub rate limit. You can cancel part-way.",
   bulkInstallingTitle: "Installing {0}...",

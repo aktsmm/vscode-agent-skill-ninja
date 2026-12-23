@@ -112,13 +112,15 @@ export function registerSkillRecoveryCommand(
         }
         await withSkillFolderLock(
           record.targetPath,
-          async () => {
+          async (lease) => {
+            await lease.assertStillOwned();
+            // 目印を先に消す。途中で落ちても記録が残れば、もう一度解決できる
+            await removeSharedRecoveryMarker(record.targetPath);
             if (choice === restore) {
               await restoreSkillUpdateBackup(context, record);
             } else {
               await discardSkillUpdateRecovery(context, record);
             }
-            await removeSharedRecoveryMarker(record.targetPath);
           },
           { resolvingOwnRecovery: true },
         );
@@ -139,8 +141,8 @@ export function registerSkillRecoveryCommand(
       if (choice !== action) {
         return;
       }
-      await resolveSkillUpdateRecovery(context, record);
       await removeSharedRecoveryMarker(record.targetPath);
+      await resolveSkillUpdateRecovery(context, record);
       await clearNotice(context);
       void vscode.window.showInformationMessage(messages.recoveryResolved());
     } catch (error) {

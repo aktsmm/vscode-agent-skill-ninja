@@ -11,6 +11,7 @@ import type { SkillRoot } from "./skillLocations";
 import {
   installSkill,
   installSkillUpdate,
+  snapshotSkillDirectory,
   classifySkillInstallFailure,
   SkillInstallIncompleteError,
   SkillUpdateConflictError,
@@ -1395,7 +1396,12 @@ export function registerSkillUpdateCommands(
                   );
                   continue;
                 }
-                // 確認の後に編集されたら上書きしない
+                // 確認の後に編集されたら上書きしない。確認中の保存も拾えるよう、先に内容を覚える
+                const expectedSnapshot = await snapshotSkillDirectory(
+                  entry.destination,
+                  () => {},
+                  { ignoreMetadata: true },
+                ).catch(() => undefined);
                 if (
                   entry.state !== "untracked" &&
                   entry.meta.sourceRevision &&
@@ -1423,7 +1429,11 @@ export function registerSkillUpdateCommands(
                   root,
                   entry.meta,
                   entry.revision,
-                  { signal: abort.signal, isCancelled: () => !active() },
+                  {
+                    signal: abort.signal,
+                    isCancelled: () => !active(),
+                    expectedSnapshot,
+                  },
                 );
                 if (result.status !== "ok") {
                   summary.updateFailed++;
