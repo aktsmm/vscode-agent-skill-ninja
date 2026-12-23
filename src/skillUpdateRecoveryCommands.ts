@@ -114,11 +114,13 @@ export function registerSkillRecoveryCommand(
           record.targetPath,
           async (lease) => {
             await lease.assertStillOwned();
-            // 目印を先に消す。途中で落ちても記録が残れば、もう一度解決できる
-            await removeSharedRecoveryMarker(record.targetPath);
             if (choice === restore) {
+              // 戻せなければ目印を残し、もう一方の拡張が書かないようにする
               await restoreSkillUpdateBackup(context, record);
+              await removeSharedRecoveryMarker(record.targetPath);
             } else {
+              // 記録だけを解除するので、目印を先に消す
+              await removeSharedRecoveryMarker(record.targetPath);
               await discardSkillUpdateRecovery(context, record);
             }
           },

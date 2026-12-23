@@ -247,6 +247,7 @@ function harness() {
       forbidden();
     },
     resolveManagedSkillDirUri: (root, relative) => ({ fsPath: `${root}/${relative}` }),
+    snapshotSkillForReinstall: async (directory) => `snapshot:${directory}`,
     assertNoSkillUpdateRecovery: async (_, target) => {
       state.recoveryChecks.push(target);
       if (state.recoveryBlocked) throw new SkillUpdateRecoveryRequiredError();

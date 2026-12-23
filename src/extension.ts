@@ -474,7 +474,7 @@ async function confirmEditedReinstall(
       item.approvedSnapshot = await snapshotSkillForReinstall(
         resolveManagedSkillDirUri(item.root.rootUri, item.uninstallRelativePath)
           .fsPath,
-      ).catch(() => undefined);
+      ).catch(() => "unreadable");
     }
   }
   const states = await detectLocalEditsForAll(
@@ -551,11 +551,15 @@ async function installBulkItem(
 ): Promise<BulkAttemptResult> {
   try {
     if (item.uninstallRelativePath) {
-      await assertNoSkillUpdateRecovery(
-        context,
-        resolveManagedSkillDirUri(item.root.rootUri, item.uninstallRelativePath)
-          .fsPath,
-      );
+      const installedDir = resolveManagedSkillDirUri(
+        item.root.rootUri,
+        item.uninstallRelativePath,
+      ).fsPath;
+      await assertNoSkillUpdateRecovery(context, installedDir);
+      // 再試行でも最初に見た内容だけを置き換える。読めなければ置き換えない
+      item.approvedSnapshot ??= await snapshotSkillForReinstall(
+        installedDir,
+      ).catch(() => "unreadable");
     }
     // 取得元に届かない・配布元から消えたなら、取得せずに古いコピーを残す
     if (item.uninstallRelativePath && resolveSourceRevision) {

@@ -140,6 +140,7 @@ function harness(existingTemporary) {
       state.deletes.push([target.fsPath, options?.useTrash]);
       await state.deleteHook?.(target);
       await fs.promises.rm(target.fsPath, { recursive: true });
+      await state.afterDeleteHook?.(target);
     },
   };
   const vscode = {
@@ -1423,15 +1424,6 @@ async function main() {
     assertUntouched();
     env.state.textDocuments = [];
 
-    fs.mkdirSync(demo);
-    fs.writeFileSync(path.join(demo, "SKILL.md"), "someone else");
-    await assert.rejects(
-      reinstall(),
-      (error) => error.constructor.name === "SkillTargetOccupiedError",
-    );
-    assertUntouched();
-    fs.rmSync(demo, { recursive: true });
-
     const approved = await env.installer.snapshotSkillForReinstall(
       env.destination,
     );
@@ -1444,17 +1436,17 @@ async function main() {
     fs.rmSync(path.join(env.destination, "later.txt"));
 
     // 配置できなければ、新しい版を復旧記録に残して確認コマンドで置けるようにする
-    env.state.deleteHook = (target) => {
+    env.state.afterDeleteHook = (target) => {
       if (target.fsPath === env.destination) {
-        fs.mkdirSync(path.join(demo, "blocker"), { recursive: true });
+        fs.mkdirSync(path.join(env.destination, "blocker"), { recursive: true });
       }
     };
     await assert.rejects(
       reinstall(),
       (error) => error.constructor.name === "SkillReinstallPlaceError",
     );
-    env.state.deleteHook = undefined;
-    fs.rmSync(demo, { recursive: true });
+    env.state.afterDeleteHook = undefined;
+    fs.rmSync(env.destination, { recursive: true });
     const [record] = await env.recovery.listSkillUpdateRecoveries(env.context);
     assert.equal(record.targetPath, env.destination);
     assert.equal(
@@ -1474,7 +1466,7 @@ async function main() {
       JSON.stringify(env.meta),
     );
     env.state.deletes.length = 0;
-    // 記録を解決した後の目印は、戻すものが無いので自動で消える
+    // 戻した後の目印は、本来は確認コマンドが消す
     fs.rmSync(path.join(process.env.APPDATA, "agent-ninja", "skill-recovery"), {
       recursive: true,
       force: true,
@@ -1482,16 +1474,18 @@ async function main() {
 
     const result = await reinstall();
     assert.equal(result.status, "ok");
-    assert.equal(result.installedPath, "demo");
-    assert.equal(fs.existsSync(env.destination), false);
+    assert.equal(result.installedPath, env.installedPath);
+    assert.equal(fs.existsSync(demo), false, "the folder keeps its place");
+    assert.equal(oldSkill(), content);
     assert.deepEqual(
       env.state.deletes.filter(([target]) => target === env.destination),
       [[env.destination, true]],
       "the old copy goes to the Trash",
     );
     const meta = JSON.parse(
-      fs.readFileSync(path.join(demo, ".skill-meta.json"), "utf8"),
+      fs.readFileSync(path.join(env.destination, ".skill-meta.json"), "utf8"),
     );
+    assert.equal(meta.relativePath, env.installedPath);
     assert.equal(meta.customWhenToUse, "my custom text");
     assert.equal(meta.registrationDisabled, true);
     assert.deepEqual(

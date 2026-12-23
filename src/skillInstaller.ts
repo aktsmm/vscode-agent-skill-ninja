@@ -1742,6 +1742,7 @@ export async function installSkillUpdate(
         }
       } catch (error) {
         try {
+          await assertOwned();
           assertContained(backup);
           assertContained(destination);
           if (placed) {
@@ -1823,14 +1824,16 @@ export class SkillReinstallPlaceError extends Error {
   }
 }
 
-/** 利用者が書いた説明と登録状態を、取得し直した版へ引き継ぐ */
+/** 利用者が書いた説明と登録状態を引き継ぎ、置き場所に合わせたメタデータにする */
 async function carryUserSkillMeta(
   staged: vscode.Uri,
   preserved: Partial<
     Pick<SkillMeta, "customWhenToUse" | "registrationDisabled">
   >,
+  placed?: { skillName: string; relativePath: string },
 ): Promise<void> {
   if (
+    !placed &&
     preserved.customWhenToUse === undefined &&
     !preserved.registrationDisabled
   ) {
@@ -1848,6 +1851,16 @@ async function carryUserSkillMeta(
           ...meta,
           customWhenToUse: preserved.customWhenToUse,
           registrationDisabled: preserved.registrationDisabled,
+          ...(placed
+            ? {
+                relativePath: placed.relativePath,
+                ...derivePackageMetadata(
+                  placed.skillName,
+                  meta.remotePath ?? "",
+                  placed.relativePath,
+                ),
+              }
+            : {}),
         },
         null,
         2,
@@ -1859,7 +1872,7 @@ async function carryUserSkillMeta(
 
 /**
  * 入れ直し。作業フォルダへ取得して中身を確かめるまで古いコピーに触れない。
- * そろったらロックを持ち、古いコピーをごみ箱へ移してから新しい版を置く
+ * そろったらロックを持ち、古いコピーをごみ箱へ移してから同じ場所へ新しい版を置く
  */
 export async function reinstallSkillStaged(
   skill: Skill,
@@ -1876,10 +1889,6 @@ export async function reinstallSkillStaged(
   if (!isRealPathStrictlyInside(root.rootUri.fsPath, destination.fsPath)) {
     throw new Error("Unsafe skill reinstall destination");
   }
-  const target = vscode.Uri.joinPath(
-    root.rootUri,
-    resolveSkillFolderName(skill),
-  );
   const exists = (uri: vscode.Uri) =>
     vscode.workspace.fs.stat(uri).then(
       () => true,
@@ -1937,25 +1946,21 @@ export async function reinstallSkillStaged(
     const place = async (
       assertOwned: () => Promise<void>,
     ): Promise<SkillInstallResult> => {
-      throwIfCancelled();
-      if (
-        (vscode.workspace.textDocuments ?? []).some(
-          (document) =>
-            document.isDirty &&
-            isOpenedInside(destination.fsPath, document.uri.fsPath),
-        )
-      ) {
-        throw new SkillUpdateConflictError();
-      }
-      // 承認した後に変わったコピーは置き換えない
-      if (
-        (await snapshotSkillForReinstall(destination.fsPath)) !== approved
-      ) {
-        throw new SkillUpdateConflictError();
-      }
-      if (moved && (await exists(target))) {
-        throw new SkillTargetOccupiedError(target.fsPath);
-      }
+      // 承認した後に変わった、または編集中のコピーは置き換えない
+      const assertUnchanged = async () => {
+        throwIfCancelled();
+        if (
+          (vscode.workspace.textDocuments ?? []).some(
+            (document) =>
+              document.isDirty &&
+              isOpenedInside(destination.fsPath, document.uri.fsPath),
+          ) ||
+          (await snapshotSkillForReinstall(destination.fsPath)) !== approved
+        ) {
+          throw new SkillUpdateConflictError();
+        }
+      };
+      await assertUnchanged();
       let previous: Partial<SkillMeta> = {};
       try {
         previous = JSON.parse(
@@ -1968,8 +1973,14 @@ export async function reinstallSkillStaged(
       } catch {
         // メタデータが読めない壊れたコピーは、引き継ぐものが無い
       }
-      await carryUserSkillMeta(staged, previous);
-      const replacing = await exists(destination);
+      const installedPath = resolveTrustedRelativePath(
+        root.rootUri,
+        destination,
+      )!;
+      await carryUserSkillMeta(staged, previous, {
+        skillName: skill.name,
+        relativePath: installedPath,
+      });
       let recovery: SkillUpdateRecoveryRecord | undefined;
       const clearRecovery = async () => {
         // 目印を先に消す。途中で落ちても、記録が残れば確認コマンドで解決できる
@@ -1981,7 +1992,7 @@ export async function reinstallSkillStaged(
       };
       try {
         await fs.rename(staged.fsPath, backup.fsPath);
-        if (replacing) {
+        if (await exists(destination)) {
           recovery = await beginSkillUpdateRecovery(
             context,
             root.rootUri.fsPath,
@@ -1989,8 +2000,10 @@ export async function reinstallSkillStaged(
             transaction.fsPath,
             [root.rootUri.fsPath],
           );
-          await writeSharedRecoveryMarker(destination.fsPath, backup.fsPath);
           try {
+            await writeSharedRecoveryMarker(destination.fsPath, backup.fsPath);
+            // 記録を作る間に保存されたものも消さない
+            await assertUnchanged();
             await assertOwned();
             await deleteSkillDirectory(root.rootUri, destination, {
               useTrash: true,
@@ -2003,7 +2016,7 @@ export async function reinstallSkillStaged(
         keepStaged = true;
         try {
           await assertOwned();
-          await renameWithRetry(backup.fsPath, target.fsPath);
+          await renameWithRetry(backup.fsPath, destination.fsPath);
         } catch {
           throw new SkillReinstallPlaceError(backup.fsPath);
         }
@@ -2019,24 +2032,11 @@ export async function reinstallSkillStaged(
       return {
         ...result,
         installedRoot: root.rootUri.fsPath,
-        installedPath: resolveTrustedRelativePath(root.rootUri, target)!,
+        installedPath,
       };
     };
-    const moved = path.relative(destination.fsPath, target.fsPath) !== "";
-    // 名前のフォルダが別なら、そちらも書くのでロックする
-    const nested =
-      isContainedPath(destination.fsPath, target.fsPath) ||
-      isContainedPath(target.fsPath, destination.fsPath);
     return await withSkillFolderLock(destination.fsPath, (lease) =>
-      moved && !nested
-        ? withSkillFolderLock(target.fsPath, async (targetLease) => {
-            await assertNoSkillUpdateRecovery(context, target.fsPath);
-            return place(async () => {
-              await lease.assertStillOwned();
-              await targetLease.assertStillOwned();
-            });
-          })
-        : place(() => lease.assertStillOwned()),
+      place(() => lease.assertStillOwned()),
     );
   } finally {
     if (!keepStaged) {

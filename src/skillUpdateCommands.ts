@@ -1402,6 +1402,16 @@ export function registerSkillUpdateCommands(
                   () => {},
                   { ignoreMetadata: true },
                 ).catch(() => undefined);
+                if (expectedSnapshot === undefined) {
+                  defer(
+                    [entry],
+                    text(
+                      "cannot be verified; not overwritten",
+                      "内容を確認できないため上書きしていません",
+                    ),
+                  );
+                  continue;
+                }
                 if (
                   entry.state !== "untracked" &&
                   entry.meta.sourceRevision &&

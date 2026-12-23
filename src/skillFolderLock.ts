@@ -192,7 +192,9 @@ export async function writeSharedRecoveryMarker(
   return filePath;
 }
 
-/** 自分の目印だけを消す */
+/**
+ * 自分の目印だけを消す。読めない・消せないときは投げて、呼び出し側の復旧記録を残す
+ */
 export async function removeSharedRecoveryMarker(
   target: string,
 ): Promise<void> {
@@ -202,13 +204,21 @@ export async function removeSharedRecoveryMarker(
     SKILL_RECOVERY_DIRECTORY,
     `${key}.json`,
   );
-  const marker = await readMarker(filePath);
-  if (
-    marker &&
-    marker !== "unreadable" &&
-    marker.extensionId === EXTENSION_ID
-  ) {
-    await fs.rm(filePath, { force: true });
+  for (let attempt = 0; ; attempt++) {
+    const marker = await readMarker(filePath);
+    if (marker === undefined) {
+      return;
+    }
+    if (marker !== "unreadable") {
+      if (marker.extensionId === EXTENSION_ID) {
+        await fs.rm(filePath, { force: true, maxRetries: 3, retryDelay: 100 });
+      }
+      return;
+    }
+    if (attempt >= 4) {
+      throw new Error("The shared recovery marker could not be verified");
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100 * 2 ** attempt));
   }
 }
 
