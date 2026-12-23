@@ -4171,6 +4171,11 @@ export function activate(
                   path.relative(skillDir, root.rootPath).replace(/\\/g, "/") ||
                   ".",
               ),
+          hasPendingRecovery: (skillDir) =>
+            assertNoSkillUpdateRecovery(context, skillDir).then(
+              () => false,
+              () => true,
+            ),
           detectEdits: async (skillDir, meta) =>
             isGitHubQuotaLow()
               ? "unverified"

@@ -128,6 +128,8 @@ export async function assessUninstall(
     hasUnsavedEdits(skillDir: string): boolean;
     /** フォルダの中にある別の管理ルート */
     rootsInside?(skillDir: string): string[];
+    /** 失敗した更新の復旧待ち。入れ直しは復旧が済むまで断られる */
+    hasPendingRecovery?(skillDir: string): Promise<boolean>;
   },
 ): Promise<UninstallAssessment> {
   const before = await scanSkillDir(target.skillDir);
@@ -174,7 +176,8 @@ export async function assessUninstall(
   );
   if (
     folder !== deps.folderName(skill) ||
-    (meta.sourceRevision && !pinnedRevision(meta, skill))
+    (meta.sourceRevision && !pinnedRevision(meta, skill)) ||
+    (await deps.hasPendingRecovery?.(target.skillDir))
   ) {
     return { state: "unverified", nested };
   }

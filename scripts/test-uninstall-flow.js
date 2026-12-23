@@ -152,6 +152,18 @@ async function testAssessment() {
   );
   assert.strictEqual(outer.state, "unverified");
 
+  // 復旧待ちがあると入れ直せないので、確認なしにしない
+  const pending = await assessUninstall(
+    writeSkill("pending", meta),
+    index,
+    assessDeps({
+      folderName: () => "pending",
+      hasPendingRecovery: async () => true,
+    }),
+  );
+  assert.strictEqual(pending.state, "unverified");
+  assert.strictEqual(pending.reinstall, undefined);
+
   // 確認後に中身が変わったことが分かる
   const changing = writeSkill("changing", meta);
   const assessed = await assessUninstall(
