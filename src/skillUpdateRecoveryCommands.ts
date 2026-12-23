@@ -83,7 +83,12 @@ export async function recoverInterruptedSkillSwaps(
               ) {
                 return;
               }
-              await restoreSkillUpdateBackup(context, record, removeMarker);
+              await restoreSkillUpdateBackup(
+                context,
+                record,
+                removeMarker,
+                false,
+              );
               restored.push(record.targetPath);
             } else if (
               (await hasSkillUpdateRecoveryTarget(record)) &&

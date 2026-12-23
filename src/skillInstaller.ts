@@ -1732,16 +1732,14 @@ export async function installSkillUpdate(
         assertNoUnsavedEdits();
         assertContained(destination);
         await assertOwned();
+        // 置く前に証拠を消す。消せなければ置かずに元へ戻し、置いた後に残らないようにする
+        await fs.rm(path.join(transaction!.fsPath, SKILL_SLOT_EMPTY_FILE), {
+          force: true,
+        });
         await vscode.workspace.fs.rename(staged, destination, {
           overwrite: false,
         });
         placed = true;
-        // 置いた後に利用者が消したものは戻さない
-        await fs
-          .rm(path.join(transaction!.fsPath, SKILL_SLOT_EMPTY_FILE), {
-            force: true,
-          })
-          .catch(() => undefined);
         if (
           (await snapshotSkillDirectory(destination.fsPath, checkCancelled)) !==
           stagedSnapshot

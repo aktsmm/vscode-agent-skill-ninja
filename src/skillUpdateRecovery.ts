@@ -434,6 +434,8 @@ export async function restoreSkillUpdateBackup(
   record: SkillUpdateRecoveryRecord,
   /** 戻した後、記録を消す前に呼ぶ。投げれば記録を残す */
   beforeFinish?: () => Promise<void>,
+  /** 自動復旧では、利用者が消した親フォルダを作り直さない */
+  createParent = true,
 ): Promise<void> {
   if (isSkillUpdateRecoveryInUse(record)) {
     throw new SkillUpdateRecoveryInUseError();
@@ -451,7 +453,9 @@ export async function restoreSkillUpdateBackup(
   ) {
     throw new SkillUpdateRecoveryStoreError();
   }
-  await fs.mkdir(path.dirname(record.targetPath), { recursive: true });
+  if (createParent) {
+    await fs.mkdir(path.dirname(record.targetPath), { recursive: true });
+  }
   await fs.rename(record.backupPath, record.targetPath);
   await beforeFinish?.();
   await finishSkillUpdateRecovery(context, record);
