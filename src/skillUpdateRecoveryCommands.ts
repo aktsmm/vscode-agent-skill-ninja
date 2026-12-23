@@ -1,3 +1,4 @@
+import * as fs from "fs/promises";
 import * as path from "path";
 import * as vscode from "vscode";
 import { messages } from "./i18n";
@@ -31,6 +32,89 @@ async function clearNotice(context: vscode.ExtensionContext): Promise<void> {
     await context.globalState.update(RECOVERY_NOTICE_KEY, undefined);
   } catch {
     console.warn("[Skill Ninja] Failed to clear the recovery notification state");
+  }
+}
+
+/**
+ * 落ちた window が残した入れ替えを起動時に片付ける。スキルが無ければ退避分を置き、
+ * 置き終わっていれば記録だけを消す。判断できないものは確認コマンドに残す。
+ * 戻り値は戻したスキルのフォルダ
+ */
+export async function recoverInterruptedSkillSwaps(
+  context: vscode.ExtensionContext,
+  isActive: () => boolean,
+  // 落ちた window のロックは 60 秒で回収できる
+  retryDelayMs = 75_000,
+): Promise<string[]> {
+  const restored: string[] = [];
+  const attempt = async (): Promise<boolean> => {
+    let records: SkillUpdateRecoveryRecord[];
+    try {
+      records = await listSkillUpdateRecoveries(context);
+    } catch {
+      return false;
+    }
+    let busy = false;
+    for (const record of records) {
+      if (!record.autoRecover || isSkillUpdateRecoveryInUse(record)) {
+        continue;
+      }
+      try {
+        await withSkillFolderLock(
+          record.targetPath,
+          async (lease) => {
+            const current = (await listSkillUpdateRecoveries(context)).some(
+              (candidate) => candidate.id === record.id,
+            );
+            if (!current) {
+              return;
+            }
+            const removeMarker = () =>
+              removeSharedRecoveryMarker(record.targetPath, record.backupPath);
+            await lease.assertStillOwned();
+            if (await canRestoreSkillUpdateBackup(record)) {
+              await restoreSkillUpdateBackup(context, record, removeMarker);
+              restored.push(record.targetPath);
+            } else if (
+              (await hasSkillUpdateRecoveryTarget(record)) &&
+              (await isMissingPath(record.backupPath))
+            ) {
+              await removeMarker();
+              await resolveSkillUpdateRecovery(context, record);
+            }
+          },
+          { resolvingOwnRecovery: true },
+        );
+      } catch (error) {
+        busy ||= (error as { name?: unknown }).name === "SkillFolderBusyError";
+        console.warn("[Skill Ninja] Interrupted skill swap not recovered", error);
+      }
+    }
+    return busy;
+  };
+
+  if ((await attempt()) && isActive()) {
+    await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+    if (isActive()) {
+      await attempt();
+    }
+  }
+  if (restored.length && isActive()) {
+    void vscode.window.showInformationMessage(
+      messages.recoveryAutoRestored(
+        restored.map((target) => path.basename(target)).join(", "),
+      ),
+    );
+  }
+  return restored;
+}
+
+async function isMissingPath(filePath: string): Promise<boolean> {
+  try {
+    await fs.lstat(filePath);
+    return false;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT";
   }
 }
 

@@ -533,6 +533,8 @@ const jaMessages = {
   recoveryRestoreAction: "バックアップから元に戻す",
   recoveryForgetAction: "記録だけを解除",
   recoveryRestored: "バックアップから元の場所へ戻しました。",
+  recoveryAutoRestored:
+    "中断していた入れ替えのスキルを元の場所に戻しました: {0}",
   recoveryConfirm:
     "表示したスキル本体とバックアップを手動で確認・復旧しましたか？記録だけを解除します。スキルやバックアップは変更しません。",
   recoveryResolveAction: "復旧済みとして記録を解除",
@@ -1080,6 +1082,7 @@ const enMessages: MessageDictionary = {
   recoveryRestoreAction: "Restore from Backup",
   recoveryForgetAction: "Clear Record Only",
   recoveryRestored: "The skill was restored from the backup.",
+  recoveryAutoRestored: "Restored skills from an interrupted replace: {0}",
   recoveryConfirm:
     "Have you manually checked and recovered the displayed skill and backup? Only the record will be cleared; the skill and backup will not be changed.",
   recoveryResolveAction: "Mark Resolved and Clear Record",
@@ -1743,6 +1746,8 @@ export const messages = {
   recoveryRestoreAction: () => localize("recoveryRestoreAction"),
   recoveryForgetAction: () => localize("recoveryForgetAction"),
   recoveryRestored: () => localize("recoveryRestored"),
+  recoveryAutoRestored: (names: string) =>
+    localize("recoveryAutoRestored", names),
   recoveryConfirm: () => localize("recoveryConfirm"),
   recoveryResolveAction: () => localize("recoveryResolveAction"),
   recoveryResolved: () => localize("recoveryResolved"),

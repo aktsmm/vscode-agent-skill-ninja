@@ -16,6 +16,8 @@ export interface SkillUpdateRecoveryRecord {
   canonicalTargetPath: string;
   transactionPath: string;
   backupPath: string;
+  /** 落ちた後の起動で自動復旧してよい。以前の版の記録は利用者が確認する */
+  autoRecover?: boolean;
 }
 
 const activeRecords = new Set<string>();
@@ -270,6 +272,7 @@ export async function beginSkillUpdateRecovery(
       canonicalTargetPath,
       transactionPath: path.resolve(transactionPath),
       backupPath: path.join(path.resolve(transactionPath), "backup"),
+      autoRecover: true,
     };
     const key = recordKey(canonicalTargetPath);
     if (!validRecord(record, key)) {

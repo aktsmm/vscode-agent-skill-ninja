@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Automatic Recovery After A Crash** - If VS Code stops between moving the old copy and placing the new one, the next start puts the skill back (or clears the finished record) and tells you / 古いコピーの移動と新版の配置の間に VS Code が落ちても、次の起動でスキルを戻し（置き終わっていれば記録を片付け）、お知らせします。
 - **Update Changed Only And Reinstall All On Skill Roots** - Right-click a skill root to update only changed skills or reinstall all skills in that root / スキルのルートを右クリックして「変わった分だけ更新」か「すべて再インストール」（そのルートだけ）を選べます。
 - **Skill Folder Lock Shared With Resources Ninja** - A skill folder is locked while either extension writes it, and an interrupted update in one extension is not overwritten by the other / スキルのフォルダを書き換える間は両拡張でロックし、片方の中断した更新をもう片方が上書きしないようにしました。
 

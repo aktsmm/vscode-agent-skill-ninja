@@ -17,16 +17,27 @@ const path = require("path");
 
 const SCRIPTS_DIR = __dirname;
 
-// テストが実際の共有ストア（%APPDATA%\agent-ninja や ~/.agent-ninja）を書かないようにする
+// テストが実際の共有ストア（%APPDATA%\agent-ninja や ~/.agent-ninja）を書かないようにする。
+// テストが作る一時フォルダもここに集め、終了時にまとめて消す
 const ISOLATED_HOME = fs.mkdtempSync(path.join(os.tmpdir(), "skill-ninja-home-"));
+const ISOLATED_TEMP = path.join(ISOLATED_HOME, "tmp");
+fs.mkdirSync(ISOLATED_TEMP);
 const TEST_ENV = {
   ...process.env,
   APPDATA: path.join(ISOLATED_HOME, "appdata"),
   HOME: ISOLATED_HOME,
   USERPROFILE: ISOLATED_HOME,
+  TEMP: ISOLATED_TEMP,
+  TMP: ISOLATED_TEMP,
+  TMPDIR: ISOLATED_TEMP,
 };
 process.on("exit", () =>
-  fs.rmSync(ISOLATED_HOME, { recursive: true, force: true }),
+  fs.rmSync(ISOLATED_HOME, {
+    recursive: true,
+    force: true,
+    maxRetries: 3,
+    retryDelay: 100,
+  }),
 );
 
 // 1 本のテストが固まっても集計まで進めるための上限

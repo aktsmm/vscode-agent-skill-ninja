@@ -119,6 +119,8 @@ function commandHarness(context) {
     review: () => handler(),
     notify: (active = true) =>
       module.exports.notifyInterruptedSkillUpdates(context, () => active),
+    recover: () =>
+      module.exports.recoverInterruptedSkillSwaps(context, () => true, 0),
     state,
     notices,
     lines,
@@ -341,6 +343,44 @@ async function main() {
     assert.equal(fs.existsSync(env.target), false);
     assert.equal(fs.existsSync(path.join(second.backupPath, "SKILL.md")), true);
     assert.deepEqual(await recovery.listSkillUpdateRecoveries(env.context), []);
+  });
+
+  await test("startup recovery fills a slot left empty by a dead swap", async (env) => {
+    const transaction = env.transaction();
+    fs.mkdirSync(path.join(transaction, "stage"), { recursive: true });
+    const record = await env.begin(transaction);
+    fs.renameSync(env.target, record.backupPath);
+    const ui = commandHarness(env.context);
+    assert.equal((await ui.recover()).length, 0, "a running swap is left alone");
+    recovery.releaseSkillUpdateRecovery(record);
+    assert.equal((await ui.recover()).length, 1);
+    assert.equal(
+      fs.readFileSync(path.join(env.target, "SKILL.md"), "utf8"),
+      "original skill",
+    );
+    assert.deepEqual(await recovery.listSkillUpdateRecoveries(env.context), []);
+    assert.equal(ui.notices.at(-1).message, "recoveryAutoRestored:demo");
+
+    // 置き終わって退避分が無い記録は消すだけ
+    fs.mkdirSync(transaction);
+    const placed = await env.begin(transaction);
+    recovery.releaseSkillUpdateRecovery(placed);
+    assert.equal((await ui.recover()).length, 0);
+    assert.deepEqual(await recovery.listSkillUpdateRecoveries(env.context), []);
+
+    // 以前の版の記録は利用者の確認に残す
+    fs.mkdirSync(transaction, { recursive: true });
+    const old = await env.begin(transaction);
+    recovery.releaseSkillUpdateRecovery(old);
+    fs.renameSync(env.target, old.backupPath);
+    const directory = recovery.getSkillRecoveryDirectory(env.context);
+    const file = path.join(directory, fs.readdirSync(directory)[0], "record.json");
+    const stored = JSON.parse(fs.readFileSync(file, "utf8"));
+    delete stored.autoRecover;
+    fs.writeFileSync(file, JSON.stringify(stored));
+    assert.equal((await ui.recover()).length, 0);
+    assert.equal(fs.existsSync(env.target), false);
+    assert.equal((await recovery.listSkillUpdateRecoveries(env.context)).length, 1);
   });
 
   await test("restore never follows a parent that now points elsewhere", async (env) => {

@@ -98,6 +98,7 @@ import {
 } from "./skillUpdateRecovery";
 import {
   notifyInterruptedSkillUpdates,
+  recoverInterruptedSkillSwaps,
   registerSkillRecoveryCommand,
 } from "./skillUpdateRecoveryCommands";
 import {
@@ -1264,8 +1265,6 @@ export function activate(
     sourceIndexChannel,
     registerSkillRecoveryCommand(context, skillStateChannel),
   );
-  void notifyInterruptedSkillUpdates(context, isContextActive);
-
   const outputWriteFeedback = createOutputWriteFeedback({
     log: (key, result) =>
       skillStateChannel.appendLine(`[Output ${result}] ${key}`),
@@ -3108,6 +3107,18 @@ export function activate(
   }
 
   let upgradeStartup: Promise<void> | undefined;
+  // 中断した入れ替えを先に戻してから、残った分だけを知らせる。ビューの準備後に行う
+  void recoverInterruptedSkillSwaps(context, isContextActive)
+    .then((restored) => {
+      if (restored.length) {
+        refreshAllViews();
+      }
+    })
+    .catch((error) =>
+      console.warn("[Skill Ninja] Interrupted swap recovery failed", error),
+    )
+    .then(() => notifyInterruptedSkillUpdates(context, isContextActive));
+
   const skillUpdateController = registerSkillUpdateCommands({
     context,
     getRoots: getCurrentUpdateRoots,
