@@ -939,7 +939,7 @@
         {
           "command": "skillNinja.uninstallMultiple",
           "when": "view == skillNinja.installedView || view == skillNinja.userGlobalView",
-          "group": "1_manage@1"
+          "group": "z_uninstall@1"
         },
         {
           "command": "skillNinja.searchInstalledSkills",
@@ -1136,7 +1136,7 @@
         {
           "command": "skillNinja.uninstall",
           "when": "(view == skillNinja.installedView || view == skillNinja.userGlobalView) && (viewItem == managedSkill || viewItem == managedUnregisteredSkill || viewItem == managedPendingSkill)",
-          "group": "9_uninstall@1"
+          "group": "z_uninstall@1"
         },
         {
           "command": "skillNinja.updateInstruction",
