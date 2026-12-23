@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.74] - 2026-12-23
+
+### Added
+
+- **Update Changed Only And Reinstall All On Skill Roots** - Right-click a skill root to update only changed skills or reinstall all skills in that root / スキルのルートを右クリックして「変わった分だけ更新」か「すべて再インストール」（そのルートだけ）を選べます。
+- **Skill Folder Lock Shared With Resources Ninja** - A skill folder is locked while either extension writes it, and an interrupted update in one extension is not overwritten by the other / スキルのフォルダを書き換える間は両拡張でロックし、片方の中断した更新をもう片方が上書きしないようにしました。
+
+### Changed
+
+- **Update Changed Keeps Your Edits** - Edited skills (including deleted files) are asked about and kept by default; skills that cannot be compared are not overwritten; a skill edited after the check is skipped / 「変わった分だけ更新」は、編集したスキル（消したファイルも含む）を聞いてから扱い、既定では残します。比較できないものは上書きせず、確認の後に編集されたものも飛ばします。
+- **Bulk Reinstall Verifies Before Replacing** - Each new copy is downloaded and verified first; only then is the current copy moved to the Trash and replaced, keeping your When to Use and registration setting. A failed or incomplete download leaves the current copy as it is / 一括再インストールは新版を取得して確かめてから、現在のコピーをごみ箱へ移して置き換えます。使いどころと登録状態は引き継ぎ、取得に失敗・不完全なら現在のコピーを残します。
+- **Root Menu Wording** - The root row menu lists **Update Changed Only** and **Reinstall All** (this root); the global **Reinstall All Skills** is no longer on the row menu and stays in the Command Palette / ルート行のメニューは「変わった分だけ更新」と「すべて再インストール」（そのルート）にし、全ルート対象の「全スキルを再インストール」は行のメニューから外してコマンドパレットに残します。
+
 ## [0.9.73] - 2026-12-23
 
 ### Fixed
