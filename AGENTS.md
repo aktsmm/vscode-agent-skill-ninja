@@ -13,6 +13,7 @@
 
 ## Code Guardrails
 
+- Before changing the extension (code, manifest, release), read `.github/skills/vscode-extension-guide/SKILL.md` (not tracked in git; skip if absent).
 - Unsaved-edit checks use `isOpenedInside` (`src/pathSafety.ts`): a document opened through a junction or short path fails a string comparison, and stops resolving once the folder is moved, so record matching documents before the move.
 
 <!-- agent-ninja-START -->
