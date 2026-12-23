@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Blocked Folder Says Why** - When a folder is being written or the other extension left an interrupted update, single reinstall, restore, uninstall-all, update and recovery review name the other extension and the backup instead of a generic failure / スキルのフォルダを書き換え中、または相手の拡張の中断した更新が残っているときは、個別の再インストール、削除の取り消し、全削除、更新、中断した更新の確認で、「unknown」などではなく相手の拡張とバックアップを示します。
 - **Staging Folders Are Ignored** - Temporary `.skill-update-*` and `.resource-ninja-update-*` folders are skipped by the SKILL.md watcher and `.gitignore` management / 一時フォルダ `.skill-update-*` と `.resource-ninja-update-*` は、SKILL.md の監視と `.gitignore` の管理の対象外です。
+- **No False Lock Warning During Bulk Runs** - `.gitignore` updates now wait up to about 2 seconds for the lock the other extension holds, instead of reporting a leftover lock after half a second / 相手の拡張の一括操作中は `.gitignore` のロックを約 2 秒まで待ち、0.5 秒で「ロックが残っている」と警告しないようにしました。
 
 ## [0.9.73] - 2026-12-23
 

@@ -550,7 +550,8 @@ export async function synchronizeSkillGitignore(
       throw new Error("Skill root outside workspace");
     }
     lockPath = path.join(realRoot, GITIGNORE_LOCK_NAME);
-    for (let attempt = 0; attempt < 25; attempt++) {
+    // もう一方の拡張が一括操作中はこのロックを持ったまま走査する（Resources と同じ待ち時間）
+    for (let attempt = 0; attempt < 40; attempt++) {
       try {
         lock = await fs.open(lockPath, "wx");
         lockStat = await fs.lstat(lockPath);
@@ -561,10 +562,10 @@ export async function synchronizeSkillGitignore(
           code === "EEXIST" ||
           (process.platform === "win32" &&
             (code === "EACCES" || code === "EPERM"));
-        if (!transientLock || attempt === 24) {
+        if (!transientLock || attempt === 39) {
           throw error;
         }
-        await new Promise((resolve) => setTimeout(resolve, 20));
+        await new Promise((resolve) => setTimeout(resolve, 50));
       }
     }
     const ignorePath = path.join(realRoot, ".gitignore");

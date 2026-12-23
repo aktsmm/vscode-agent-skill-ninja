@@ -348,10 +348,28 @@ async function main() {
     assert.strictEqual(fs.readFileSync(ignorePath, "utf8"), result);
     assert(fs.existsSync(path.join(rootPath, GITIGNORE_LOCK_NAME)));
     fs.unlinkSync(path.join(rootPath, GITIGNORE_LOCK_NAME));
+
+    // もう一方の拡張の一括操作が 1 秒ほど持つロックは、待ってから書く
     fs.writeFileSync(
       path.join(rootPath, "local", ".skill-meta.json"),
       JSON.stringify({ name: "local", source: "local" }),
     );
+    fs.writeFileSync(
+      path.join(rootPath, GITIGNORE_LOCK_NAME),
+      "another writer",
+    );
+    const release = setTimeout(
+      () => fs.unlinkSync(path.join(rootPath, GITIGNORE_LOCK_NAME)),
+      1000,
+    );
+    const waitedResult = await synchronizeSkillGitignore(
+      rootUri,
+      vscode.workspace,
+    );
+    clearTimeout(release);
+    assert.notStrictEqual(waitedResult.reason, "busy");
+    assert(!fs.existsSync(path.join(rootPath, GITIGNORE_LOCK_NAME)));
+    fs.writeFileSync(ignorePath, result);
 
     // 一括適用などの書き込み途中（空のメタデータ）は、書き終わるまで待って成功する
     const racingMetaPath = path.join(rootPath, "local", ".skill-meta.json");
