@@ -302,10 +302,20 @@ async function testConfirmation() {
     );
   };
   result = await run([a, b], {}, { prepare: async () => cancel() });
-  vscodeStub.window.withProgress = withProgress;
   assert.strictEqual(result.count, 0);
   assert.deepStrictEqual(result.removed, []);
   assert.strictEqual(dialogs.length, 0, "cancel asks nothing");
+
+  // 確認が返らなくても、取り消せば戻る
+  result = await run([a, b], {}, {
+    assess: () => {
+      setImmediate(cancel);
+      return new Promise(() => {});
+    },
+  });
+  vscodeStub.window.withProgress = withProgress;
+  assert.strictEqual(result.count, 0);
+  assert.strictEqual(dialogs.length, 0);
 
   assert.strictEqual(normalizeUninstallConfirmation("never"), "never");
   assert.strictEqual(normalizeUninstallConfirmation("yes"), "auto");

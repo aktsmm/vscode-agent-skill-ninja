@@ -368,22 +368,31 @@ export async function runUninstall(
     },
     async (progress, cancellation) => {
       const abort = new AbortController();
-      cancellation?.onCancellationRequested(() => abort.abort());
-      if (many) {
-        await deps.prepare?.(unique, abort.signal, (done, total) =>
-          progress.report({
-            message: messages.reinstallCheckingEdits(done, total),
-          }),
-        );
-      }
-      const results: Assessed[] = [];
-      for (const target of unique) {
-        if (abort.signal.aborted) {
-          return [];
+      // 応答が止まった要求があっても、取り消したら何も聞かず消さずに抜ける
+      const cancelled = new Promise<Assessed[]>((resolve) =>
+        cancellation?.onCancellationRequested(() => {
+          abort.abort();
+          resolve([]);
+        }),
+      );
+      const assessAll = async () => {
+        if (many) {
+          await deps.prepare?.(unique, abort.signal, (done, total) =>
+            progress.report({
+              message: messages.reinstallCheckingEdits(done, total),
+            }),
+          );
         }
-        results.push({ ...(await deps.assess(target)), target });
-      }
-      return abort.signal.aborted ? [] : results;
+        const results: Assessed[] = [];
+        for (const target of unique) {
+          if (abort.signal.aborted) {
+            break;
+          }
+          results.push({ ...(await deps.assess(target)), target });
+        }
+        return abort.signal.aborted ? [] : results;
+      };
+      return Promise.race([assessAll(), cancelled]);
     },
   );
   if (!assessed.length) {
