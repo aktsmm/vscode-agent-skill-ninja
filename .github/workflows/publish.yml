@@ -28,6 +28,9 @@ jobs:
         with:
           node-version: 22
 
+      # 監査が src の TypeScript を読み込む。OIDC を持つジョブなので install script は実行しない
+      - run: npm ci --ignore-scripts
+
       - name: Check that every bundled catalog path exists upstream
         env:
           GITHUB_TOKEN: ${{ github.token }}
