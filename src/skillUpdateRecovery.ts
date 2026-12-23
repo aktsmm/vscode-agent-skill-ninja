@@ -406,6 +406,57 @@ export async function hasSkillUpdateRecoveryTarget(
   }
 }
 
+/** 対象が無く、バックアップに本体が残っていれば元の場所へ戻せる */
+export async function canRestoreSkillUpdateBackup(
+  record: SkillUpdateRecoveryRecord,
+): Promise<boolean> {
+  try {
+    await fs.lstat(record.targetPath);
+    return false;
+  } catch (error) {
+    if (!isMissing(error)) {
+      throw new SkillUpdateRecoveryStoreError();
+    }
+  }
+  return hasSkillUpdateRecoveryTarget({
+    ...record,
+    targetPath: record.backupPath,
+  });
+}
+
+export async function restoreSkillUpdateBackup(
+  context: RecoveryContext,
+  record: SkillUpdateRecoveryRecord,
+): Promise<void> {
+  if (isSkillUpdateRecoveryInUse(record)) {
+    throw new SkillUpdateRecoveryInUseError();
+  }
+  if (!(await canRestoreSkillUpdateBackup(record))) {
+    throw new SkillUpdateRecoveryTargetMissingError();
+  }
+  await fs.mkdir(path.dirname(record.targetPath), { recursive: true });
+  await fs.rename(record.backupPath, record.targetPath);
+  await finishSkillUpdateRecovery(context, record);
+  // 空になった作業フォルダだけを消す。中身があれば残す
+  for (const directory of [
+    path.join(record.transactionPath, "stage"),
+    record.transactionPath,
+  ]) {
+    await fs.rmdir(directory).catch(() => undefined);
+  }
+}
+
+/** 対象を戻さず記録だけを解除する。バックアップは変更しない */
+export async function discardSkillUpdateRecovery(
+  context: RecoveryContext,
+  record: SkillUpdateRecoveryRecord,
+): Promise<void> {
+  if (isSkillUpdateRecoveryInUse(record)) {
+    throw new SkillUpdateRecoveryInUseError();
+  }
+  await finishSkillUpdateRecovery(context, record);
+}
+
 export async function resolveSkillUpdateRecovery(
   context: RecoveryContext,
   record: SkillUpdateRecoveryRecord,

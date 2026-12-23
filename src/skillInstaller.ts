@@ -2617,12 +2617,21 @@ export async function uninstallSkillByPath(
     throw new Error(messages.uninstallChanged());
   }
 
+  // 更新中のフォルダを消すと、入れ替えが壊れて中断扱いになる
+  let releaseWrite: () => void;
+  try {
+    releaseWrite = await acquireSkillWrite(skillPath.fsPath);
+  } catch {
+    throw new Error(messages.skillWriteBusy());
+  }
   try {
     await deleteSkillDirectory(basePath, skillPath, {
       useTrash: options.useTrash ?? true,
     });
   } catch (error) {
     throw new Error(`Failed to delete skill directory: ${error}`);
+  } finally {
+    releaseWrite();
   }
   await synchronizeSkillGitignore(basePath, vscode.workspace);
 }

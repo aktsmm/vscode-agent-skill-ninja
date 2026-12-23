@@ -86,7 +86,9 @@ function commandHarness(context) {
       },
       showWarningMessage: async (message, ...actions) => {
         notices.push({ kind: "warning", message, actions });
-        return settings.confirm && actions[0]?.modal ? actions[1] : undefined;
+        return settings.confirm && actions[0]?.modal
+          ? actions[settings.pick ?? 1]
+          : undefined;
       },
     },
   };
@@ -293,7 +295,7 @@ async function main() {
     recovery.releaseSkillUpdateRecovery(record);
     fs.renameSync(env.target, record.backupPath);
     await ui.review();
-    assert.equal(ui.notices.at(-1).message, "recoveryMissingTarget");
+    assert.equal(ui.notices.at(-1).message, "recoveryMissingRestorable");
     assert.equal(fs.existsSync(record.backupPath), true);
     fs.renameSync(record.backupPath, env.target);
     fs.cpSync(env.target, record.backupPath, { recursive: true });
@@ -307,6 +309,32 @@ async function main() {
     assert.equal(ui.notices.at(-1).message, "recoveryResolved");
     assert.ok(ui.lines.some((line) => line.includes(env.target)));
     assert.ok(ui.lines.some((line) => line.includes(record.backupPath)));
+  });
+
+  await test("a missing target can be restored from the backup or only forgotten", async (env) => {
+    const transaction = env.transaction();
+    fs.mkdirSync(path.join(transaction, "stage"), { recursive: true });
+    const record = await env.begin(transaction);
+    recovery.releaseSkillUpdateRecovery(record);
+    fs.renameSync(env.target, record.backupPath);
+    const ui = commandHarness(env.context);
+    ui.settings.confirm = true;
+    ui.settings.pick = 1;
+    await ui.review();
+    assert.equal(fs.readFileSync(path.join(env.target, "SKILL.md"), "utf8"), "original skill");
+    assert.equal(fs.existsSync(transaction), false, "empty work folders are removed");
+    assert.deepEqual(await recovery.listSkillUpdateRecoveries(env.context), []);
+    assert.equal(ui.notices.at(-1).message, "recoveryRestored");
+
+    fs.mkdirSync(transaction);
+    const second = await env.begin(transaction);
+    recovery.releaseSkillUpdateRecovery(second);
+    fs.renameSync(env.target, second.backupPath);
+    ui.settings.pick = 2;
+    await ui.review();
+    assert.equal(fs.existsSync(env.target), false);
+    assert.equal(fs.existsSync(path.join(second.backupPath, "SKILL.md")), true);
+    assert.deepEqual(await recovery.listSkillUpdateRecoveries(env.context), []);
   });
 
   await test("unreadable recovery opens its local record directory", async (env) => {

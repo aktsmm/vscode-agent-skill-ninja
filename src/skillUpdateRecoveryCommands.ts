@@ -2,11 +2,14 @@ import * as path from "path";
 import * as vscode from "vscode";
 import { messages } from "./i18n";
 import {
+  canRestoreSkillUpdateBackup,
+  discardSkillUpdateRecovery,
   getSkillRecoveryDirectory,
   hasSkillUpdateRecoveryTarget,
   isSkillUpdateRecoveryInUse,
   listSkillUpdateRecoveries,
   resolveSkillUpdateRecovery,
+  restoreSkillUpdateBackup,
   SkillUpdateRecoveryInUseError,
   SkillUpdateRecoveryTargetMissingError,
   type SkillUpdateRecoveryRecord,
@@ -17,6 +20,14 @@ const REVIEW_COMMAND = "skillNinja.reviewInterruptedUpdates";
 
 interface RecoveryItem extends vscode.QuickPickItem {
   record: SkillUpdateRecoveryRecord;
+}
+
+async function clearNotice(context: vscode.ExtensionContext): Promise<void> {
+  try {
+    await context.globalState.update(RECOVERY_NOTICE_KEY, undefined);
+  } catch {
+    console.warn("[Skill Ninja] Failed to clear the recovery notification state");
+  }
 }
 
 export function registerSkillRecoveryCommand(
@@ -82,7 +93,31 @@ export function registerSkillRecoveryCommand(
         throw new SkillUpdateRecoveryInUseError();
       }
       if (!(await hasSkillUpdateRecoveryTarget(record))) {
-        throw new SkillUpdateRecoveryTargetMissingError();
+        const restore = messages.recoveryRestoreAction();
+        const forget = messages.recoveryForgetAction();
+        const restorable = await canRestoreSkillUpdateBackup(record);
+        const choice = await vscode.window.showWarningMessage(
+          restorable
+            ? messages.recoveryMissingRestorable()
+            : messages.recoveryMissingTarget(),
+          { modal: true },
+          ...(restorable ? [restore, forget] : [forget]),
+        );
+        if (choice !== restore && choice !== forget) {
+          return;
+        }
+        if (choice === restore) {
+          await restoreSkillUpdateBackup(context, record);
+        } else {
+          await discardSkillUpdateRecovery(context, record);
+        }
+        await clearNotice(context);
+        void vscode.window.showInformationMessage(
+          choice === restore
+            ? messages.recoveryRestored()
+            : messages.recoveryResolved(),
+        );
+        return;
       }
       const action = messages.recoveryResolveAction();
       const choice = await vscode.window.showWarningMessage(
@@ -94,11 +129,7 @@ export function registerSkillRecoveryCommand(
         return;
       }
       await resolveSkillUpdateRecovery(context, record);
-      try {
-        await context.globalState.update(RECOVERY_NOTICE_KEY, undefined);
-      } catch {
-        console.warn("[Skill Ninja] Failed to clear the recovery notification state");
-      }
+      await clearNotice(context);
       void vscode.window.showInformationMessage(messages.recoveryResolved());
     } catch (error) {
       const message =

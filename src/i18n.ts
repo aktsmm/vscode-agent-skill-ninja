@@ -242,6 +242,8 @@ const jaMessages = {
   uninstallNoTrash: "この環境ではごみ箱を使えないため、元に戻せません。",
   uninstallNested: "一緒にアンインストールされる内側のスキル: {0}",
   uninstallChanged: "確認中に内容が変わったため残しました",
+  skillWriteBusy:
+    "このスキルは別の操作で書き換え中です。終わってからもう一度実行してください。",
   restoreOccupied:
     "「{0}」の場所には別のコピーがあるため、再インストールしませんでした。",
   uninstallReasonEdited:
@@ -509,7 +511,12 @@ const jaMessages = {
   recoveryInUse:
     "この更新のプロセスが動作中の可能性があります。該当の VS Code ウィンドウで処理を終えるか閉じてから確認してください。",
   recoveryMissingTarget:
-    "対象に SKILL.md がありません。詳細のバックアップを確認し、先に手動で復旧してください。",
+    "対象に SKILL.md がありません。詳細のバックアップを確認してください。記録だけを解除しても、バックアップは変更しません。",
+  recoveryMissingRestorable:
+    "対象のスキルがありません。中断前の内容がバックアップに残っています。元の場所へ戻しますか？記録だけを解除しても、バックアップは残ります。",
+  recoveryRestoreAction: "バックアップから元に戻す",
+  recoveryForgetAction: "記録だけを解除",
+  recoveryRestored: "バックアップから元の場所へ戻しました。",
   recoveryConfirm:
     "表示したスキル本体とバックアップを手動で確認・復旧しましたか？記録だけを解除します。スキルやバックアップは変更しません。",
   recoveryResolveAction: "復旧済みとして記録を解除",
@@ -764,6 +771,8 @@ const enMessages: MessageDictionary = {
     "The Trash is not available here, so this cannot be undone.",
   uninstallNested: "Nested skills that are uninstalled too: {0}",
   uninstallChanged: "Kept because it changed during the check",
+  skillWriteBusy:
+    "This skill is being changed by another operation. Try again when it finishes.",
   restoreOccupied:
     "Not reinstalled: another copy of \"{0}\" is already there.",
   uninstallReasonEdited:
@@ -1033,7 +1042,12 @@ const enMessages: MessageDictionary = {
   recoveryInUse:
     "The update process may still be running. Finish it or close its VS Code window before resolving this record.",
   recoveryMissingTarget:
-    "The target has no SKILL.md. Review the backup in Details and restore the skill manually first.",
+    "The target has no SKILL.md. Review the backup in Details. Clearing only the record does not change the backup.",
+  recoveryMissingRestorable:
+    "The skill folder is missing, but the version from before the interrupted update is in the backup. Restore it? Clearing only the record keeps the backup.",
+  recoveryRestoreAction: "Restore from Backup",
+  recoveryForgetAction: "Clear Record Only",
+  recoveryRestored: "The skill was restored from the backup.",
   recoveryConfirm:
     "Have you manually checked and recovered the displayed skill and backup? Only the record will be cleared; the skill and backup will not be changed.",
   recoveryResolveAction: "Mark Resolved and Clear Record",
@@ -1600,6 +1614,7 @@ export const messages = {
   uninstallNoTrash: () => localize("uninstallNoTrash"),
   uninstallNested: (names: string) => localize("uninstallNested", names),
   uninstallChanged: () => localize("uninstallChanged"),
+  skillWriteBusy: () => localize("skillWriteBusy"),
   restoreOccupied: (name: string) => localize("restoreOccupied", name),
   uninstallReasonEdited: (name: string) =>
     localize("uninstallReasonEdited", name),
@@ -1679,6 +1694,10 @@ export const messages = {
   recoveryNone: () => localize("recoveryNone"),
   recoveryInUse: () => localize("recoveryInUse"),
   recoveryMissingTarget: () => localize("recoveryMissingTarget"),
+  recoveryMissingRestorable: () => localize("recoveryMissingRestorable"),
+  recoveryRestoreAction: () => localize("recoveryRestoreAction"),
+  recoveryForgetAction: () => localize("recoveryForgetAction"),
+  recoveryRestored: () => localize("recoveryRestored"),
   recoveryConfirm: () => localize("recoveryConfirm"),
   recoveryResolveAction: () => localize("recoveryResolveAction"),
   recoveryResolved: () => localize("recoveryResolved"),

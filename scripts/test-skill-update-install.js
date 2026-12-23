@@ -906,6 +906,24 @@ async function main() {
     env.clean();
   });
 
+  await test("uninstall is refused while the same skill is being updated", async (env) => {
+    let refused;
+    env.state.renameHook = async (from) => {
+      if (from.fsPath === env.destination) {
+        refused = env.installer.uninstallSkillByPath(
+          env.installedPath,
+          env.root.rootUri,
+          env.root.rootUri,
+        );
+        await refused.catch(() => undefined);
+      }
+    };
+    const result = await env.run();
+    assert.equal(result.status, "ok");
+    await assert.rejects(refused, /test message/);
+    assert.ok(fs.existsSync(path.join(env.destination, "SKILL.md")));
+  });
+
   await test("a dirty document with a double-dot prefix blocks replacement", async (env) => {
     env.state.textDocuments.push({
       isDirty: true,
