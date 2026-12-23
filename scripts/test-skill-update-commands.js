@@ -212,7 +212,13 @@ async function scenario({
           options?.modal &&
           choices.some((label) => retryLabels.includes(label))
         ) {
-          return Promise.resolve(retryFlow?.cancel ? undefined : choices[0]);
+          return Promise.resolve(
+            retryFlow?.cancel
+              ? undefined
+              : retryFlow?.pickDefault
+                ? choices[0]
+                : choices.find((label) => retryLabels.includes(label)),
+          );
         }
         if (
           options?.modal &&
@@ -228,7 +234,7 @@ async function scenario({
           options?.modal &&
           choices.includes("Replace with New Content")
         ) {
-          return Promise.resolve(keepReused ? undefined : choices[0]);
+          return Promise.resolve(keepReused ? choices[0] : choices[1]);
         }
         if (!options?.modal && retryFlow && !retrySelected) {
           const label = [options, ...choices].find((item) =>
@@ -758,6 +764,26 @@ async function main() {
       missingAtFirst.messages.some((message) =>
         message.includes("失敗した 1 件"),
       ),
+    );
+
+    const legacyRetry = await scenario({
+      entries: [entry("legacy", false)],
+      retryFlow: { failFirstCheck: true, pickDefault: true },
+    });
+    await legacyRetry.retryFailures();
+    assert.deepStrictEqual(
+      Array.from(
+        legacyRetry.notifications.find(
+          ({ options, choices }) =>
+            options?.modal && choices.includes("Reinstall Failed Skills"),
+        ).choices,
+      ),
+      ["Keep Current Copy", "Reinstall Failed Skills"],
+    );
+    assert.strictEqual(
+      legacyRetry.installed.length,
+      0,
+      "Enter keeps a copy that cannot be compared",
     );
 
     const sameNameElsewhere = {
@@ -1505,7 +1531,27 @@ async function main() {
       editedChoice,
     });
     assert.strictEqual(result.installed.length, expected, editedChoice);
+    const editedDialog = result.notifications.find(({ choices }) =>
+      choices.includes("Keep Edited Skills"),
+    );
+    // 先頭が Enter の既定なので、編集を残す方を固定する
+    assert.deepStrictEqual(Array.from(editedDialog.choices), [
+      "Keep Edited Skills",
+      "Overwrite Edited Too",
+    ]);
   }
+  const legacyOnly = await scenario({ entries: [entry("legacy", false)] });
+  assert.deepStrictEqual(
+    Array.from(
+      legacyOnly.notifications.find((item) => item.options?.modal).choices,
+    ),
+    ["Keep Current Copy", "Update and sync legacy"],
+  );
+  assert.strictEqual(
+    legacyOnly.installed.length,
+    0,
+    "the default keeps copies that cannot be compared",
+  );
   result = await scenario({
     entries: [changed],
     detectError: "cannot reach the source",
@@ -1594,6 +1640,10 @@ async function main() {
   assert.strictEqual(result.summary.deferred, 1);
   assert.strictEqual(reuseDialog(result).length, 1);
   assert.match(reuseDialog(result)[0].options.detail, /poc-workspace/);
+  assert.deepStrictEqual(Array.from(reuseDialog(result)[0].choices), [
+    "Keep Current Copy",
+    "Replace with New Content",
+  ]);
   result = await scenario(swapped);
   assert.strictEqual(result.installed.length, 1, "the user can still replace");
   result = await scenario({ ...swapped, upgrade: true });

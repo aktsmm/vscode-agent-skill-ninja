@@ -1186,6 +1186,7 @@ export function registerSkillUpdateCommands(
                         )
                         .join("\n"),
                     },
+                    messages.actionKeepCurrent(),
                     replaceAction,
                   );
               if (choice === replaceAction && active()) {
@@ -1313,11 +1314,14 @@ export function registerSkillUpdateCommands(
                     `配布元の変更: ${changed} 件。比較情報なし: ${summary.untracked} 件。初回同期は、配布元が未変更のスキルもローカルの編集も含めて上書きする可能性があります。変更なしのスキルは保持します。`,
                   );
             const choices = retry
-              ? [retryAction]
+              ? // 比較情報が無いものは編集を確かめられないので、残す方を既定にする
+                planned.some((entry) => !entry.meta.sourceRevision)
+                ? [messages.actionKeepCurrent(), retryAction]
+                : [retryAction]
               : summary.untracked && !upgradeWorkspaceUri
                 ? changed
                   ? [changedOnly, includeLegacy]
-                  : [includeLegacy]
+                  : [messages.actionKeepCurrent(), includeLegacy]
                 : [changedOnly];
             const choice = await vscode.window.showWarningMessage(
               confirmation,

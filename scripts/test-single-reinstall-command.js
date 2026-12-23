@@ -270,6 +270,21 @@ async function main() {
     edited.messages.reinstallConfirmEdited("demo"),
     "known local edits are named in the confirmation",
   );
+  // 先頭が Enter の既定。編集があるときは残す方を先に置く
+  assert.deepEqual(edited.warnings[0].buttons, [
+    edited.messages.actionKeepCurrent(),
+    edited.messages.actionReinstall(),
+  ]);
+  const enterOnEdited = await run({
+    edits: "unverified",
+    install: async (options) => ({
+      status: (await options.confirmReplace()) ? "ok" : "kept",
+    }),
+  });
+  assert.equal(
+    enterOnEdited.warnings[0].buttons[0],
+    enterOnEdited.messages.actionKeepCurrent(),
+  );
 
   const japanese = await run({ language: "ja" });
   assert.deepEqual(japanese.infos, ["demo を再インストールしました"]);

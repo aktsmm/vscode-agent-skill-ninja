@@ -516,8 +516,9 @@ async function confirmEditedReinstall(
         )
         .join("\n"),
     },
-    overwrite,
+    // 先頭が既定（Enter）になるので、編集を残す方を先に置く
     skip,
+    overwrite,
   );
   if (choice === skip) {
     items.splice(
@@ -525,9 +526,75 @@ async function confirmEditedReinstall(
       items.length,
       ...items.filter((item) => !flagged.has(item)),
     );
+    if (items.length === 0) {
+      void vscode.window.showInformationMessage(
+        messages.reinstallAllKept(flagged.size),
+      );
+    }
     return items.length > 0;
   }
   return choice === overwrite;
+}
+
+/**
+ * バンドル導入で、同じ配布元の編集済み（未確認を含む）コピーは既定で残す。
+ * 残した数を返し、undefined は中止。配布元に届かないときは投げる
+ */
+async function keepEditedBundleItems(
+  items: BulkInstallItem[],
+  isCancelled: () => boolean,
+  onProgress?: (done: number, total: number) => void,
+): Promise<number | undefined> {
+  const token = await getGitHubToken();
+  const flagged = new Map<BulkInstallItem, LocalEditState>();
+  for (const [index, item] of items.entries()) {
+    if (isCancelled()) {
+      return undefined;
+    }
+    onProgress?.(index + 1, items.length);
+    const state = await detectInstallTargetEdits(
+      item.root.rootUri.fsPath,
+      resolveSkillFolderName(item.skill),
+      item.skill.source,
+      token,
+    );
+    if (isCancelled()) {
+      return undefined;
+    }
+    if (state !== "clean") {
+      flagged.set(item, state);
+    }
+  }
+  if (flagged.size === 0) {
+    return 0;
+  }
+  const keep = messages.updateKeepEdited();
+  const overwrite = messages.updateOverwriteEdited();
+  const choice = await vscode.window.showWarningMessage(
+    messages.reinstallEditedConfirm(flagged.size),
+    {
+      modal: true,
+      detail: [...flagged]
+        .slice(0, 10)
+        .map(([item, state]) =>
+          state === "edited"
+            ? item.label
+            : messages.reinstallUnverifiedItem(item.label),
+        )
+        .join("\n"),
+    },
+    keep,
+    overwrite,
+  );
+  if (choice === keep) {
+    items.splice(
+      0,
+      items.length,
+      ...items.filter((item) => !flagged.has(item)),
+    );
+    return flagged.size;
+  }
+  return choice === overwrite ? 0 : undefined;
 }
 
 /** リトライ後の instruction 更新とビュー更新は activate スコープにしかないので注入する。 */
@@ -4266,6 +4333,7 @@ export function activate(
                 ? messages.reinstallConfirmEdited(skill.name)
                 : messages.reinstallConfirmReplace(skill.name),
               { modal: true },
+              messages.actionKeepCurrent(),
               messages.actionReinstall(),
             );
       if (overwriteChoice !== messages.actionReinstall()) {
@@ -5185,6 +5253,9 @@ export function activate(
                         ? messages.reinstallConfirmEdited(skill.name)
                         : messages.reinstallConfirmReplace(skill.name),
                       { modal: true },
+                      ...(edits === "clean"
+                        ? []
+                        : [messages.actionKeepCurrent()]),
                       messages.actionReinstall(),
                     )) === messages.actionReinstall()
                   );
@@ -5404,6 +5475,7 @@ export function activate(
       }
 
       let bundleCancelled = false;
+      let bundleKept: number | undefined = 0;
       const bundleOutcomes = await vscode.window.withProgress(
         {
           location: vscode.ProgressLocation.Notification,
@@ -5413,6 +5485,30 @@ export function activate(
           cancellable: true,
         },
         async (progress, token) => {
+          try {
+            bundleKept = await keepEditedBundleItems(
+              bundleItems,
+              () => token.isCancellationRequested,
+              (done, total) =>
+                progress.report({
+                  message: messages.reinstallCheckingEdits(done, total),
+                }),
+            );
+          } catch (error) {
+            if (token.isCancellationRequested) {
+              bundleKept = undefined;
+            } else if (isSourceUnreachableError(error)) {
+              void vscode.window.showErrorMessage(
+                describeSourceUnreachable(error),
+              );
+              bundleKept = undefined;
+            } else {
+              throw error;
+            }
+          }
+          if (bundleKept === undefined) {
+            return [];
+          }
           const result = await runBulkInstall(
             bundleItems,
             context,
@@ -5424,6 +5520,9 @@ export function activate(
           return result;
         },
       );
+      if (bundleKept === undefined) {
+        return;
+      }
 
       for (const outcome of bundleOutcomes) {
         if (outcome.status !== "failed") {
@@ -5435,7 +5534,13 @@ export function activate(
       const bundleFailed = bundleSummary.failedCount + bundleMissing;
       // 中断した分を成功件数へ入れないよう、処理した件数を分母にする
       const bundleProcessed = bundleOutcomes.length + bundleMissing;
-      const bundleSuffix = `${formatUnsafeSkipSuffix(bundleSummary.unsafeSkips)}${formatPartialInstallSuffix(bundleSummary.partialCount)}${formatRateLimitStoppedSuffix(bundleSummary.rateLimitedNotAttemptedCount, bundleSummary.rateLimitReached)}${formatCancelledSuffix(bundleOutcomes.length, bundleItems.length, bundleCancelled)}`;
+      const bundleSuffix = `${formatUnsafeSkipSuffix(bundleSummary.unsafeSkips)}${formatPartialInstallSuffix(bundleSummary.partialCount)}${formatRateLimitStoppedSuffix(bundleSummary.rateLimitedNotAttemptedCount, bundleSummary.rateLimitReached)}${formatCancelledSuffix(bundleOutcomes.length, bundleItems.length, bundleCancelled)}${
+        bundleKept
+          ? isJapanese()
+            ? `（編集のある ${bundleKept} 個は残しました）`
+            : ` (kept ${bundleKept} edited)`
+          : ""
+      }`;
       await showBulkInstallSummary(
         bundleFailed > 0
           ? isJapanese()

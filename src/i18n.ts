@@ -449,6 +449,9 @@ const jaMessages = {
   outputCauseFileAccess: "読み書きまたは生成エラー",
   actionRegenerateOutput: "スキル出力を再生成",
   actionReinstall: "再インストール",
+  actionKeepCurrent: "今のコピーを残す",
+  reinstallAllKept:
+    "編集のある {0} 個を残しました。再インストールするものはありません。",
   reinstallConfirmReplace:
     "{0} を配布元から再インストールしますか？ローカル編集が上書きされる可能性があります。",
   reinstallConfirmEdited:
@@ -998,6 +1001,9 @@ const enMessages: MessageDictionary = {
   outputCauseFileAccess: "file access or generation error",
   actionRegenerateOutput: "Regenerate Skill Output",
   actionReinstall: "Reinstall",
+  actionKeepCurrent: "Keep Current Copy",
+  reinstallAllKept:
+    "Kept {0} edited skill(s). There is nothing else to reinstall.",
   reinstallConfirmReplace:
     "Reinstall {0} from its source? Local edits may be overwritten.",
   reinstallConfirmEdited:
@@ -1641,6 +1647,8 @@ export const messages = {
   outputCauseFileAccess: () => localize("outputCauseFileAccess"),
   actionRegenerateOutput: () => localize("actionRegenerateOutput"),
   actionReinstall: () => localize("actionReinstall"),
+  actionKeepCurrent: () => localize("actionKeepCurrent"),
+  reinstallAllKept: (count: number) => localize("reinstallAllKept", count),
   uninstallEdited: (name: string) => localize("uninstallEdited", name),
   uninstallUnavailable: (name: string) =>
     localize("uninstallUnavailable", name),

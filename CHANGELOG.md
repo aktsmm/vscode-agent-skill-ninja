@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.9.74] - 2026-12-23
+## [0.9.74] - 2026-12-24
 
 ### Added
 
@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Edit-Overwriting Dialogs Default To Keeping Edits** - When a confirmation can overwrite local edits (bulk, single and remote-list reinstall, retrying a failed update, a folder used by another source, a reused upstream path, a first sync with no comparison data), Enter now keeps your copy. Bundle install now asks before overwriting edited copies, and keeping every edited skill in a bulk reinstall now says so / ローカルの編集を上書きしうる確認（一括・個別・一覧からの再インストール、失敗した更新の再試行、別の配布元が使うフォルダ、置き換えられた配布元のパス、比較情報の無い初回同期）は、Enter で今のコピーを残すようにしました。バンドルの導入も、編集のあるコピーは上書き前に聞きます。一括再インストールで全部残したときは、その旨を知らせます。
 - **Blocked Folder Says Why** - When a folder is being written or the other extension left an interrupted update, single reinstall, restore, uninstall-all, update and recovery review name the other extension and the backup instead of a generic failure / スキルのフォルダを書き換え中、または相手の拡張の中断した更新が残っているときは、個別の再インストール、削除の取り消し、全削除、更新、中断した更新の確認で、「unknown」などではなく相手の拡張とバックアップを示します。
 - **Staging Folders Are Ignored** - Temporary `.skill-update-*` and `.resource-ninja-update-*` folders are skipped by the SKILL.md watcher and `.gitignore` management / 一時フォルダ `.skill-update-*` と `.resource-ninja-update-*` は、SKILL.md の監視と `.gitignore` の管理の対象外です。
 - **No False Lock Warning During Bulk Runs** - `.gitignore` updates now wait up to about 2 seconds for the lock the other extension holds, instead of reporting a leftover lock after half a second / 相手の拡張の一括操作中は `.gitignore` のロックを約 2 秒まで待ち、0.5 秒で「ロックが残っている」と警告しないようにしました。

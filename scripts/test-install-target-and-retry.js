@@ -1214,8 +1214,12 @@ async function main() {
       ...extensionSource.matchAll(/withProgress\(\s*\{([\s\S]*?)\},/g),
     ].filter((match) => {
       const blockEnd = extensionSource.indexOf(match[0]) + match[0].length;
+      const next = extensionSource.indexOf("withProgress(", blockEnd);
       return extensionSource
-        .slice(blockEnd, blockEnd + 400)
+        .slice(
+          blockEnd,
+          Math.min(next < 0 ? Infinity : next, blockEnd + 1200),
+        )
         .includes("runBulkInstall(");
     });
 

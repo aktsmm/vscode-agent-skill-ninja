@@ -1153,6 +1153,7 @@ async function ensureInstallTargetAvailable(
         incomingOwnerLabel,
       ),
       { modal: true },
+      messages.actionKeepCurrent(),
       overwrite,
     );
     if (choice === overwrite) {
