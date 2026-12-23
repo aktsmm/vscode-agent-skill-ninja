@@ -3,6 +3,7 @@ import {
   GITHUB_REQUEST_TIMEOUT_MS,
 } from "./githubFetch";
 import {
+  classifyTransportError,
   createGitHubResponseError,
   GitHubResponseError,
   isGitHubResponseError,
@@ -426,6 +427,10 @@ export function createSkillRevisionResolver(
           error.status,
           "Unable to resolve skill source revision.",
         );
+      }
+      // 通信の失敗はそのまま返し、呼び出し側が「届かない」と判断できるようにする
+      if (classifyTransportError(error) === "transport") {
+        throw error;
       }
       throw failure();
     }

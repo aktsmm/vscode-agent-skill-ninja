@@ -130,14 +130,18 @@ const TRANSPORT_ERROR_CODES = new Set([
 export function classifyTransportError(
   error: unknown,
 ): "transport" | undefined {
-  if (!(error instanceof Error)) {
+  // realm をまたぐと instanceof が効かないので、形で判定する
+  if (!error || typeof error !== "object") {
     return undefined;
   }
+  const candidate = error as {
+    code?: unknown;
+    cause?: { code?: unknown };
+    name?: unknown;
+    message?: unknown;
+  };
 
-  const codes: unknown[] = [
-    (error as NodeJS.ErrnoException).code,
-    (error.cause as NodeJS.ErrnoException | undefined)?.code,
-  ];
+  const codes: unknown[] = [candidate.code, candidate.cause?.code];
   if (
     codes.some(
       (code) => typeof code === "string" && TRANSPORT_ERROR_CODES.has(code),
@@ -147,7 +151,10 @@ export function classifyTransportError(
   }
 
   // undici は接続失敗を TypeError("fetch failed") + cause で表す
-  if (error.name === "TypeError" && /fetch failed/i.test(error.message)) {
+  if (
+    candidate.name === "TypeError" &&
+    /fetch failed/i.test(String(candidate.message))
+  ) {
     return "transport";
   }
 

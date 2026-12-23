@@ -402,6 +402,13 @@ async function main() {
     await rejects(() => failedResolve(target));
     assert.equal(failed.calls.length, 1);
   }
+  const offline = createSkillRevisionResolver("test-token", undefined, async () => {
+    throw Object.assign(new TypeError("fetch failed"), {
+      cause: { code: "ENOTFOUND" },
+    });
+  });
+  // 通信の失敗は「届かない」と分かる形で返す
+  await assert.rejects(() => offline(target), /fetch failed/);
   for (const [headers, body, kind] of [
     [
       {
