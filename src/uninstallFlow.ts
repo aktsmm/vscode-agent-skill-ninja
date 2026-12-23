@@ -212,6 +212,12 @@ export interface UninstallDeps {
   /** リモート接続先などではごみ箱を使えない */
   trashAvailable: boolean;
   assess(target: UninstallTarget): Promise<UninstallAssessment>;
+  /** 複数件の確認で使う配布元の情報を、先にまとめて取得する */
+  prepare?(
+    targets: UninstallTarget[],
+    signal: AbortSignal,
+    onProgress: (done: number, total: number) => void,
+  ): Promise<void>;
   remove(target: UninstallTarget, useTrash: boolean): Promise<void>;
   reinstall(
     items: Array<{
@@ -350,19 +356,39 @@ export async function runUninstall(
   if (!unique.length) {
     return 0;
   }
+  // 複数件の確認は時間がかかるので、件数を出して取り消せるようにする
+  const many = unique.length > 1;
   const assessed = await vscode.window.withProgress(
     {
-      location: vscode.ProgressLocation.Window,
+      location: many
+        ? vscode.ProgressLocation.Notification
+        : vscode.ProgressLocation.Window,
       title: messages.uninstallChecking(),
+      cancellable: many,
     },
-    async () => {
+    async (progress, cancellation) => {
+      const abort = new AbortController();
+      cancellation?.onCancellationRequested(() => abort.abort());
+      if (many) {
+        await deps.prepare?.(unique, abort.signal, (done, total) =>
+          progress.report({
+            message: messages.reinstallCheckingEdits(done, total),
+          }),
+        );
+      }
       const results: Assessed[] = [];
       for (const target of unique) {
+        if (abort.signal.aborted) {
+          return [];
+        }
         results.push({ ...(await deps.assess(target)), target });
       }
-      return results;
+      return abort.signal.aborted ? [] : results;
     },
   );
+  if (!assessed.length) {
+    return 0;
+  }
 
   const chosen = await confirmUninstall(assessed, deps);
   if (!chosen.length) {

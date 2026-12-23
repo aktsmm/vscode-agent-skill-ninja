@@ -286,6 +286,27 @@ async function testConfirmation() {
   assert.deepStrictEqual(result.removed, [], "changed skills are kept");
   assert.ok(errors[0].includes("changed during the check"));
 
+  // 複数件はまとめて取得してから確認し、取り消すと何も消さない
+  const prepared = [];
+  await run([a, b], {}, { prepare: async (items) => prepared.push(items.length) });
+  await run([a], {}, { prepare: async (items) => prepared.push(items.length) });
+  assert.deepStrictEqual(prepared, [2]);
+
+  const withProgress = vscodeStub.window.withProgress;
+  let cancel;
+  vscodeStub.window.withProgress = (options, task) => {
+    assert.strictEqual(options.cancellable, true);
+    return task(
+      { report: () => {} },
+      { onCancellationRequested: (listener) => (cancel = listener) },
+    );
+  };
+  result = await run([a, b], {}, { prepare: async () => cancel() });
+  vscodeStub.window.withProgress = withProgress;
+  assert.strictEqual(result.count, 0);
+  assert.deepStrictEqual(result.removed, []);
+  assert.strictEqual(dialogs.length, 0, "cancel asks nothing");
+
   assert.strictEqual(normalizeUninstallConfirmation("never"), "never");
   assert.strictEqual(normalizeUninstallConfirmation("yes"), "auto");
 }

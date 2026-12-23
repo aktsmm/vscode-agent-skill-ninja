@@ -79,7 +79,9 @@ import {
 } from "./skillUpdateCommands";
 import {
   createSkillRevisionResolver,
+  readSkillRemoteFiles,
   SkillSourcePathMissingError,
+  type SkillRemoteFiles,
 } from "./skillUpdates";
 import {
   assertNoSkillUpdateRecovery,
@@ -4393,6 +4395,21 @@ export function activate(
         release();
       }
     };
+    // まとめて取得した配布元の内容。ローカルとの比較は確認の時点で行う
+    const remoteFiles = new Map<string, SkillRemoteFiles>();
+    let unreachable = false;
+    const readRemote: typeof readSkillRemoteFiles = async (
+      revision,
+      auth,
+      signal,
+    ) => {
+      const key = JSON.stringify(revision);
+      const files =
+        remoteFiles.get(key) ??
+        (await readSkillRemoteFiles(revision, auth, signal));
+      remoteFiles.set(key, files);
+      return files;
+    };
     await runUninstall(targets, {
       mode: normalizeUninstallConfirmation(
         vscode.workspace
@@ -4401,6 +4418,38 @@ export function activate(
       ),
       // リモート接続先のファイルシステムはごみ箱を持たない
       trashAvailable: vscode.env.remoteName === undefined,
+      prepare: async (items, signal, onProgress) => {
+        if (isGitHubQuotaLow()) {
+          return;
+        }
+        const metas = await Promise.all(
+          items.map(async ({ skillDir }) => {
+            try {
+              const bytes = await vscode.workspace.fs.readFile(
+                vscode.Uri.file(path.join(skillDir, ".skill-meta.json")),
+              );
+              const meta = JSON.parse(
+                Buffer.from(bytes).toString("utf8"),
+              ) as SkillMeta;
+              return meta.sourceRevision && !isLocalInstalledSkillMeta(meta)
+                ? [{ skillDir, meta }]
+                : [];
+            } catch {
+              return [];
+            }
+          }),
+        );
+        try {
+          await detectLocalEditsForAll(metas.flat(), token, {
+            signal,
+            onProgress,
+            readRemote,
+          });
+        } catch {
+          // 届かないときは残りを問い合わせず「確認できない」にする
+          unreachable = !signal.aborted;
+        }
+      },
       assess: (target) =>
         assessUninstall(target, index, {
           folderName: resolveSkillFolderName,
@@ -4420,9 +4469,10 @@ export function activate(
             ),
           // 削除の確認は、配布元に届かないときも「確認できない」として続ける
           detectEdits: async (skillDir, meta) =>
-            isGitHubQuotaLow()
+            !remoteFiles.has(JSON.stringify(meta.sourceRevision)) &&
+            (unreachable || isGitHubQuotaLow())
               ? "unverified"
-              : detectLocalEdits(skillDir, meta, token).catch(
+              : detectLocalEdits(skillDir, meta, token, readRemote).catch(
                   () => "unverified" as const,
                 ),
           hasUnsavedEdits: (skillDir) =>
