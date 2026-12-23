@@ -53,6 +53,7 @@ export async function detectLocalEdits(
   meta: Pick<SkillMeta, "sourceRevision">,
   token?: string,
   readRemote: typeof readSkillRemoteFiles = readSkillRemoteFiles,
+  options: { strict?: boolean } = {},
 ): Promise<LocalEditState> {
   // 壊れた配置も編集されていることがあるので、同じように比較する
   if (!fs.existsSync(skillDir)) {
@@ -67,10 +68,12 @@ export async function detectLocalEdits(
     if (remote.truncated) {
       return "unverified";
     }
-    // 配布元に無くなった分は編集とみなさない。改行と BOM だけの違いも無視する
+    // 配布元に無くなった分は編集とみなさない。改行と BOM だけの違いも無視する。
+    // 上書きを聞かずに進める更新（strict）では、手元で消したファイルも編集とみなす
     const diff = diffLocalAgainstRemote(local, remote.files);
     const edited =
       diff.added.length > 0 ||
+      (options.strict === true && diff.removed.length > 0) ||
       (diff.details ?? []).some(
         (detail) => detail.kind === "changed" && !detail.difference,
       );
@@ -99,6 +102,7 @@ export async function detectLocalEditsForAll(
     onProgress?: (done: number, total: number) => void;
     prime?: typeof primeSkillSnapshot;
     readRemote?: typeof readSkillRemoteFiles;
+    strict?: boolean;
   } = {},
 ): Promise<LocalEditState[]> {
   const prime = options.prime ?? primeSkillSnapshot;
@@ -120,6 +124,7 @@ export async function detectLocalEditsForAll(
       meta,
       token,
       (target, auth) => readRemote(target, auth, stop.signal),
+      { strict: options.strict },
     );
     options.onProgress?.(++done, targets.length);
   };

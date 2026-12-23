@@ -40,6 +40,7 @@ import {
   assertNoSkillUpdateRecovery,
   SkillUpdateRecoveryStoreError,
 } from "./skillUpdateRecovery";
+import type { LocalEditState } from "./localEdits";
 
 export interface SkillUpdateEntry {
   meta: SkillMeta;
@@ -60,6 +61,13 @@ export interface SkillUpdateCommandDependencies {
   getToken(): Promise<string | undefined>;
   /** 残り枠が少ないとき true。確認ループを枠の使い切り前に止める */
   isQuotaLow?(): boolean;
+  /**
+   * 記録した版と完全に比べる。配布元に届かなければ理由を示して投げる
+   */
+  detectEdits(
+    targets: Array<{ skillDir: string; meta: SkillMeta }>,
+    signal: AbortSignal,
+  ): Promise<LocalEditState[]>;
   afterUpdate(roots: SkillRoot[]): Promise<void>;
   onSuccessfulFullUpdate(): Promise<void>;
 }
@@ -1190,6 +1198,98 @@ export function registerSkillUpdateCommands(
                 }
               }
             }
+            // ローカルで編集したもの・確認できないものは、選ばない限り上書きしない
+            const overwriteApproved = new Set<string>();
+            const checkable = planned.filter(
+              (entry) =>
+                entry.state !== "untracked" && !!entry.meta.sourceRevision,
+            );
+            if (checkable.length) {
+              progress.report({
+                message: text(
+                  "Checking local edits...",
+                  "ローカルの編集を確認中...",
+                ),
+              });
+              let states: LocalEditState[];
+              try {
+                states = await deps.detectEdits(
+                  checkable.map(({ destination, meta }) => ({
+                    skillDir: destination,
+                    meta,
+                  })),
+                  abort.signal,
+                );
+              } catch (error) {
+                if (!active()) {
+                  summary.cancelled = true;
+                  defer(planned, text("cancelled", "中断"));
+                  return;
+                }
+                summary.checkFailed++;
+                recordFailure("check", error);
+                const reason =
+                  (error as { message?: string } | undefined)?.message ??
+                  String(error);
+                defer(planned, reason);
+                void vscode.window.showWarningMessage(reason);
+                return;
+              }
+              const edited = checkable.filter(
+                (_, index) => states[index] === "edited",
+              );
+              const skipped = new Set(
+                checkable.filter((_, index) => states[index] !== "clean"),
+              );
+              if (edited.length && !upgradeWorkspaceUri) {
+                const keep = messages.updateKeepEdited();
+                const overwrite = messages.updateOverwriteEdited();
+                const choice = await vscode.window.showWarningMessage(
+                  messages.updateEditedConfirm(edited.length),
+                  {
+                    modal: true,
+                    detail: edited.slice(0, 10).map(label).join("\n"),
+                  },
+                  keep,
+                  overwrite,
+                );
+                if (!active() || !choice) {
+                  summary.cancelled = true;
+                  defer(
+                    planned,
+                    text("update not confirmed", "更新が確認されませんでした"),
+                  );
+                  return;
+                }
+                if (choice === overwrite) {
+                  for (const entry of edited) {
+                    skipped.delete(entry);
+                    overwriteApproved.add(entry.destination);
+                  }
+                }
+              }
+              for (const [position, entry] of checkable.entries()) {
+                if (skipped.has(entry)) {
+                  defer(
+                    [entry],
+                    states[position] === "edited"
+                      ? text(
+                          "has local edits; not overwritten",
+                          "ローカルで編集されているため上書きしていません",
+                        )
+                      : text(
+                          "cannot be compared with the installed version; not overwritten",
+                          "インストールした版と比べられないため上書きしていません",
+                        ),
+                  );
+                }
+              }
+              planned.splice(
+                0,
+                planned.length,
+                ...planned.filter((entry) => !skipped.has(entry)),
+              );
+            }
             if (!planned.length) {
               return;
             }
@@ -1206,8 +1306,8 @@ export function registerSkillUpdateCommands(
               : upgradeWorkspaceUri
                 ? messages.updateUpgradeConfirm(changed, summary.untracked)
                 : text(
-                    `Upstream changed: ${changed}. No comparison baseline: ${summary.untracked}. Selected skills will overwrite local edits. Legacy sync may overwrite skills whose upstream has not changed. Unchanged skills are preserved.`,
-                    `配布元の変更: ${changed} 件。比較情報なし: ${summary.untracked} 件。対象スキルのローカル編集は上書きされます。初回同期は配布元が未変更のスキルも上書きする可能性があります。変更なしのスキルは保持します。`,
+                    `Upstream changed: ${changed}. No comparison baseline: ${summary.untracked}. Legacy sync may overwrite local edits, including skills whose upstream has not changed. Unchanged skills are preserved.`,
+                    `配布元の変更: ${changed} 件。比較情報なし: ${summary.untracked} 件。初回同期は、配布元が未変更のスキルもローカルの編集も含めて上書きする可能性があります。変更なしのスキルは保持します。`,
                   );
             const choices = retry
               ? [retryAction]
@@ -1291,6 +1391,27 @@ export function registerSkillUpdateCommands(
                     text(
                       "install root no longer writable",
                       "インストール先に書き込めなくなりました",
+                    ),
+                  );
+                  continue;
+                }
+                // 確認の後に編集されたら上書きしない
+                if (
+                  entry.state !== "untracked" &&
+                  entry.meta.sourceRevision &&
+                  !overwriteApproved.has(entry.destination) &&
+                  (
+                    await deps.detectEdits(
+                      [{ skillDir: entry.destination, meta: entry.meta }],
+                      abort.signal,
+                    )
+                  )[0] !== "clean"
+                ) {
+                  defer(
+                    [entry],
+                    text(
+                      "changed after the check; not overwritten",
+                      "確認の後に変更されたため上書きしていません",
                     ),
                   );
                   continue;

@@ -1159,12 +1159,12 @@
           "group": "inline@2"
         },
         {
-          "command": "skillNinja.reinstallRoot",
+          "command": "skillNinja.updateRoot",
           "when": "(view == skillNinja.installedView || view == skillNinja.userGlobalView) && viewItem == skillRootGroupReinstallable",
           "group": "maintenance@1"
         },
         {
-          "command": "skillNinja.reinstallAll",
+          "command": "skillNinja.reinstallRoot",
           "when": "(view == skillNinja.installedView || view == skillNinja.userGlobalView) && viewItem == skillRootGroupReinstallable",
           "group": "maintenance@2"
         },

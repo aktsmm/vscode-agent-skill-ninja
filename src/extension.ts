@@ -3088,6 +3088,20 @@ export function activate(
     getIndex: () => loadSkillIndex(context),
     getToken: getGitHubToken,
     isQuotaLow: () => isGitHubQuotaLow(),
+    detectEdits: async (targets, signal) => {
+      try {
+        return await detectLocalEditsForAll(
+          targets,
+          await getGitHubToken(),
+          { signal, strict: true },
+        );
+      } catch (error) {
+        if (isSourceUnreachableError(error)) {
+          throw new Error(describeSourceUnreachable(error));
+        }
+        throw error;
+      }
+    },
     getEntries: async (root, index, options) => {
       const workspaceUri =
         vscode.workspace.getWorkspaceFolder(root.rootUri)?.uri ?? root.rootUri;

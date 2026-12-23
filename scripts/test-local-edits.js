@@ -120,6 +120,25 @@ async function main() {
     fs.rmSync(path.join(dir, "notes.txt"));
     console.log("PASS generated files are not treated as local edits");
 
+    const twoFiles = async () => ({
+      files: new Map([
+        ["SKILL.md", blob(upstream)],
+        ["references/guide.md", blob("guide")],
+      ]),
+      truncated: false,
+    });
+    assert.strictEqual(
+      await detectLocalEdits(dir, meta, undefined, twoFiles),
+      "clean",
+      "a repair restores a missing file",
+    );
+    assert.strictEqual(
+      await detectLocalEdits(dir, meta, undefined, twoFiles, { strict: true }),
+      "edited",
+      "an update must not bring back a file the user deleted",
+    );
+    console.log("PASS strict comparison counts deleted files");
+
     const offline = () => {
       throw Object.assign(new TypeError("fetch failed"), {
         cause: { code: "ENOTFOUND" },

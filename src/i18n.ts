@@ -458,6 +458,10 @@ const jaMessages = {
   reinstallSkipEdited: "該当スキルを除いて再インストール",
   reinstallCheckingEdits: "ローカルの編集を確認中 ({0}/{1})",
   reinstallPreparing: "配布元の一覧を確認中...",
+  updateEditedConfirm:
+    "{0} 個のスキルはローカルで編集されています。配布元の新しい版で上書きしますか？",
+  updateOverwriteEdited: "編集したものも上書き",
+  updateKeepEdited: "編集したものは残す",
   reinstallCheckAborted:
     "ローカルの編集を確認できないため中止しました（{0}）。何も変更していません。",
   githubUnreachableReason: "GitHub に接続できません",
@@ -1000,6 +1004,10 @@ const enMessages: MessageDictionary = {
   reinstallSkipEdited: "Reinstall Without Them",
   reinstallCheckingEdits: "Checking local edits ({0}/{1})",
   reinstallPreparing: "Checking the sources...",
+  updateEditedConfirm:
+    "{0} skill(s) have local edits. Overwrite them with the new upstream version?",
+  updateOverwriteEdited: "Overwrite Edited Too",
+  updateKeepEdited: "Keep Edited Skills",
   reinstallCheckAborted:
     "Stopped because local edits could not be checked ({0}). Nothing was changed.",
   githubUnreachableReason: "GitHub could not be reached",
@@ -1672,6 +1680,10 @@ export const messages = {
   reinstallSkipEdited: () => localize("reinstallSkipEdited"),
   reinstallCheckingEdits: (done: number, total: number) =>
     localize("reinstallCheckingEdits", done, total),
+  updateEditedConfirm: (count: number) =>
+    localize("updateEditedConfirm", count),
+  updateOverwriteEdited: () => localize("updateOverwriteEdited"),
+  updateKeepEdited: () => localize("updateKeepEdited"),
   reinstallPreparing: () => localize("reinstallPreparing"),
   reinstallCheckAborted: (reason: string) =>
     localize("reinstallCheckAborted", reason),

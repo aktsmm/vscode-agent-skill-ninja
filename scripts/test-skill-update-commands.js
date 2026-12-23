@@ -122,6 +122,9 @@ async function scenario({
   cancelRecoveryCheck,
   reviewRecovery = false,
   quotaLow = false,
+  editStates = () => "clean",
+  editedChoice = "keep",
+  detectError,
 }) {
   // 固定 SHA の fixture を使い回すので、snapshot を前の場面から持ち越さない
   updates.clearSkillSnapshotCache();
@@ -210,6 +213,16 @@ async function scenario({
           choices.some((label) => retryLabels.includes(label))
         ) {
           return Promise.resolve(retryFlow?.cancel ? undefined : choices[0]);
+        }
+        if (
+          options?.modal &&
+          choices.includes("Keep Edited Skills")
+        ) {
+          return Promise.resolve(
+            editedChoice === "cancel"
+              ? undefined
+              : choices[editedChoice === "overwrite" ? 1 : 0],
+          );
         }
         if (
           options?.modal &&
@@ -454,6 +467,10 @@ async function scenario({
       return undefined;
     },
     isQuotaLow: () => quotaLow,
+    detectEdits: async (targets) => {
+      if (detectError) throw new Error(detectError);
+      return targets.map(({ meta }) => editStates(meta.name));
+    },
     afterUpdate: async (changedRoots) => {
       refreshed.push(...changedRoots);
       if (failRefresh) throw Error("private-name ghp_secret C:\\private");
@@ -1463,6 +1480,31 @@ async function main() {
   result = await scenario({ entries: [changed], cancelInstall: true });
   assert.strictEqual(result.summary.cancelled, true);
   assert.strictEqual(result.summary.updateFailed, 0);
+
+  // ローカル編集は残すのが既定で、確認できないものは上書きしない
+  const local = changedEntry("edited");
+  const unknown = changedEntry("unknown");
+  const editStates = (name) =>
+    ({ edited: "edited", unknown: "unverified" })[name] ?? "clean";
+  for (const [editedChoice, expected] of [
+    ["keep", 1],
+    ["overwrite", 2],
+    ["cancel", 0],
+  ]) {
+    result = await scenario({
+      entries: [changed, local, unknown],
+      editStates,
+      editedChoice,
+    });
+    assert.strictEqual(result.installed.length, expected, editedChoice);
+  }
+  result = await scenario({
+    entries: [changed],
+    detectError: "cannot reach the source",
+  });
+  assert.strictEqual(result.installed.length, 0);
+  assert.strictEqual(result.summary.checkFailed, 1);
+  assert.ok(result.messages.includes("cannot reach the source"));
   const cancelledRecovery = await scenario({
     entries: [changed, changedGlobal],
     upgrade: true,
