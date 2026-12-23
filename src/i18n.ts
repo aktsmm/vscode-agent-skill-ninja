@@ -338,6 +338,8 @@ const jaMessages = {
   installMultipleNoneSelected: "インストールするスキルが選択されていません。",
   bulkInstallBusy:
     "別の一括処理が実行中、または確認中です。終わってからもう一度実行してください。",
+  bulkNetworkStopped:
+    "（通信できないため止めました。残り {0} 件は変更していません）",
   bulkInstallLargeWarning:
     "件数が多いため、時間がかかり GitHub のレート制限に達する可能性があります。途中で中断することもできます。",
   bulkInstallingTitle: "{0} をインストール中...",
@@ -868,6 +870,8 @@ const enMessages: MessageDictionary = {
   installMultipleNoneSelected: "No skills are selected to install.",
   bulkInstallBusy:
     "Another bulk operation is running or waiting for confirmation. Try again when it finishes.",
+  bulkNetworkStopped:
+    " (stopped because the network failed; {0} remaining skill(s) were not changed)",
   bulkInstallLargeWarning:
     "This is a large batch. It can take a while and may hit the GitHub rate limit. You can cancel part-way.",
   bulkInstallingTitle: "Installing {0}...",
@@ -1470,6 +1474,8 @@ export const messages = {
     localize("bulkInstallConfirmConflictDetail", count),
   installMultipleNoneSelected: () => localize("installMultipleNoneSelected"),
   bulkInstallBusy: () => localize("bulkInstallBusy"),
+  bulkNetworkStopped: (count: number) =>
+    localize("bulkNetworkStopped", count),
   bulkInstallLargeWarning: () => localize("bulkInstallLargeWarning"),
   bulkInstallingTitle: (label: string) =>
     localize("bulkInstallingTitle", label),

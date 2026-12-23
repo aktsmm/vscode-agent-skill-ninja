@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.73] - 2026-12-23
+
+### Fixed
+
+- **Root Row Buttons** - The sync button updates changed skills again and the pencil regenerates output, as before 0.9.71; row buttons are back in their previous order / ルート行の同期ボタンは「変更されたスキルを更新」、鉛筆は「出力の再生成」に戻し、行のボタンの順番も 0.9.71 より前に戻しました。
+- **Bulk Reinstall Shows Progress Right Away** - Reinstall All, root and selected reinstall show one cancellable progress from the confirmation on, and check local edits with one file listing per source commit instead of one per skill / 一括再インストールは確認の直後から中止できる進捗を出し、ローカルの編集は配布元のコミットごとに 1 回の一覧取得で確認します。
+- **One Bulk Operation At A Time** - Reinstall, install, update and uninstall of several skills no longer run at the same time; a second one says so and does nothing / まとめての再インストール・インストール・更新・アンインストールは同時に実行しません。2 つ目は案内して何もしません。
+- **Generated Files Are Not Edits** - `__pycache__`, `*.pyc` and `.DS_Store` that the source does not ship no longer count as local edits / 配布元にない `__pycache__`、`*.pyc`、`.DS_Store` はローカルの編集とみなしません。
+- **Offline Bulk Reinstall Keeps Your Copies** - A skill is removed only after its source is reachable, and a network failure stops the batch with the remaining skills unchanged instead of replacing them with placeholders / 一括再インストールは配布元に届くことを確かめてから削除し、通信に失敗したら残りを変更せずに止めます（以前は中身の無い仮のファイルに置き換わることがありました）。
+- **No Overwrite Question When Offline** - When local edits cannot be checked because of the network, a rate limit or a server error, the operation stops with the cause instead of asking to overwrite / 通信・レート制限・サーバーエラーで編集を確認できないときは、上書きを聞かずに原因を示して中止します。
+- **Interrupted Updates** - A skill being updated cannot be uninstalled at the same time. When an interrupted update left the skill folder missing, **Review Interrupted Updates** can restore it from the backup or clear only the record / 更新中のスキルはアンインストールできません。中断した更新でスキルのフォルダが無くなっていた場合、中断した更新の確認からバックアップの内容を戻すか、記録だけを解除できます。
+
 ## [0.9.72] - 2026-12-23
 
 ### Added

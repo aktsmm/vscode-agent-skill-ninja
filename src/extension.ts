@@ -77,7 +77,10 @@ import {
   registerSkillUpdateCommands,
   type SkillUpdateSummary,
 } from "./skillUpdateCommands";
-import { createSkillRevisionResolver } from "./skillUpdates";
+import {
+  createSkillRevisionResolver,
+  SkillSourcePathMissingError,
+} from "./skillUpdates";
 import {
   assertNoSkillUpdateRecovery,
   SkillUpdateRecoveryStoreError,
@@ -533,6 +536,38 @@ async function installBulkItem(
         resolveManagedSkillDirUri(item.root.rootUri, item.uninstallRelativePath)
           .fsPath,
       );
+    }
+    // 入れ直しは、取得元に届かない・配布元から消えたなら古いコピーに触れない。
+    // 削除しない再試行も同じフォルダへ書くので確かめる
+    if (item.uninstallRelativePath && resolveSourceRevision) {
+      const index = await loadSkillIndex(context);
+      const target = await resolveSkillDownloadTarget(
+        item.skill,
+        index.sources.find((source) => source.id === item.skill.source),
+        await getGitHubToken(),
+        signal,
+      );
+      let unreachable: unknown;
+      await (target &&
+        resolveSourceRevision(target).catch((error) => {
+          if (
+            isSourceUnreachableError(error) ||
+            error instanceof SkillSourcePathMissingError
+          ) {
+            unreachable = error;
+          }
+        }));
+      if (unreachable) {
+        console.warn(`[Skill Ninja] Kept ${item.label}:`, unreachable);
+        return {
+          status: "failed",
+          retryable: false,
+          failureKinds: [classifySkillInstallFailure(unreachable)],
+          unsafeSkips: 0,
+        };
+      }
+    }
+    if (allowUninstall && item.uninstallRelativePath) {
       await uninstallSkillByPath(
         item.uninstallRelativePath,
         workspaceUri,
@@ -641,6 +676,9 @@ async function runBulkInstall(
         retryMessage: (label) => messages.retryingFailedInstalls(label),
         isCancelled: () => options.token?.isCancellationRequested === true,
         isQuotaLow: () => isGitHubQuotaLow(),
+        stopOnTransportFailure:
+          options.allowUninstall !== false &&
+          items.some((item) => item.uninstallRelativePath),
       },
     );
 
@@ -706,6 +744,13 @@ async function showBulkInstallSummary(
   if (failedItems.length === 0) {
     vscode.window.showInformationMessage(summaryText);
     return;
+  }
+  const networkSkipped = outcomes.filter(
+    (outcome) =>
+      outcome.attempts === 0 && outcome.failureKinds?.includes("transport"),
+  ).length;
+  if (networkSkipped > 0) {
+    summaryText += messages.bulkNetworkStopped(networkSkipped);
   }
 
   const recoveryNeeded = outcomes.some((outcome) =>

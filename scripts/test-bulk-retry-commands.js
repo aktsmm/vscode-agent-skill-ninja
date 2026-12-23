@@ -209,11 +209,16 @@ function harness() {
     vscode,
     getGitHubToken: async () => undefined,
     createSkillRevisionResolver: () => async () => {
+      if (state.resolve) return state.resolve();
       throw new Error("mock revision unavailable");
     },
+    loadSkillIndex: async () => ({ sources: [] }),
+    resolveSkillDownloadTarget: async () => ({ owner: "o" }),
+    isSourceUnreachableError: (error) => error.message === "fetch failed",
+    SkillSourcePathMissingError: class extends Error {},
     AbortController,
     process: { platform: "test-platform" },
-    console: { error: (...args) => state.errors.push(args) },
+    console: { error: (...args) => state.errors.push(args), warn: () => {} },
     fetch: forbidden,
     installSkill: async (...args) => {
       state.installs.push(args);
@@ -232,7 +237,8 @@ function harness() {
     SkillInstallIncompleteError,
     SkillUpdateRecoveryRequiredError,
     SkillUpdateRecoveryStoreError,
-    classifySkillInstallFailure: () => "unknown",
+    classifySkillInstallFailure: (error) =>
+      error.message === "fetch failed" ? "transport" : "unknown",
     isRetryableInstallFailure: (failures) =>
       failures.length > 0 &&
       failures.every(
@@ -259,6 +265,7 @@ function harness() {
       retryingFailedInstallsTitle: () => "Retry failed installs",
       retryFailedInstallsSummary: (done, total) => `${done}/${total} installed`,
       bulkInstallBusy: () => "Busy",
+      bulkNetworkStopped: (count) => ` Network stopped ${count}`,
       noWorkspace: () => "No workspace",
       bulkInstallNothing: () => "Nothing",
       bulkInstallingTitle: (label) => `Installing ${label}`,
@@ -579,6 +586,27 @@ async function main() {
     await Promise.all([second, overlapping]);
     assert.equal(state.installs.length, 166, "only one of the two ran");
     assert.equal(state.information.filter((m) => m === "Busy").length, 1);
+  });
+
+  await test("actual extension: an unreachable source removes nothing and stops the batch", async () => {
+    const state = harness();
+    state.resolve = async () => {
+      throw new Error("fetch failed");
+    };
+    const items = [makeItem("a"), makeItem("b"), makeItem("c")];
+    const outcomes = await state.run(items, { allowUninstall: true });
+    assert.deepEqual(state.deletes, []);
+    assert.deepEqual(state.installs, [], "not even an install over the old copy");
+    assert.deepEqual(
+      Array.from(outcomes, (o) => [o.status, o.attempts, o.failureKinds?.[0]]),
+      [
+        ["failed", 1, "transport"],
+        ["failed", 0, "transport"],
+        ["failed", 0, "transport"],
+      ],
+    );
+    await state.summary(outcomes);
+    assert.ok(state.warnings[0].message.includes("Network stopped 2"));
   });
 
   await test("actual extension: partial/success counts, unsafe skips and recovered retry", async () => {

@@ -35,6 +35,8 @@ export interface BulkInstallPlanOptions<TItem> {
    * 残りの項目は rate limit で未着手として扱い、既存の再開導線に乗せる。
    */
   isQuotaLow?: () => boolean;
+  /** 削除してから入れ直すときの通信失敗。続けると残りも壊すので、未着手のまま止める */
+  stopOnTransportFailure?: boolean;
 }
 
 export type BulkInstallOutcomeOf<TItem> = BulkAttemptResult & { item: TItem };
@@ -51,12 +53,15 @@ export async function runBulkInstallPlan<TItem>(
   const increment = items.length > 0 ? 100 / items.length : 0;
   const isCancelled = () => options.isCancelled?.() === true;
 
-  const notAttempted = (pending: TItem[]): BulkInstallOutcomeOf<TItem>[] =>
+  const notAttempted = (
+    pending: TItem[],
+    kind = "rate-limit",
+  ): BulkInstallOutcomeOf<TItem>[] =>
     pending.map((pendingItem) => ({
       item: pendingItem,
       status: "failed" as const,
       retryable: false,
-      failureKinds: ["rate-limit"],
+      failureKinds: [kind],
       unsafeSkips: 0,
       attempts: 0,
     }));
@@ -82,6 +87,13 @@ export async function runBulkInstallPlan<TItem>(
     if (result.failureKinds?.includes("rate-limit")) {
       outcomes.push(...notAttempted(items.slice(index + 1)));
       return outcomes;
+    }
+    if (
+      options.stopOnTransportFailure &&
+      result.failureKinds?.includes("transport")
+    ) {
+      outcomes.push(...notAttempted(items.slice(index + 1), "transport"));
+      break;
     }
   }
 
