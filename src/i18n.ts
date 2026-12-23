@@ -335,7 +335,7 @@ const jaMessages = {
     "インストール先のフォルダが、インストール済みの別のスキルや、この一括内の別のスキルと重なる {0} 個は対象から除きます（フォルダ名は小文字化し空白や記号をハイフンにした名前で決まり、名前が違っても上書きし合うため）。",
   installMultipleNoneSelected: "インストールするスキルが選択されていません。",
   bulkInstallBusy:
-    "別の一括インストールが実行中、または確認中です。終わってからもう一度実行してください。",
+    "別の一括処理が実行中、または確認中です。終わってからもう一度実行してください。",
   bulkInstallLargeWarning:
     "件数が多いため、時間がかかり GitHub のレート制限に達する可能性があります。途中で中断することもできます。",
   bulkInstallingTitle: "{0} をインストール中...",
@@ -443,6 +443,12 @@ const jaMessages = {
     "{0} 個のスキルにローカル編集がある（または確認できない）ようです。再インストールで上書きしますか？",
   reinstallOverwriteEdited: "上書きして再インストール",
   reinstallSkipEdited: "該当スキルを除いて再インストール",
+  reinstallCheckingEdits: "ローカルの編集を確認中 ({0}/{1})",
+  reinstallPreparing: "配布元の一覧を確認中...",
+  reinstallCheckAborted:
+    "ローカルの編集を確認できないため中止しました（{0}）。何も変更していません。",
+  githubUnreachableReason: "GitHub に接続できません",
+  githubServerErrorReason: "GitHub のサーバーエラー",
   reinstallUnverifiedItem: "{0}（未確認）",
   chatInstallKeptEdited:
     "⚠️ \"{0}\" はインストール済みで、ローカルの編集がある（または確認できない）ため、何もインストールしていません。インストール済みビューの「再インストール」を使ってください。\n\n",
@@ -852,7 +858,7 @@ const enMessages: MessageDictionary = {
     "{0} skill(s) are excluded because their install folder collides with another installed skill or another skill in this batch (the folder name is the lower-cased skill name with spaces and punctuation turned into hyphens, so differently named skills can still overwrite each other).",
   installMultipleNoneSelected: "No skills are selected to install.",
   bulkInstallBusy:
-    "Another bulk install is running or waiting for confirmation. Try again when it finishes.",
+    "Another bulk operation is running or waiting for confirmation. Try again when it finishes.",
   bulkInstallLargeWarning:
     "This is a large batch. It can take a while and may hit the GitHub rate limit. You can cancel part-way.",
   bulkInstallingTitle: "Installing {0}...",
@@ -961,6 +967,12 @@ const enMessages: MessageDictionary = {
     "{0} skill(s) have local edits (or could not be checked). Overwrite them when reinstalling?",
   reinstallOverwriteEdited: "Overwrite and Reinstall",
   reinstallSkipEdited: "Reinstall Without Them",
+  reinstallCheckingEdits: "Checking local edits ({0}/{1})",
+  reinstallPreparing: "Checking the sources...",
+  reinstallCheckAborted:
+    "Stopped because local edits could not be checked ({0}). Nothing was changed.",
+  githubUnreachableReason: "GitHub could not be reached",
+  githubServerErrorReason: "GitHub server error",
   reinstallUnverifiedItem: "{0} (not verified)",
   chatInstallKeptEdited:
     "⚠️ \"{0}\" is already installed and has local edits (or they could not be checked), so nothing was installed. Use Reinstall in the Installed view.\n\n",
@@ -1612,6 +1624,13 @@ export const messages = {
     localize("reinstallEditedConfirm", count),
   reinstallOverwriteEdited: () => localize("reinstallOverwriteEdited"),
   reinstallSkipEdited: () => localize("reinstallSkipEdited"),
+  reinstallCheckingEdits: (done: number, total: number) =>
+    localize("reinstallCheckingEdits", done, total),
+  reinstallPreparing: () => localize("reinstallPreparing"),
+  reinstallCheckAborted: (reason: string) =>
+    localize("reinstallCheckAborted", reason),
+  githubUnreachableReason: () => localize("githubUnreachableReason"),
+  githubServerErrorReason: () => localize("githubServerErrorReason"),
   reinstallUnverifiedItem: (name: string) =>
     localize("reinstallUnverifiedItem", name),
   chatInstallKeptEdited: (name: string) =>

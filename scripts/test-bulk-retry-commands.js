@@ -22,6 +22,10 @@ const names = [
   "formatPartialInstallSuffix",
   "formatRateLimitStoppedSuffix",
   "formatCancelledSuffix",
+  "showBulkBusy",
+  "installSkillsBulk",
+  "runSkillsBulkInstall",
+  "formatUnsafeSkipSuffix",
 ];
 const definitions = names.map((name) => {
   const matches = source.statements.filter(
@@ -235,6 +239,9 @@ function harness() {
         ({ kind }) => kind === "transport" || kind === "server-error",
       ),
     ...loadSrcModule("./bulkInstall"),
+    ...loadSrcModule("./bulkRunLock"),
+    ...loadSrcModule("./skillBulkSelection"),
+    resolveSkillFolderName: (skill) => skill.name,
     ...loadSrcModule("./githubUsage"),
     formatSourceIndexResetAt: (resetAt) => `RESET<${resetAt}>`,
     ...loadSrcModule("./bulkRetry"),
@@ -251,6 +258,14 @@ function harness() {
       recoveryStoreUnavailable: () => "Recovery store unavailable",
       retryingFailedInstallsTitle: () => "Retry failed installs",
       retryFailedInstallsSummary: (done, total) => `${done}/${total} installed`,
+      bulkInstallBusy: () => "Busy",
+      noWorkspace: () => "No workspace",
+      bulkInstallNothing: () => "Nothing",
+      bulkInstallingTitle: (label) => `Installing ${label}`,
+      bulkInstallSkippedInstalled: (count) => ` skipped ${count}`,
+      bulkInstallNameConflict: (count) => ` conflicts ${count}`,
+      bulkInstallSomeFailed: (label, ok, total) => `${label} ${ok}/${total}`,
+      bulkInstallAllOk: (label, total) => `${label} ${total} ok`,
     },
     applyBulkInstallSideEffects: async (roots) => state.sideEffects.push(roots),
   };
@@ -259,6 +274,7 @@ function harness() {
     timeout: 1000,
   });
   state.api = sandbox.api;
+  state.vscode = vscode;
   state.run = (items, options = {}) =>
     state.api.runBulkInstall(
       items,
@@ -526,6 +542,43 @@ async function main() {
     );
     await completion;
     assert.equal(state.installs.length, 2);
+  });
+
+  await test("actual extension: an unanswered failure notification does not block the next bulk install of 83 skills", async () => {
+    const state = harness();
+    state.install = async () => {
+      if (state.installs.length % 83 === 0) state.fail(["not-found"]);
+      return { status: "ok", failures: [] };
+    };
+    state.vscode.workspace.workspaceFolders = [{ uri: "workspace" }];
+    const deps = {
+      context: {},
+      browseProvider: {
+        ensureInstalledSkillKeys: async () => undefined,
+        isSkillInstalled: () => false,
+        isInstallFolderTaken: () => false,
+      },
+      resolveInstallTargetRoot: async () => makeItem().root,
+      markRecentlyInstalled: () => undefined,
+      updateInstructionFilesForRoots: async () => undefined,
+      refreshAllViews: () => undefined,
+    };
+    const skills = Array.from({ length: 83 }, (_, index) => ({
+      name: `skill-${index}`,
+      source: "s",
+    }));
+    const install = () =>
+      state.api.installSkillsBulk(deps, { skills, label: "Selected" });
+
+    await install();
+    assert.equal(state.installs.length, 83);
+    assert.equal(state.warnings.length, 1, "the failure toast stays unanswered");
+
+    const second = install();
+    const overlapping = install();
+    await Promise.all([second, overlapping]);
+    assert.equal(state.installs.length, 166, "only one of the two ran");
+    assert.equal(state.information.filter((m) => m === "Busy").length, 1);
   });
 
   await test("actual extension: partial/success counts, unsafe skips and recovered retry", async () => {

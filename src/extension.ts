@@ -152,10 +152,14 @@ import {
 } from "./missingSkillWarning";
 import { createUpstreamInspector } from "./upstreamSkillStatus";
 import {
+  describeSourceUnreachable,
   detectInstallTargetEdits,
   detectLocalEdits,
+  detectLocalEditsForAll,
+  isSourceUnreachableError,
   type LocalEditState,
 } from "./localEdits";
+import { runExclusiveBulk } from "./bulkRunLock";
 import {
   assessUninstall,
   normalizeUninstallConfirmation,
@@ -435,26 +439,36 @@ interface BulkInstallItem {
   installedMeta?: SkillMeta;
 }
 
-/** 編集済み・未確認のスキルがあれば、上書きするか除外するかを聞く。false は中止 */
+/**
+ * 編集済み・未確認のスキルがあれば、上書きするか除外するかを聞く。false は中止。
+ * 配布元に届かないときは聞かずに投げる
+ */
 async function confirmEditedReinstall(
   items: BulkInstallItem[],
+  signal?: AbortSignal,
+  onProgress?: (done: number, total: number) => void,
 ): Promise<boolean> {
   const token = await getGitHubToken();
+  const checked = items.filter(
+    (item) => item.installedMeta && item.uninstallRelativePath,
+  );
+  const states = await detectLocalEditsForAll(
+    checked.map((item) => ({
+      skillDir: resolveManagedSkillDirUri(
+        item.root.rootUri,
+        item.uninstallRelativePath!,
+      ).fsPath,
+      meta: item.installedMeta!,
+    })),
+    token,
+    { signal, onProgress },
+  );
   const flagged = new Map<BulkInstallItem, LocalEditState>();
-  for (const item of items) {
-    if (!item.installedMeta || !item.uninstallRelativePath) {
-      continue;
+  checked.forEach((item, index) => {
+    if (states[index] !== "clean") {
+      flagged.set(item, states[index]);
     }
-    const state = await detectLocalEdits(
-      resolveManagedSkillDirUri(item.root.rootUri, item.uninstallRelativePath)
-        .fsPath,
-      item.installedMeta,
-      token,
-    );
-    if (state !== "clean") {
-      flagged.set(item, state);
-    }
-  }
+  });
   if (flagged.size === 0) {
     return true;
   }
@@ -721,7 +735,20 @@ async function showBulkInstallSummary(
       showWarning: (message, ...actions) =>
         vscode.window.showWarningMessage(message, ...actions),
       retry: (items) =>
-        retryFailedBulkInstalls(items, context, workspaceUri, outcomes),
+        runExclusiveBulk(
+          () => {
+            // 再試行ボタンは通知と一緒に消えるので、同じ内容をもう一度出す
+            showBulkBusy();
+            void showBulkInstallSummary(
+              summaryText,
+              outcomes,
+              context,
+              workspaceUri,
+              manualRetries,
+            );
+          },
+          () => retryFailedBulkInstalls(items, context, workspaceUri, outcomes),
+        ),
       report: async (details) => {
         await vscode.commands.executeCommand("skillNinja.reportBug", details);
       },
@@ -864,8 +891,9 @@ interface BulkInstallRequest {
   confirm?: (plan: BulkInstallPlan<Skill>) => Promise<boolean>;
 }
 
-/** 一括インストールの操作中（確認・インストール先の選択・実行中）。同じフォルダへ 2 つの処理が書き込まないようにする */
-let bulkInstallActive = false;
+function showBulkBusy(): void {
+  void vscode.window.showInformationMessage(messages.bulkInstallBusy());
+}
 
 /**
  * 複数スキルの一括インストール。入口（ツリーの複数選択 / ピッカー / ソース行）が違っても、
@@ -876,16 +904,9 @@ async function installSkillsBulk(
   deps: BulkInstallDeps,
   request: BulkInstallRequest,
 ): Promise<void> {
-  if (bulkInstallActive) {
-    vscode.window.showInformationMessage(messages.bulkInstallBusy());
-    return;
-  }
-  bulkInstallActive = true;
-  try {
-    await runSkillsBulkInstall(deps, request);
-  } finally {
-    bulkInstallActive = false;
-  }
+  await runExclusiveBulk(showBulkBusy, () =>
+    runSkillsBulkInstall(deps, request),
+  );
 }
 
 async function runSkillsBulkInstall(
@@ -2834,6 +2855,111 @@ export function activate(
     );
   }
 
+  /**
+   * 確認の後から入れ直しの完了まで、中止できる進捗を 1 つだけ出す。
+   * undefined は中止（利用者の操作、または配布元に届かない）
+   */
+  async function runBulkReinstall(options: {
+    title: string;
+    entries: ReinstallEntry[];
+    workspaceUri: vscode.Uri;
+  }): Promise<
+    | {
+        resolved: Awaited<ReturnType<typeof resolveReinstallEntriesFromIndex>>;
+        items: BulkInstallItem[];
+        outcomes: BulkInstallOutcome[];
+        missingFromIndex: number;
+        cancelled: boolean;
+      }
+    | "no-targets"
+    | undefined
+  > {
+    return vscode.window.withProgress(
+      {
+        location: vscode.ProgressLocation.Notification,
+        title: options.title,
+        cancellable: true,
+      },
+      async (progress, token) => {
+        const abort = new AbortController();
+        const bridge = token.onCancellationRequested(() => abort.abort());
+        try {
+          progress.report({ message: messages.reinstallPreparing() });
+          const resolved = await resolveReinstallEntriesFromIndex(
+            await loadSkillIndex(context),
+            options.entries,
+            { interactive: false },
+          );
+          if (token.isCancellationRequested) {
+            return undefined;
+          }
+          if (resolved.installableEntries.length === 0) {
+            return "no-targets" as const;
+          }
+          const items: BulkInstallItem[] = [];
+          let missingFromIndex = 0;
+          for (const { root, meta } of resolved.installableEntries) {
+            const skill = findIndexedSkillForInstalledMeta(
+              resolved.index.skills,
+              meta,
+            );
+            if (!skill) {
+              missingFromIndex += 1;
+              continue;
+            }
+            items.push({
+              skill,
+              root,
+              label: meta.name,
+              uninstallRelativePath: meta.relativePath || meta.name,
+              installedMeta: meta,
+            });
+          }
+          try {
+            const proceed = await confirmEditedReinstall(
+              items,
+              abort.signal,
+              (done, total) =>
+                progress.report({
+                  message: messages.reinstallCheckingEdits(done, total),
+                }),
+            );
+            if (!proceed || token.isCancellationRequested) {
+              return undefined;
+            }
+          } catch (error) {
+            if (token.isCancellationRequested) {
+              return undefined;
+            }
+            if (isSourceUnreachableError(error)) {
+              void vscode.window.showErrorMessage(
+                describeSourceUnreachable(error),
+              );
+              return undefined;
+            }
+            throw error;
+          }
+          const outcomes = await runBulkInstall(
+            items,
+            context,
+            options.workspaceUri,
+            progress,
+            { autoRetry: true, token },
+          );
+          return {
+            resolved,
+            items,
+            outcomes,
+            missingFromIndex,
+            cancelled: token.isCancellationRequested,
+          };
+        } finally {
+          bridge.dispose();
+        }
+      },
+    );
+  }
+
   async function updateInstructionFilesForRoots(
     _roots: SkillRoot[],
   ): Promise<void> {
@@ -3957,12 +4083,18 @@ export function activate(
       }
 
       // インストール済みを入れ直すときは、ローカルの編集を黙って消さない
-      const edits = await detectInstallTargetEdits(
-        targetRoot.rootUri.fsPath,
-        resolveSkillFolderName(skill),
-        skill.source,
-        await getGitHubToken(),
-      );
+      let edits: LocalEditState;
+      try {
+        edits = await detectInstallTargetEdits(
+          targetRoot.rootUri.fsPath,
+          resolveSkillFolderName(skill),
+          skill.source,
+          await getGitHubToken(),
+        );
+      } catch (error) {
+        vscode.window.showErrorMessage(describeSourceUnreachable(error));
+        return;
+      }
       const overwriteChoice =
         edits === "clean"
           ? messages.actionReinstall()
@@ -4141,6 +4273,14 @@ export function activate(
   }
 
   async function uninstallTargets(targets: UninstallTarget[]): Promise<void> {
+    if (targets.length > 1) {
+      await runExclusiveBulk(showBulkBusy, () => uninstallSelected(targets));
+    } else {
+      await uninstallSelected(targets);
+    }
+  }
+
+  async function uninstallSelected(targets: UninstallTarget[]): Promise<void> {
     const index = await loadSkillIndex(context);
     const token = await getGitHubToken();
     const roots = await getCurrentUpdateRoots();
@@ -4177,10 +4317,13 @@ export function activate(
               () => false,
               () => true,
             ),
+          // 削除の確認は、配布元に届かないときも「確認できない」として続ける
           detectEdits: async (skillDir, meta) =>
             isGitHubQuotaLow()
               ? "unverified"
-              : detectLocalEdits(skillDir, meta, token),
+              : detectLocalEdits(skillDir, meta, token).catch(
+                  () => "unverified" as const,
+                ),
           hasUnsavedEdits: (skillDir) =>
             vscode.workspace.textDocuments.some(
               (document) =>
@@ -4295,10 +4438,17 @@ export function activate(
     },
   );
 
+  /** 一括操作は同時に 1 つだけ。使用中なら案内して何もしない */
+  function bulkCommand<A extends unknown[]>(
+    run: (...args: A) => Promise<unknown>,
+  ): (...args: A) => Promise<unknown> {
+    return (...args: A) => runExclusiveBulk(showBulkBusy, () => run(...args));
+  }
+
   // Command: Reinstall all skills
   const repairIncompleteCmd = vscode.commands.registerCommand(
     "skillNinja.repairIncomplete",
-    async () => {
+    bulkCommand(async () => {
       const wsFolder = vscode.workspace.workspaceFolders?.[0];
       if (!wsFolder) {
         vscode.window.showErrorMessage(messages.noWorkspace());
@@ -4387,12 +4537,12 @@ export function activate(
         context,
         wsFolder.uri,
       );
-    },
+    }),
   );
 
   const reinstallAllCmd = vscode.commands.registerCommand(
     "skillNinja.reinstallAll",
-    async () => {
+    bulkCommand(async () => {
       const wsFolder = vscode.workspace.workspaceFolders?.[0];
       if (!wsFolder) {
         vscode.window.showErrorMessage(messages.noWorkspace());
@@ -4440,17 +4590,15 @@ export function activate(
         return;
       }
 
-      let index = await loadSkillIndex(context);
+      const run = await runBulkReinstall({
+        title: isJapanese()
+          ? "スキルを再インストール中..."
+          : "Reinstalling skills...",
+        entries: reinstallableEntries,
+        workspaceUri: wsFolder.uri,
+      });
 
-      const resolved = await resolveReinstallEntriesFromIndex(
-        index,
-        reinstallableEntries,
-        { interactive: false },
-      );
-      index = resolved.index;
-      const targetEntries = resolved.installableEntries;
-
-      if (targetEntries.length === 0) {
+      if (run === "no-targets") {
         vscode.window.showWarningMessage(
           isJapanese()
             ? "更新後もインデックスに見つかる再インストール対象がありませんでした。"
@@ -4458,49 +4606,17 @@ export function activate(
         );
         return;
       }
-
-      const bulkItems: BulkInstallItem[] = [];
-      let missingFromIndex = 0;
-      for (const { root, meta } of targetEntries) {
-        const skill = findIndexedSkillForInstalledMeta(index.skills, meta);
-        if (!skill) {
-          missingFromIndex += 1;
-          continue;
-        }
-        bulkItems.push({
-          skill,
-          root,
-          label: meta.name,
-          uninstallRelativePath: meta.relativePath || meta.name,
-          installedMeta: meta,
-        });
-      }
-
-      if (!(await confirmEditedReinstall(bulkItems))) {
+      if (!run) {
         return;
       }
-
-      let reinstallAllCancelled = false;
-      const outcomes = await vscode.window.withProgress(
-        {
-          location: vscode.ProgressLocation.Notification,
-          title: isJapanese()
-            ? "スキルを再インストール中..."
-            : "Reinstalling skills...",
-          cancellable: true,
-        },
-        async (progress, token) => {
-          const result = await runBulkInstall(
-            bulkItems,
-            context,
-            wsFolder.uri,
-            progress,
-            { autoRetry: true, token },
-          );
-          reinstallAllCancelled = token.isCancellationRequested;
-          return result;
-        },
-      );
+      const {
+        resolved,
+        items: bulkItems,
+        outcomes,
+        missingFromIndex,
+        cancelled: reinstallAllCancelled,
+      } = run;
+      const targetEntries = resolved.installableEntries;
 
       const bulkSummary = summarizeBulkInstall(outcomes);
       const failed = bulkSummary.failedCount + missingFromIndex;
@@ -4548,12 +4664,12 @@ export function activate(
           wsFolder.uri,
         );
       }
-    },
+    }),
   );
 
   const reinstallRootCmd = vscode.commands.registerCommand(
     "skillNinja.reinstallRoot",
-    async (item?: SkillTreeItem) => {
+    bulkCommand(async (item?: SkillTreeItem) => {
       const targetRoot = resolveCurrentSkillRoot(
         item,
         await getCurrentUpdateRoots(),
@@ -4615,16 +4731,15 @@ export function activate(
         return;
       }
 
-      let index = await loadSkillIndex(context);
-      const resolved = await resolveReinstallEntriesFromIndex(
-        index,
-        reinstallableEntries,
-        { interactive: false },
-      );
-      index = resolved.index;
-      const targetEntries = resolved.installableEntries;
+      const run = await runBulkReinstall({
+        title: isJapanese()
+          ? `${rootLabel} のリモートスキルを再インストール中...`
+          : `Reinstalling remote skills in ${rootLabel}...`,
+        entries: reinstallableEntries,
+        workspaceUri: wsFolder.uri,
+      });
 
-      if (targetEntries.length === 0) {
+      if (run === "no-targets") {
         vscode.window.showWarningMessage(
           isJapanese()
             ? "更新後もこのルートにインデックスから再インストールできるスキルがありませんでした。"
@@ -4632,49 +4747,16 @@ export function activate(
         );
         return;
       }
-
-      const rootBulkItems: BulkInstallItem[] = [];
-      let rootMissingFromIndex = 0;
-      for (const { root, meta } of targetEntries) {
-        const skill = findIndexedSkillForInstalledMeta(index.skills, meta);
-        if (!skill) {
-          rootMissingFromIndex += 1;
-          continue;
-        }
-        rootBulkItems.push({
-          skill,
-          root,
-          label: meta.name,
-          uninstallRelativePath: meta.relativePath || meta.name,
-          installedMeta: meta,
-        });
-      }
-
-      if (!(await confirmEditedReinstall(rootBulkItems))) {
+      if (!run) {
         return;
       }
-
-      let rootReinstallCancelled = false;
-      const rootOutcomes = await vscode.window.withProgress(
-        {
-          location: vscode.ProgressLocation.Notification,
-          title: isJapanese()
-            ? `${rootLabel} のリモートスキルを再インストール中...`
-            : `Reinstalling remote skills in ${rootLabel}...`,
-          cancellable: true,
-        },
-        async (progress, token) => {
-          const result = await runBulkInstall(
-            rootBulkItems,
-            context,
-            wsFolder.uri,
-            progress,
-            { autoRetry: true, token },
-          );
-          rootReinstallCancelled = token.isCancellationRequested;
-          return result;
-        },
-      );
+      const {
+        resolved,
+        items: rootBulkItems,
+        outcomes: rootOutcomes,
+        missingFromIndex: rootMissingFromIndex,
+        cancelled: rootReinstallCancelled,
+      } = run;
 
       for (const outcome of rootOutcomes) {
         if (outcome.status !== "failed") {
@@ -4724,7 +4806,7 @@ export function activate(
           wsFolder.uri,
         );
       }
-    },
+    }),
   );
 
   // Command: Reinstall single skill
@@ -4928,7 +5010,7 @@ export function activate(
   // Command: Uninstall all skills (with warning)
   const uninstallAllCmd = vscode.commands.registerCommand(
     "skillNinja.uninstallAll",
-    async () => {
+    bulkCommand(async () => {
       const wsFolder = vscode.workspace.workspaceFolders?.[0];
       if (!wsFolder) {
         vscode.window.showErrorMessage(messages.noWorkspace());
@@ -5013,13 +5095,13 @@ export function activate(
       vscode.window.showInformationMessage(
         messages.bulkUninstallSummary(deletedCount, failedCount),
       );
-    },
+    }),
   );
 
   // Command: Install Bundle (全スキル一括インストール)
   const installBundleCmd = vscode.commands.registerCommand(
     "skillNinja.installBundle",
-    async (item?: SkillTreeItem) => {
+    bulkCommand(async (item?: SkillTreeItem) => {
       const wsFolder = vscode.workspace.workspaceFolders?.[0];
       if (!wsFolder) {
         vscode.window.showErrorMessage(messages.noWorkspace());
@@ -5120,7 +5202,7 @@ export function activate(
       await updateInstructionFilesForRoots([targetRoot]);
 
       refreshAllViews();
-    },
+    }),
   );
 
   // Command: Install the skills selected in the Browse tree (Ctrl / Shift + click)
@@ -5351,7 +5433,7 @@ export function activate(
   // Command: Reinstall multiple skills (QuickPick)
   const reinstallMultipleCmd = vscode.commands.registerCommand(
     "skillNinja.reinstallMultiple",
-    async () => {
+    bulkCommand(async () => {
       const wsFolder = vscode.workspace.workspaceFolders?.[0];
       if (!wsFolder) {
         vscode.window.showErrorMessage(messages.noWorkspace());
@@ -5398,31 +5480,15 @@ export function activate(
         return;
       }
 
-      let index = await loadSkillIndex(context);
-      const resolved = await resolveReinstallEntriesFromIndex(
-        index,
-        reinstallableSelected.map((item) => item.entry),
-        { interactive: false },
-      );
-      index = resolved.index;
-      const installableKeys = new Set(
-        resolved.installableEntries.map((entry) =>
-          JSON.stringify([
-            entry.root.rootPath,
-            entry.meta.relativePath || entry.meta.name,
-          ]),
-        ),
-      );
-      const targetSelected = reinstallableSelected.filter((item) =>
-        installableKeys.has(
-          JSON.stringify([
-            item.entry.root.rootPath,
-            item.entry.meta.relativePath || item.entry.meta.name,
-          ]),
-        ),
-      );
+      const run = await runBulkReinstall({
+        title: isJapanese()
+          ? "スキルを再インストール中..."
+          : "Reinstalling skills...",
+        entries: reinstallableSelected.map((item) => item.entry),
+        workspaceUri: wsFolder.uri,
+      });
 
-      if (targetSelected.length === 0) {
+      if (run === "no-targets") {
         vscode.window.showWarningMessage(
           isJapanese()
             ? "更新後も選択したスキルにインデックスから再インストールできるものがありませんでした。"
@@ -5430,53 +5496,16 @@ export function activate(
         );
         return;
       }
-
-      const multiItems: BulkInstallItem[] = [];
-      let multiMissingFromIndex = 0;
-      for (const item of targetSelected) {
-        const skill = findIndexedSkillForInstalledMeta(
-          index.skills,
-          item.entry.meta,
-        );
-        if (!skill) {
-          multiMissingFromIndex += 1;
-          continue;
-        }
-        multiItems.push({
-          skill,
-          root: item.entry.root,
-          label: item.entry.meta.name,
-          uninstallRelativePath:
-            item.entry.meta.relativePath || item.entry.meta.name,
-          installedMeta: item.entry.meta,
-        });
-      }
-
-      if (!(await confirmEditedReinstall(multiItems))) {
+      if (!run) {
         return;
       }
-
-      let multiReinstallCancelled = false;
-      const multiOutcomes = await vscode.window.withProgress(
-        {
-          location: vscode.ProgressLocation.Notification,
-          title: isJapanese()
-            ? "スキルを再インストール中..."
-            : "Reinstalling skills...",
-          cancellable: true,
-        },
-        async (progress, token) => {
-          const result = await runBulkInstall(
-            multiItems,
-            context,
-            wsFolder.uri,
-            progress,
-            { autoRetry: true, token },
-          );
-          multiReinstallCancelled = token.isCancellationRequested;
-          return result;
-        },
-      );
+      const {
+        resolved,
+        items: multiItems,
+        outcomes: multiOutcomes,
+        missingFromIndex: multiMissingFromIndex,
+        cancelled: multiReinstallCancelled,
+      } = run;
 
       for (const outcome of multiOutcomes) {
         if (outcome.status !== "failed") {
@@ -5489,7 +5518,7 @@ export function activate(
       const unsafeSkips = multiBulkSummary.unsafeSkips;
 
       await updateInstructionFilesForRoots(
-        targetSelected.map((item) => item.entry.root),
+        resolved.installableEntries.map((entry) => entry.root),
       );
 
       refreshAllViews();
@@ -5529,7 +5558,7 @@ export function activate(
           wsFolder.uri,
         );
       }
-    },
+    }),
   );
 
   // Command: Show installed skills

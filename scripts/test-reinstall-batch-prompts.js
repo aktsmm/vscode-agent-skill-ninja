@@ -152,9 +152,11 @@ async function main() {
     }
 
     assert.ok(
-      callSites.length >= 3,
-      `expected at least 3 call sites, found ${callSites.length}`,
+      callSites.length >= 1,
+      `expected at least 1 call site, found ${callSites.length}`,
     );
+    // 全件・ルート単位・複数選択は、どれも同じ一括経路を通る
+    assert.strictEqual(source.match(/await runBulkReinstall\(/g)?.length, 3);
 
     for (const start of callSites) {
       const args = readCallArguments(source, start + needle.length - 1);

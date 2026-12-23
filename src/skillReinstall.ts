@@ -8,6 +8,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { createHash } from "crypto";
 import * as vscode from "vscode";
+import { tryStartBulkRun } from "./bulkRunLock";
 import type { Skill, SkillIndex } from "./skillIndex";
 import {
   SkillUpdateRecoveryRequiredError,
@@ -653,6 +654,10 @@ export async function applyReinstallPlan(
   if (applyInProgress) {
     throw new Error("Another reinstall is already running");
   }
+  const releaseBulk = tryStartBulkRun();
+  if (!releaseBulk) {
+    throw new Error("Another bulk operation is already running");
+  }
   applyInProgress = true;
   const results: ApplyResult[] = [];
 
@@ -790,6 +795,7 @@ export async function applyReinstallPlan(
     }
   } finally {
     applyInProgress = false;
+    releaseBulk();
   }
 
   return results;

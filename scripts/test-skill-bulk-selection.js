@@ -299,16 +299,10 @@ run(
     assert.ok(start >= 0, "installSkillsBulk not found");
     const body = extension.slice(start, start + 900);
     assert.ok(
-      /if \(bulkInstallActive\)[\s\S]*?bulkInstallBusy[\s\S]*?return;/.test(
+      /await runExclusiveBulk\(showBulkBusy, \(\) =>\s*runSkillsBulkInstall\(/.test(
         body,
       ),
-      "a re-entrant call must be told to wait, not run in parallel",
-    );
-    assert.ok(
-      /bulkInstallActive = true;\s*try \{[\s\S]*?\} finally \{\s*bulkInstallActive = false;/.test(
-        body,
-      ),
-      "the flag must be cleared in a finally so a failure cannot lock bulk install for the session",
+      "bulk install must run inside the shared lock that always releases",
     );
   },
 );

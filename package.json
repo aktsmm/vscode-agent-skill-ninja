@@ -615,7 +615,7 @@
         "command": "skillNinja.updateRoot",
         "title": "%command.updateRoot%",
         "category": "Agent Skills Ninja",
-        "icon": "$(cloud-download)"
+        "icon": "$(sync)"
       },
       {
         "command": "skillNinja.reviewInterruptedUpdates",
@@ -771,7 +771,7 @@
         "command": "skillNinja.updateInstruction",
         "title": "%command.updateInstruction%",
         "category": "Agent Skills Ninja",
-        "icon": "$(sync)"
+        "icon": "$(edit)"
       },
       {
         "command": "skillNinja.openInstructionFile",
@@ -1191,22 +1191,22 @@
         {
           "command": "skillNinja.openSkillFolder",
           "when": "view == skillNinja.installedView && (viewItem == managedSkill || viewItem == managedUnregisteredSkill || viewItem == managedPendingSkill || viewItem == embeddedSkill || viewItem == builtInSkill || viewItem == extensionSkill)",
-          "group": "inline@2"
+          "group": "inline@1"
         },
         {
           "command": "skillNinja.openSkillFolder",
           "when": "view == skillNinja.userGlobalView && (viewItem == managedSkill || viewItem == managedUnregisteredSkill || viewItem == managedPendingSkill || viewItem == embeddedSkill || viewItem == builtInSkill || viewItem == extensionSkill)",
-          "group": "inline@2"
+          "group": "inline@1"
         },
         {
           "command": "skillNinja.openSkillFile",
           "when": "view == skillNinja.installedView && (viewItem == managedSkill || viewItem == managedUnregisteredSkill || viewItem == managedPendingSkill || viewItem == embeddedSkill || viewItem == builtInSkill || viewItem == extensionSkill)",
-          "group": "inline@1"
+          "group": "inline@2"
         },
         {
           "command": "skillNinja.openSkillFile",
           "when": "view == skillNinja.userGlobalView && (viewItem == managedSkill || viewItem == managedUnregisteredSkill || viewItem == managedPendingSkill || viewItem == embeddedSkill || viewItem == builtInSkill || viewItem == extensionSkill)",
-          "group": "inline@1"
+          "group": "inline@2"
         },
         {
           "command": "skillNinja.removeSource",

@@ -646,6 +646,55 @@ export async function readSkillRemoteFile(
 }
 
 /**
+ * 指定 commit の tree を取得して覚える。同じ commit の多数のスキルを 1 回の取得で照合するため。
+ */
+export async function primeSkillSnapshot(
+  owner: string,
+  repo: string,
+  commitSha: string,
+  token?: string,
+  signal?: AbortSignal,
+  request: typeof fetchGitHubWithOptionalAuthRetry = fetchGitHubWithOptionalAuthRetry,
+): Promise<void> {
+  if (!segment(owner) || !segment(repo) || !sha(commitSha)) {
+    throw failure();
+  }
+  if (getSnapshotTree(owner, repo, commitSha)) {
+    return;
+  }
+  const base = `https://api.github.com/repos/${owner.toLowerCase()}/${repo.toLowerCase()}`;
+  const json = async (url: string): Promise<unknown> => {
+    assertActive(signal);
+    const response = await request(url, {
+      accept: "application/vnd.github.v3+json",
+      token,
+      retry: { signal },
+    });
+    assertActive(signal);
+    if (!response.ok) {
+      const body = await response.text().catch(() => "");
+      throw createGitHubResponseError(response, body, "Skill content check");
+    }
+    return response.json();
+  };
+  const commit = await json(`${base}/git/commits/${commitSha.toLowerCase()}`);
+  if (
+    !record(commit) ||
+    !record(commit.tree) ||
+    !sha(commit.tree.sha)
+  ) {
+    throw failure();
+  }
+  const rootSha = commit.tree.sha.toLowerCase();
+  const tree = parseTree(
+    await json(`${base}/git/trees/${rootSha}?recursive=1`),
+    rootSha,
+    true,
+  );
+  rememberSnapshot(owner, repo, commitSha.toLowerCase(), rootSha, tree);
+}
+
+/**
  * 指定した revision のスキルフォルダに含まれるファイルと blob SHA を返す。
  * ローカルの内容との照合（独自編集・取得元との一致）にだけ使い、書き込みはしない。
  */

@@ -372,6 +372,17 @@ function isMetaFilePath(filePath: string): boolean {
   );
 }
 
+/** 実行時にできるファイル。配布元に無ければ利用者の編集とみなさない */
+function isGeneratedFilePath(filePath: string): boolean {
+  const parts = filePath.split("/");
+  const name = parts[parts.length - 1];
+  return (
+    parts.slice(0, -1).includes("__pycache__") ||
+    /\.pyc$/i.test(name) ||
+    name === ".DS_Store"
+  );
+}
+
 /**
  * exact は拠点が取得したバイト列を検証する用。改行コードを無視すると、
  * NUL を含まない壊れたバイナリ（CR LF が混入したもの等）を見逃す。
@@ -401,6 +412,9 @@ export function diffLocalAgainstRemote(
       binary: hash.binary,
     };
     if (remoteSha === undefined) {
+      if (isGeneratedFilePath(filePath)) {
+        continue;
+      }
       added.push(filePath);
       details.push({ path: filePath, kind: "local-only", ...localInfo });
     } else if (hash.blobSha !== remoteSha) {
@@ -590,7 +604,10 @@ export function computeLocalFingerprint(
   local: Map<string, LocalFileHash>,
 ): string {
   const lines = [...local]
-    .filter(([filePath]) => filePath !== META_FILE_NAME)
+    .filter(
+      ([filePath]) =>
+        filePath !== META_FILE_NAME && !isGeneratedFilePath(filePath),
+    )
     .map(([filePath, hash]) => `${filePath}\0${hash.blobSha}`)
     .sort();
   return createHash("sha256").update(lines.join("\n")).digest("hex");

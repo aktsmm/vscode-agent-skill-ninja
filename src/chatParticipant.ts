@@ -14,7 +14,10 @@ import { updateInstructionFileForRoot } from "./instructionManager";
 import { getManagedSkillRoots, type SkillRoot } from "./skillLocations";
 import { messages } from "./i18n";
 import { getGitHubToken } from "./githubAuth";
-import { detectInstallTargetEdits } from "./localEdits";
+import {
+  describeSourceUnreachable,
+  detectInstallTargetEdits,
+} from "./localEdits";
 
 let indexContext: vscode.ExtensionContext | undefined;
 
@@ -231,12 +234,18 @@ async function handleInstall(
     return {};
   }
 
-  const edits = await detectInstallTargetEdits(
-    targetRoot.rootUri.fsPath,
-    resolveSkillFolderName(skill),
-    skill.source,
-    await getGitHubToken(),
-  );
+  let edits;
+  try {
+    edits = await detectInstallTargetEdits(
+      targetRoot.rootUri.fsPath,
+      resolveSkillFolderName(skill),
+      skill.source,
+      await getGitHubToken(),
+    );
+  } catch (error) {
+    stream.markdown(describeSourceUnreachable(error));
+    return {};
+  }
   if (edits !== "clean") {
     // チャットからは確認できないので上書きせず、確認のある画面を案内する
     stream.markdown(messages.chatInstallKeptEdited(skill.name));

@@ -1209,9 +1209,17 @@ async function main() {
     });
 
     assert.ok(
-      bulkRuns.length >= 6,
+      bulkRuns.length >= 4,
       `expected the bulk entry points to be found, got ${bulkRuns.length}`,
     );
+    // 一括再インストールは 1 つの helper が進捗を出すので、本体ごと確かめる
+    const helper = extensionSource.slice(
+      extensionSource.indexOf("async function runBulkReinstall("),
+      extensionSource.indexOf(
+        "async function updateInstructionFilesForRoots(",
+      ),
+    );
+    assert.ok(/cancellable:\s*true[\s\S]*runBulkInstall\(/.test(helper));
     const nonCancellable = bulkRuns.filter(
       (match) => !/cancellable:\s*true/.test(match[1]),
     );

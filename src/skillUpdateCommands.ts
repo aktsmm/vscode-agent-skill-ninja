@@ -1,5 +1,6 @@
 import * as path from "path";
 import * as vscode from "vscode";
+import { tryStartBulkRun } from "./bulkRunLock";
 import { isJapanese, messages } from "./i18n";
 import {
   isLocalInstalledSkillMeta,
@@ -159,6 +160,12 @@ export function registerSkillUpdateCommands(
           "スキル更新は既に実行中です。",
         ),
       );
+      return;
+    }
+    // 再インストールなど他の一括操作と重ねない
+    const releaseBulk = tryStartBulkRun();
+    if (!releaseBulk) {
+      void vscode.window.showInformationMessage(messages.bulkInstallBusy());
       return;
     }
     running = true;
@@ -1414,6 +1421,7 @@ export function registerSkillUpdateCommands(
         }
       }
       running = false;
+      releaseBulk();
     }
     const counters: Array<[number, string, string]> = [
       [summary.updated, "updated", "更新"],

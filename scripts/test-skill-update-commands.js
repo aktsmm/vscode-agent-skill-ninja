@@ -57,6 +57,7 @@ const updates = load("skillUpdates", {
   "./githubResponse": githubResponse,
 });
 const skillRedirects = load("skillRedirects", {});
+const bulkRunLock = load("bulkRunLock", {});
 
 class IncompleteInstall extends Error {
   constructor(kinds) {
@@ -290,6 +291,7 @@ async function scenario({
   const controller = load("skillUpdateCommands", {
     vscode,
     "./i18n": load("i18n", { vscode }),
+    "./bulkRunLock": bulkRunLock,
     "./githubResponse": githubResponse,
     "./installedSkillIndex": load("installedSkillIndex", {}),
     "./skillRedirects": skillRedirects,

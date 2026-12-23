@@ -25,6 +25,14 @@ const authSource = fs.readFileSync(
  * 新しい起動時ダイアログはここへ理由付きで登録しないと通らない。
  */
 const REVIEWED_STARTUP_DIALOGS = {
+  confirmEditedReinstall: {
+    mechanical: false,
+    why: "only runs from the reinstall commands (runBulkReinstall is declared inside activate)",
+  },
+  uninstallSelected: {
+    mechanical: false,
+    why: "only runs from the uninstall commands (declared inside activate)",
+  },
   offerToRemoveLegacyPlaintextGitHubToken: {
     mechanical: true,
     why: "workspaceState dismissal plus an explicit Don't ask again action",
