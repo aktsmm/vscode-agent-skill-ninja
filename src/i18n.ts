@@ -342,6 +342,13 @@ const jaMessages = {
     "別の一括処理が実行中、または確認中です。終わってからもう一度実行してください。",
   bulkNetworkStopped:
     "（通信できないため止めました。残り {0} 件は変更していません）",
+  bulkBusySkipped:
+    "（別の操作が書き換え中のスキルは変更していません。少し待ってからもう一度実行してください）",
+  bulkSiblingRecovery:
+    "（別の拡張に中断した更新が残っているスキルは変更していません。その拡張の「中断したスキル更新の復旧を確認」で解決してください）",
+  bulkUnsavedSkipped: "（未保存の編集があるスキルは変更していません）",
+  reinstallPlaceFailed:
+    "古いコピーはごみ箱へ移しましたが、新しい版を配置できませんでした。取得済みの版は次の場所にあります: {0}",
   bulkInstallLargeWarning:
     "件数が多いため、時間がかかり GitHub のレート制限に達する可能性があります。途中で中断することもできます。",
   bulkInstallingTitle: "{0} をインストール中...",
@@ -876,6 +883,13 @@ const enMessages: MessageDictionary = {
     "Another bulk operation is running or waiting for confirmation. Try again when it finishes.",
   bulkNetworkStopped:
     " (stopped because the network failed; {0} remaining skill(s) were not changed)",
+  bulkBusySkipped:
+    " (skills being written by another operation were not changed; try again shortly)",
+  bulkSiblingRecovery:
+    " (skills with an interrupted update in another extension were not changed; resolve it with that extension's interrupted-update review)",
+  bulkUnsavedSkipped: " (skills with unsaved edits were not changed)",
+  reinstallPlaceFailed:
+    "The old copy was moved to the Trash, but the new version could not be placed. The downloaded version is at: {0}",
   bulkInstallLargeWarning:
     "This is a large batch. It can take a while and may hit the GitHub rate limit. You can cancel part-way.",
   bulkInstallingTitle: "Installing {0}...",
@@ -1480,6 +1494,11 @@ export const messages = {
   bulkInstallBusy: () => localize("bulkInstallBusy"),
   bulkNetworkStopped: (count: number) =>
     localize("bulkNetworkStopped", count),
+  bulkBusySkipped: () => localize("bulkBusySkipped"),
+  bulkSiblingRecovery: () => localize("bulkSiblingRecovery"),
+  bulkUnsavedSkipped: () => localize("bulkUnsavedSkipped"),
+  reinstallPlaceFailed: (path: string) =>
+    localize("reinstallPlaceFailed", path),
   bulkInstallLargeWarning: () => localize("bulkInstallLargeWarning"),
   bulkInstallingTitle: (label: string) =>
     localize("bulkInstallingTitle", label),

@@ -103,6 +103,7 @@ function harness(existingTemporary) {
     token: undefined,
     revisionEntries: undefined,
     textDocuments: [],
+    deletes: [],
   };
   const fileType = { File: 1, Directory: 2, SymbolicLink: 64 };
   const workspaceFs = {
@@ -135,7 +136,8 @@ function harness(existingTemporary) {
       await fs.promises.rename(from.fsPath, to.fsPath);
       await state.afterRenameHook?.(from, to);
     },
-    async delete(target) {
+    async delete(target, options) {
+      state.deletes.push([target.fsPath, options?.useTrash]);
       await state.deleteHook?.(target);
       await fs.promises.rm(target.fsPath, { recursive: true });
     },
@@ -1380,6 +1382,74 @@ async function main() {
     await restore();
     assert.equal(env.readFreshMeta().customWhenToUse, "kept text");
     env.clean();
+  });
+  await test("a staged reinstall keeps the old copy until the new one is complete", async (env) => {
+    const demo = path.join(env.rootPath, "demo");
+    const reinstall = () =>
+      env.installer.reinstallSkillStaged(
+        skill,
+        uri(env.rootPath),
+        env.context,
+        env.root,
+        env.installedPath,
+        { resolveSourceRevision: async () => revision },
+      );
+    const oldSkill = () =>
+      fs.readFileSync(path.join(env.destination, "SKILL.md"), "utf8");
+    const assertUntouched = () => {
+      assert.equal(oldSkill(), "locally edited original");
+      assert.deepEqual(
+        env.state.deletes.filter(([target]) => target === env.destination),
+        [],
+      );
+      env.clean();
+    };
+
+    env.state.sourceBranch = "main";
+    env.state.fetchHook = (url) =>
+      url.endsWith("new.txt") ? env.response("failure", 500) : undefined;
+    await assert.rejects(reinstall());
+    assert.equal(fs.existsSync(demo), false);
+    assertUntouched();
+
+    env.state.fetchHook = undefined;
+    env.state.textDocuments = [
+      { isDirty: true, uri: uri(path.join(env.destination, "SKILL.md")) },
+    ];
+    await assert.rejects(
+      reinstall(),
+      (error) => error.constructor.name === "SkillUpdateConflictError",
+    );
+    assertUntouched();
+    env.state.textDocuments = [];
+
+    fs.mkdirSync(demo);
+    fs.writeFileSync(path.join(demo, "SKILL.md"), "someone else");
+    await assert.rejects(
+      reinstall(),
+      (error) => error.constructor.name === "SkillTargetOccupiedError",
+    );
+    assertUntouched();
+    fs.rmSync(demo, { recursive: true });
+
+    const result = await reinstall();
+    assert.equal(result.status, "ok");
+    assert.equal(result.installedPath, "demo");
+    assert.equal(fs.existsSync(env.destination), false);
+    assert.deepEqual(
+      env.state.deletes.filter(([target]) => target === env.destination),
+      [[env.destination, true]],
+      "the old copy goes to the Trash",
+    );
+    const meta = JSON.parse(
+      fs.readFileSync(path.join(demo, ".skill-meta.json"), "utf8"),
+    );
+    assert.equal(meta.customWhenToUse, "my custom text");
+    assert.equal(meta.registrationDisabled, true);
+    assert.deepEqual(
+      fs.readdirSync(env.rootPath).filter((name) => name.startsWith(".")),
+      [],
+    );
   });
   await test("a folder named SKILL.md is not resolved to its parent", async (env) => {
     const { resolveManagedSkillDirUri } = env.installer;

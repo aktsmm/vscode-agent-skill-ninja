@@ -142,6 +142,14 @@ function harness() {
   }
   class SkillUpdateRecoveryRequiredError extends Error {}
   class SkillUpdateRecoveryStoreError extends Error {}
+  class SkillFolderBusyError extends Error {}
+  class SkillRecoveryPendingError extends Error {}
+  class SkillUpdateConflictError extends Error {}
+  state.errorClasses = {
+    SkillFolderBusyError,
+    SkillRecoveryPendingError,
+    SkillUpdateConflictError,
+  };
   state.fail = (kinds = ["transport"]) => {
     throw new SkillInstallIncompleteError(kinds);
   };
@@ -225,6 +233,15 @@ function harness() {
       state.installs.push(args);
       return state.install(...args);
     },
+    reinstallSkillStaged: async (...args) => {
+      // 実物は常に非対話で取得する
+      state.installs.push([...args.slice(0, 4), { ...args[5], interactive: false }]);
+      return state.install(...args);
+    },
+    SkillReinstallPlaceError: class extends Error {},
+    SkillFolderBusyError,
+    SkillRecoveryPendingError,
+    SkillUpdateConflictError,
     uninstallSkillByPath: async (...args) => {
       state.deletes.push(args);
       forbidden();
@@ -267,6 +284,9 @@ function harness() {
       retryFailedInstallsSummary: (done, total) => `${done}/${total} installed`,
       bulkInstallBusy: () => "Busy",
       bulkNetworkStopped: (count) => ` Network stopped ${count}`,
+      bulkBusySkipped: () => " Busy skipped",
+      bulkSiblingRecovery: () => " Sibling recovery",
+      bulkUnsavedSkipped: () => " Unsaved skipped",
       noWorkspace: () => "No workspace",
       bulkInstallNothing: () => "Nothing",
       bulkInstallingTitle: (label) => `Installing ${label}`,
@@ -330,7 +350,7 @@ async function main() {
     const state = harness();
     state.recoveryBlocked = true;
     const item = makeItem();
-    const result = await state.api.installBulkItem(item, {}, "workspace", true);
+    const result = await state.api.installBulkItem(item, {}, "workspace");
     assert.equal(result.status, "failed");
     assert.equal(result.retryable, false);
     assert.deepEqual(Array.from(result.failureKinds), ["recovery-required"]);
@@ -608,6 +628,31 @@ async function main() {
     );
     await state.summary(outcomes);
     assert.ok(state.warnings[0].message.includes("Network stopped 2"));
+  });
+
+  await test("actual extension: blocked folders are named in the summary and not retried", async () => {
+    const state = harness();
+    const { errorClasses } = state;
+    const errors = [
+      new errorClasses.SkillFolderBusyError(),
+      new errorClasses.SkillRecoveryPendingError(),
+      new errorClasses.SkillUpdateConflictError(),
+    ];
+    let next = 0;
+    state.install = () => {
+      throw errors[next++];
+    };
+    const items = [makeItem("a"), makeItem("b"), makeItem("c")];
+    const outcomes = await state.run(items, { allowUninstall: true });
+    assert.equal(state.installs.length, 3, "no automatic retry");
+    assert.deepEqual(
+      Array.from(outcomes, (o) => o.failureKinds?.[0]),
+      ["busy", "sibling-recovery", "unsaved"],
+    );
+    await state.summary(outcomes);
+    for (const note of ["Busy skipped", "Sibling recovery", "Unsaved skipped"]) {
+      assert.ok(state.warnings[0].message.includes(note), note);
+    }
   });
 
   await test("actual extension: partial/success counts, unsafe skips and recovered retry", async () => {

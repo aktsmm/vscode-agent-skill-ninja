@@ -51,12 +51,18 @@ import {
   SkillInstallIncompleteError,
   SkillUpdateConflictError,
   SkillTargetOccupiedError,
+  reinstallSkillStaged,
+  SkillReinstallPlaceError,
   SkillUpdateRecoveryRequiredError,
   classifySkillInstallFailure,
   isRetryableInstallFailure,
   type SkillInstallStatus,
   type SkillMeta,
 } from "./skillInstaller";
+import {
+  SkillFolderBusyError,
+  SkillRecoveryPendingError,
+} from "./skillFolderLock";
 import { buildIssueUrl } from "./issueReport";
 import {
   updateAllInstructionFiles,
@@ -527,21 +533,19 @@ async function installBulkItem(
   item: BulkInstallItem,
   context: vscode.ExtensionContext,
   workspaceUri: vscode.Uri,
-  allowUninstall: boolean,
   isCancelled: () => boolean = () => false,
   signal?: AbortSignal,
   resolveSourceRevision?: ReturnType<typeof createSkillRevisionResolver>,
 ): Promise<BulkAttemptResult> {
   try {
-    if (allowUninstall && item.uninstallRelativePath) {
+    if (item.uninstallRelativePath) {
       await assertNoSkillUpdateRecovery(
         context,
         resolveManagedSkillDirUri(item.root.rootUri, item.uninstallRelativePath)
           .fsPath,
       );
     }
-    // 入れ直しは、取得元に届かない・配布元から消えたなら古いコピーに触れない。
-    // 削除しない再試行も同じフォルダへ書くので確かめる
+    // 取得元に届かない・配布元から消えたなら、取得せずに古いコピーを残す
     if (item.uninstallRelativePath && resolveSourceRevision) {
       const index = await loadSkillIndex(context);
       const target = await resolveSkillDownloadTarget(
@@ -571,21 +575,25 @@ async function installBulkItem(
         };
       }
     }
-    if (allowUninstall && item.uninstallRelativePath) {
-      await uninstallSkillByPath(
-        item.uninstallRelativePath,
-        workspaceUri,
-        item.root.rootUri,
-      );
-    }
-
-    const result = await installSkill(
-      item.skill,
-      workspaceUri,
-      context,
-      item.root,
-      { interactive: false, isCancelled, signal, resolveSourceRevision },
-    );
+    // 入れ直しは、取得して確かめてから古いコピーを置き換える
+    const options = {
+      isCancelled,
+      signal,
+      resolveSourceRevision,
+    };
+    const result = item.uninstallRelativePath
+      ? await reinstallSkillStaged(
+          item.skill,
+          workspaceUri,
+          context,
+          item.root,
+          item.uninstallRelativePath,
+          options,
+        )
+      : await installSkill(item.skill, workspaceUri, context, item.root, {
+          ...options,
+          interactive: false,
+        });
 
     return {
       status: result.status === "partial" ? "partial" : "ok",
@@ -597,6 +605,27 @@ async function installBulkItem(
     };
   } catch (error) {
     console.error(`Failed to install ${item.label}:`, error);
+    if (error instanceof SkillReinstallPlaceError) {
+      vscode.window.showErrorMessage(`${item.label}: ${error.message}`);
+    }
+    const blocked =
+      error instanceof SkillFolderBusyError
+        ? "busy"
+        : error instanceof SkillRecoveryPendingError
+          ? "sibling-recovery"
+          : error instanceof SkillUpdateConflictError
+            ? "unsaved"
+            : error instanceof SkillReinstallPlaceError
+              ? "filesystem"
+              : undefined;
+    if (blocked) {
+      return {
+        status: "failed",
+        retryable: false,
+        failureKinds: [blocked],
+        unsafeSkips: 0,
+      };
+    }
     if (
       error instanceof SkillUpdateRecoveryRequiredError ||
       error instanceof SkillUpdateRecoveryStoreError
@@ -661,12 +690,11 @@ async function runBulkInstall(
     );
     const outcomes = await runBulkInstallPlan(
       items,
-      async (item, { allowUninstall, isCancelled }) =>
+      async (item, { isCancelled }) =>
         installBulkItem(
           item,
           context,
           workspaceUri,
-          allowUninstall,
           isCancelled,
           abortController.signal,
           resolveSourceRevision,
@@ -755,6 +783,15 @@ async function showBulkInstallSummary(
   ).length;
   if (networkSkipped > 0) {
     summaryText += messages.bulkNetworkStopped(networkSkipped);
+  }
+  for (const [kind, note] of [
+    ["busy", messages.bulkBusySkipped],
+    ["sibling-recovery", messages.bulkSiblingRecovery],
+    ["unsaved", messages.bulkUnsavedSkipped],
+  ] as const) {
+    if (outcomes.some((outcome) => outcome.failureKinds?.includes(kind))) {
+      summaryText += note();
+    }
   }
 
   const recoveryNeeded = outcomes.some((outcome) =>

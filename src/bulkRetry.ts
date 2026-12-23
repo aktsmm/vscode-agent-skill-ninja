@@ -16,6 +16,9 @@ const failureKinds = new Set([
   "unknown",
   "recovery-required",
   "recovery-store",
+  "busy",
+  "sibling-recovery",
+  "unsaved",
 ]);
 
 export function formatBulkFailureDetails<TItem>(

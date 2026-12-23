@@ -1804,6 +1804,186 @@ type SkillInstallOptions = {
 
 export class SkillTargetOccupiedError extends Error {}
 
+/** 古いコピーはごみ箱に移したが、取得済みの新しい版を置けなかった */
+export class SkillReinstallPlaceError extends Error {
+  constructor(readonly stagedPath: string) {
+    super(messages.reinstallPlaceFailed(stagedPath));
+  }
+}
+
+/** 利用者が書いた説明と登録状態を、取得し直した版へ引き継ぐ */
+async function carryUserSkillMeta(
+  staged: vscode.Uri,
+  preserved: Partial<
+    Pick<SkillMeta, "customWhenToUse" | "registrationDisabled">
+  >,
+): Promise<void> {
+  if (
+    preserved.customWhenToUse === undefined &&
+    !preserved.registrationDisabled
+  ) {
+    return;
+  }
+  const metaUri = vscode.Uri.joinPath(staged, SKILL_META_FILE_NAME);
+  const meta = JSON.parse(
+    Buffer.from(await vscode.workspace.fs.readFile(metaUri)).toString("utf-8"),
+  ) as SkillMeta;
+  await vscode.workspace.fs.writeFile(
+    metaUri,
+    Buffer.from(
+      JSON.stringify(
+        {
+          ...meta,
+          customWhenToUse: preserved.customWhenToUse,
+          registrationDisabled: preserved.registrationDisabled,
+        },
+        null,
+        2,
+      ),
+      "utf-8",
+    ),
+  );
+}
+
+/**
+ * 入れ直し。作業フォルダへ取得して中身を確かめるまで古いコピーに触れない。
+ * そろったらロックを持ち、古いコピーをごみ箱へ移してから新しい版を置く
+ */
+export async function reinstallSkillStaged(
+  skill: Skill,
+  workspaceUri: vscode.Uri,
+  context: vscode.ExtensionContext,
+  root: SkillRoot,
+  relativePath: string,
+  options: Pick<
+    SkillInstallOptions,
+    "signal" | "isCancelled" | "resolveSourceRevision"
+  > = {},
+): Promise<SkillInstallResult> {
+  const destination = resolveManagedSkillDirUri(root.rootUri, relativePath);
+  if (!isRealPathStrictlyInside(root.rootUri.fsPath, destination.fsPath)) {
+    throw new Error("Unsafe skill reinstall destination");
+  }
+  const target = vscode.Uri.joinPath(
+    root.rootUri,
+    resolveSkillFolderName(skill),
+  );
+  const exists = (uri: vscode.Uri) =>
+    vscode.workspace.fs.stat(uri).then(
+      () => true,
+      (error) => {
+        if (isFileNotFoundError(error)) {
+          return false;
+        }
+        throw error;
+      },
+    );
+  const throwIfCancelled = () => {
+    if (options.signal?.aborted || options.isCancelled?.()) {
+      throw Object.assign(new Error("Skill reinstall cancelled"), {
+        name: "AbortError",
+      });
+    }
+  };
+  await assertNoSkillUpdateRecovery(context, destination.fsPath);
+  const releaseWrite = await acquireSkillWrite(destination.fsPath);
+  // 更新の作業フォルダと同じ名前にして、スキャンと Gitignore の対象外にする
+  const transaction = vscode.Uri.joinPath(
+    root.rootUri,
+    `.skill-update-${randomUUID()}`,
+  );
+  let keepStaged = false;
+  try {
+    let previous: Partial<SkillMeta> = {};
+    try {
+      previous = JSON.parse(
+        Buffer.from(
+          await vscode.workspace.fs.readFile(
+            vscode.Uri.joinPath(destination, SKILL_META_FILE_NAME),
+          ),
+        ).toString("utf-8"),
+      ) as SkillMeta;
+    } catch {
+      // メタデータが読めない壊れたコピーは、引き継ぐものが無い
+    }
+    await vscode.workspace.fs.createDirectory(transaction);
+    const result = await installSkill(
+      skill,
+      workspaceUri,
+      context,
+      { ...root, rootUri: transaction, rootPath: transaction.fsPath },
+      { ...options, interactive: false, staging: true },
+    );
+    const staged = resolveManagedSkillDirUri(transaction, result.installedPath);
+    if (result.status !== "ok" || !(await hasRealSkillMd(staged, skill))) {
+      throw new SkillInstallIncompleteError(
+        skill.name,
+        result.errors,
+        result.failures,
+      );
+    }
+    await carryUserSkillMeta(staged, previous);
+    throwIfCancelled();
+    return await withSkillFolderLock(destination.fsPath, async () => {
+      if (
+        (vscode.workspace.textDocuments ?? []).some(
+          (document) =>
+            document.isDirty &&
+            isOpenedInside(destination.fsPath, document.uri.fsPath),
+        )
+      ) {
+        throw new SkillUpdateConflictError();
+      }
+      if (
+        path.relative(destination.fsPath, target.fsPath) !== "" &&
+        (await exists(target))
+      ) {
+        throw new SkillTargetOccupiedError(target.fsPath);
+      }
+      if (await exists(destination)) {
+        await deleteSkillDirectory(root.rootUri, destination, {
+          useTrash: true,
+        });
+      }
+      keepStaged = true;
+      try {
+        try {
+          await fs.rename(staged.fsPath, target.fsPath);
+        } catch {
+          await fs.cp(staged.fsPath, target.fsPath, {
+            recursive: true,
+            force: false,
+            errorOnExist: true,
+          });
+        }
+      } catch {
+        throw new SkillReinstallPlaceError(staged.fsPath);
+      }
+      keepStaged = false;
+      return {
+        ...result,
+        installedRoot: root.rootUri.fsPath,
+        installedPath: resolveTrustedRelativePath(root.rootUri, target)!,
+      };
+    });
+  } finally {
+    if (!keepStaged) {
+      await fs
+        .rm(transaction.fsPath, {
+          recursive: true,
+          force: true,
+          maxRetries: 3,
+          retryDelay: 100,
+        })
+        .catch((error) =>
+          console.warn("[Skill Ninja] Reinstall staging cleanup failed", error),
+        );
+    }
+    releaseWrite();
+    await synchronizeSkillGitignore(root.rootUri, vscode.workspace);
+  }
+}
+
 export async function installSkill(
   skill: Skill,
   workspaceUri: vscode.Uri,

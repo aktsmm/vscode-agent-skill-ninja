@@ -925,11 +925,14 @@ async function main() {
       /runBulkInstallPlan\(/.test(extensionSource),
       "the bulk flows must delegate retry control to the tested plan helper",
     );
+    const installBulkItemSource = extensionSource.slice(
+      extensionSource.indexOf("async function installBulkItem("),
+      extensionSource.indexOf("async function runBulkInstall("),
+    );
     assert.ok(
-      /installBulkItem\(\s*item,\s*context,\s*workspaceUri,\s*allowUninstall,\s*isCancelled,/.test(
-        extensionSource,
-      ),
-      "the plan must decide whether an attempt may uninstall first",
+      /reinstallSkillStaged\(/.test(installBulkItemSource) &&
+        !/uninstallSkillByPath\(/.test(installBulkItemSource),
+      "a reinstall must verify the new copy before touching the old one",
     );
     assert.ok(
       /abortController\.signal/.test(extensionSource),
