@@ -297,6 +297,56 @@ function main() {
     );
   });
 
+  test("installed row buttons keep the 0.9.70 order and one sync each", () => {
+    // 0.9.70 で実際に並んでいた順。利用者はこの位置で押すので、入れ替えない
+    const baseline = {
+      managedSkill: [
+        "openSkillFolder",
+        "openSkillFile",
+        "reinstall",
+        "uninstall",
+      ],
+      managedUnregisteredSkill: [
+        "openSkillFolder",
+        "openSkillFile",
+        "registerLocalSkill",
+        "uninstall",
+      ],
+      managedPendingSkill: ["openSkillFolder", "openSkillFile", "uninstall"],
+      skillRootGroup: ["updateInstruction"],
+      skillRootGroupReinstallable: ["updateInstruction", "updateRoot"],
+    };
+    const icons = new Map(
+      manifest.contributes.commands.map((entry) => [entry.command, entry.icon]),
+    );
+    const order = (group) => Number(group.split("@")[1] ?? 0);
+    for (const view of ["installedView", "userGlobalView"]) {
+      for (const [viewItem, expected] of Object.entries(baseline)) {
+        const rows = manifest.contributes.menus["view/item/context"]
+          .filter(
+            (item) =>
+              item.group?.startsWith("inline") &&
+              item.when.includes(`view == skillNinja.${view} `) &&
+              new RegExp(`viewItem == ${viewItem}(?![A-Za-z])`).test(item.when),
+          )
+          .sort((a, b) => order(a.group) - order(b.group));
+        assert.deepStrictEqual(
+          rows.map((item) => item.command.replace("skillNinja.", "")),
+          expected,
+          `${view} ${viewItem}`,
+        );
+        assert.ok(
+          rows.filter((item) => icons.get(item.command) === "$(sync)").length <=
+            1,
+          `${view} ${viewItem} has two sync buttons`,
+        );
+      }
+    }
+    assert.strictEqual(icons.get("skillNinja.updateInstruction"), "$(edit)");
+    assert.strictEqual(icons.get("skillNinja.updateRoot"), "$(sync)");
+    assert.strictEqual(icons.get("skillNinja.reinstall"), "$(sync)");
+  });
+
   test("no visible menu command returns silently on its tree item", () => {
     const offenders = [];
     for (const command of byCommand.keys()) {
