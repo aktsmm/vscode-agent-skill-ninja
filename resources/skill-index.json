@@ -1,6 +1,6 @@
 {
-  "version": "1.37.0",
-  "lastUpdated": "2026-12-23",
+  "version": "1.38.0",
+  "lastUpdated": "2026-12-27",
   "retiredSources": [
     {
       "id": "openai-codex"
@@ -4850,16 +4850,6 @@
       "description_ja": ""
     },
     {
-      "name": "ce-compound-refresh",
-      "source": "compound-engineering",
-      "path": "skills/ce-compound-refresh",
-      "invocation": "auto",
-      "argumentHint": "[optional: scope hint — directory, filename, module, or keyword] [mode:non-interactive] ",
-      "categories": [],
-      "description": "Refresh the repo's captured learnings against the current codebase. Use when auditing stale, overlapping, superseded, or drifted learnings; avoid general refactor, debugging, or code review unless the learnings store is explicit.",
-      "description_ja": ""
-    },
-    {
       "name": "ce-debug",
       "source": "compound-engineering",
       "path": "skills/ce-debug",
@@ -4970,16 +4960,6 @@
       "description_ja": ""
     },
     {
-      "name": "ce-promote",
-      "source": "compound-engineering",
-      "path": "skills/ce-promote",
-      "invocation": "explicitOnly",
-      "argumentHint": "[optional: what shipped and/or channels, e.g. 'a tweet thread and a LinkedIn post']",
-      "categories": [],
-      "description": "Draft launch or promotion copy for a shipped feature.",
-      "description_ja": ""
-    },
-    {
       "name": "ce-proof",
       "source": "compound-engineering",
       "path": "skills/ce-proof",
@@ -5084,16 +5064,6 @@
       "argumentHint": "[PR number, branch name, 'current', or --port PORT]",
       "categories": [],
       "description": "Run browser tests for pages affected by the current branch or PR.",
-      "description_ja": ""
-    },
-    {
-      "name": "ce-test-xcode",
-      "source": "compound-engineering",
-      "path": "skills/ce-test-xcode",
-      "invocation": "explicitOnly",
-      "argumentHint": "[scheme name or 'current' to use default]",
-      "categories": [],
-      "description": "Build and test iOS apps on simulator with XcodeBuildMCP.",
       "description_ja": ""
     },
     {

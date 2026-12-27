@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.9.75] - 2026-12-27
+## [0.9.76] - 2026-12-27
 
 ### Fixed
 
@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Clearer Not-Found** - A missing repository now reads "owner/repo was not found or you don't have access" / 見つからないときは「owner/repo が見つからないか、アクセス権がありません」と表示します。
 - **Automatic Retries Are Visible** - A rate-limited source update retries after the reset while VS Code stays open, and failures of automatic retries are reported once a day per cause. Manual updates always report / レート制限で持ち越した更新は、VS Code を開いたままでも解除後に再試行し、自動の再試行の失敗は原因ごとに 1 日 1 回知らせます。手動の操作では毎回知らせます。
 - **Failure Log Line** - Each GitHub failure writes one line with the source, status, kind, whether it was authenticated, and the remaining quota; no tokens / GitHub の失敗ごとに、配布元・状態・分類・認証の有無・残り回数を 1 行で記録します（token は出しません）。
+- **Preset Index 1.38.0** - Removed `ce-compound-refresh`, `ce-promote` and `ce-test-xcode`, which Compound Engineering deleted upstream / 上流で削除された Compound Engineering の 3 件を同梱の一覧から外しました。
 
 ## [0.9.74] - 2026-12-24
 
