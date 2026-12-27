@@ -33,6 +33,7 @@ const {
   classifyGitHubFailure,
   createGitHubResponseError,
   extractSsoAuthorizationUrl,
+  formatGitHubFailureLogLine,
 } = sandbox.exports;
 
 let resolvedToken;
@@ -270,15 +271,27 @@ async function main() {
     }
   });
 
-  await test("keeps the authorization_request out of the stored SSO url", async () => {
+  await test("keeps only the authorization_request of the SSO url", async () => {
     const result = response(403, "SAML enforcement", {
       "x-github-sso":
-        "required; url=https://github.com/enterprises/acme/sso?authorization_request=SECRET",
+        "required; url=https://github.com/enterprises/acme/sso?authorization_request=SECRET&x=1#frag",
     });
 
     assert.strictEqual(
       extractSsoAuthorizationUrl(result),
-      "https://github.com/enterprises/acme/sso",
+      "https://github.com/enterprises/acme/sso?authorization_request=SECRET",
+    );
+  });
+
+  await test("accepts the enterprise SSO url GitHub sends for MicrosoftDocs", async () => {
+    const value = "AZSOLIQ%3D%3D+abc_def-123";
+    assert.strictEqual(
+      extractSsoAuthorizationUrl(
+        response(403, "SAML enforcement", {
+          "x-github-sso": `required; url=https://github.com/enterprises/microsoftopensource/sso?authorization_request=${value}`,
+        }),
+      ),
+      `https://github.com/enterprises/microsoftopensource/sso?authorization_request=${value}`,
     );
   });
 
@@ -307,7 +320,7 @@ async function main() {
     }
   });
 
-  await test("never carries the authorization_request into the error", async () => {
+  await test("keeps the authorization_request in memory only", async () => {
     const failure = createGitHubResponseError(
       response(403, "Resource protected by organization SAML enforcement", {
         "x-github-sso":
@@ -320,17 +333,13 @@ async function main() {
     assert.strictEqual(failure.kind, "sso-required");
     assert.strictEqual(
       failure.ssoAuthorizationUrl,
-      "https://github.com/orgs/acme/sso",
+      "https://github.com/orgs/acme/sso?authorization_request=SECRET",
     );
-    // console.warn は error 本体を出すので、どのフィールドにも残さない
-    for (const value of Object.values(failure)) {
-      if (typeof value === "string") {
-        assert.ok(
-          !value.includes("authorization_request") && !value.includes("SECRET"),
-          `authorization_request must not survive in ${value}`,
-        );
-      }
-    }
+    // console.warn と保存は列挙できるものしか出さない
+    assert.ok(!JSON.stringify(failure).includes("SECRET"));
+    assert.ok(!require("util").inspect(failure).includes("SECRET"));
+    assert.ok(!Object.values(failure).some((v) => String(v).includes("SECRET")));
+    assert.ok(!formatGitHubFailureLogLine("acme", failure).includes("SECRET"));
     assert.ok(!failure.message.includes("github.com"));
   });
 

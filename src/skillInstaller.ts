@@ -35,8 +35,8 @@ import {
   classifyTransportError,
   containsHttpStatus,
   createGitHubResponseError,
-  GitHubResponseError,
   isGitHubResponseError,
+  withGitHubErrorMessage,
   type GitHubFailureKind,
 } from "./githubResponse";
 import {
@@ -426,12 +426,7 @@ async function listGitHubDirectoryInternal(
       `Failed to list directory ${normalizedPath}`,
     );
     if (response.status === 403 && failure.kind === "auth-required") {
-      throw new GitHubResponseError(
-        failure.kind,
-        failure.status,
-        buildGitHub403Message(token),
-        failure.resetAt,
-      );
+      throw withGitHubErrorMessage(failure, buildGitHub403Message(token));
     }
     throw failure;
   }

@@ -311,6 +311,8 @@ async function scenario({
     vscode,
     "./i18n": load("i18n", { vscode }),
     "./bulkRunLock": bulkRunLock,
+    "./githubFetch": { resetGitHubSsoCache: () => {} },
+    "./githubResponse": githubResponse,
     "./skillFolderLock": load("skillFolderLock", {
       "./i18n": {},
       "./pathSafety": {},

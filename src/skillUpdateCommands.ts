@@ -43,6 +43,13 @@ import {
 } from "./skillUpdateRecovery";
 import type { LocalEditState } from "./localEdits";
 import { describeBlockedSkillFolder } from "./skillFolderLock";
+import { resetGitHubSsoCache } from "./githubFetch";
+import {
+  formatGitHubFailureLogLine,
+  isGitHubResponseError,
+  resolveSsoAuthorizationUrl,
+  type GitHubResponseError,
+} from "./githubResponse";
 
 export interface SkillUpdateEntry {
   meta: SkillMeta;
@@ -204,6 +211,10 @@ export function registerSkillUpdateCommands(
     const details: string[] = [];
     const completed: Array<{ name: string; detail: string }> = [];
     const localNotes: string[] = [];
+    const logLines: string[] = [];
+    let ssoFailure:
+      | { name: string; error: GitHubResponseError }
+      | undefined;
     const entryRoots = new WeakMap<SkillUpdateEntry, SkillRoot>();
     const rootAliases = new Map<string, string>();
     const ambiguousRoots = new Set<string>();
@@ -261,7 +272,18 @@ export function registerSkillUpdateCommands(
       stage: "check" | "update" | "refresh",
       error?: unknown,
       reportedKinds?: readonly string[],
+      entry?: SkillUpdateEntry,
     ) => {
+      if (isGitHubResponseError(error)) {
+        const source = entry ? label(entry) : "skill update";
+        logLines.push(formatGitHubFailureLogLine(source, error));
+        if (error.ssoCause?.anonymousLimitReached) {
+          ssoFailure ??= {
+            name: entry ? label(entry) : error.ssoCause.owner,
+            error,
+          };
+        }
+      }
       const kinds = reportedKinds?.length
         ? reportedKinds
         : error instanceof SkillUpdateRecoveryRequiredError
@@ -507,7 +529,7 @@ export function registerSkillUpdateCommands(
       } catch (error) {
         if (!signal.aborted) {
           summary.checkFailed++;
-          recordFailure("check", error);
+          recordFailure("check", error, undefined, entry);
           note(entry, text("rename lookup failed", "名前変更の確認に失敗"));
         }
       }
@@ -1145,7 +1167,12 @@ export function registerSkillUpdateCommands(
                   continue;
                 }
                 summary.checkFailed++;
-                const reason = recordFailure("check", error);
+                const reason = recordFailure(
+                  "check",
+                  error,
+                  undefined,
+                  candidate,
+                );
                 rememberFailure(candidate);
                 note(candidate, messages.updateCheckFailedReason(reason));
               }
@@ -1233,8 +1260,11 @@ export function registerSkillUpdateCommands(
                 summary.checkFailed++;
                 recordFailure("check", error);
                 const reason =
-                  (error as { message?: string } | undefined)?.message ??
-                  String(error);
+                  isGitHubResponseError(error) &&
+                  error.ssoCause?.anonymousLimitReached
+                    ? messages.githubSsoAnonymousReason(error.ssoCause.owner)
+                    : ((error as { message?: string } | undefined)?.message ??
+                      String(error));
                 defer(planned, reason);
                 void vscode.window.showWarningMessage(reason);
                 return;
@@ -1513,7 +1543,12 @@ export function registerSkillUpdateCommands(
                     !(error instanceof SkillUpdateConflictError)
                   ) {
                     summary.updateFailed++;
-                    const kinds = recordFailure("update", error);
+                    const kinds = recordFailure(
+                      "update",
+                      error,
+                      undefined,
+                      entry,
+                    );
                     note(
                       entry,
                       messages.updateItemFailed(failureReason(error, kinds)),
@@ -1533,7 +1568,7 @@ export function registerSkillUpdateCommands(
                   continue;
                 }
                 summary.updateFailed++;
-                const kinds = recordFailure("update", error);
+                const kinds = recordFailure("update", error, undefined, entry);
                 note(
                   entry,
                   messages.updateItemFailed(failureReason(error, kinds)),
@@ -1608,7 +1643,10 @@ export function registerSkillUpdateCommands(
       ...(details.length ? [details[0]] : []),
     ].join(" ");
     const hasDetails =
-      completed.length > 0 || details.length > 0 || localNotes.length > 0;
+      completed.length > 0 ||
+      details.length > 0 ||
+      localNotes.length > 0 ||
+      logLines.length > 0;
     const showDetails = text("Show details", "詳細を表示");
     if (hasDetails) {
       if (!detailsChannel) {
@@ -1623,6 +1661,7 @@ export function registerSkillUpdateCommands(
         ...details,
         ...localNotes,
         ...rootMappings.values(),
+        ...logLines,
       ]) {
         detailsChannel.appendLine(detail);
       }
@@ -1787,7 +1826,53 @@ export function registerSkillUpdateCommands(
       "Install renamed skill",
       "名前が変わったスキルを導入",
     );
-    if (failures.size || summary.repairNeeded || missingUpstream) {
+    if (ssoFailure) {
+      // SSO で匿名の上限に当たった場合は、原因と次の操作を示す
+      const { name, error } = ssoFailure;
+      const authorize = messages.actionOpenGitHubSso();
+      const retryNow = messages.actionRetryNow();
+      const reviewRecovery = messages.recoveryReviewAction();
+      const ssoUrl = resolveSsoAuthorizationUrl(error);
+      void vscode.window
+        .showWarningMessage(
+          `${messages.githubSsoLimitNotice(name, error.ssoCause!.owner)} ${messages.githubUpdateManually()}`,
+          ...(ssoUrl ? [authorize] : []),
+          retryNow,
+          showDetails,
+          ...(recoveryNeeded ? [reviewRecovery] : []),
+          ...(renameOffers.length ? [installAction] : []),
+        )
+        .then(
+          async (choice) => {
+            if (choice === authorize) {
+              const url = resolveSsoAuthorizationUrl(error);
+              if (url) {
+                // Uri を経由すると query の = が %3D になるので、文字列のまま渡す
+                await vscode.env.openExternal(url as unknown as vscode.Uri);
+                resetGitHubSsoCache();
+              }
+            }
+            if (choice === retryNow) {
+              resetGitHubSsoCache();
+              // 失敗した段階（名前変更の確認など）ごと、同じ対象範囲でやり直す
+              return run(all, item, undefined, upgradeWorkspaceUri);
+            }
+            if (choice === showDetails) {
+              openDetails();
+            }
+            if (choice === reviewRecovery && recoveryNeeded) {
+              return vscode.commands.executeCommand(
+                "skillNinja.reviewInterruptedUpdates",
+              );
+            }
+            if (choice === installAction) {
+              return installRenamed();
+            }
+          },
+          () => undefined,
+        )
+        .then(undefined, () => undefined);
+    } else if (failures.size || summary.repairNeeded || missingUpstream) {
       const report = messages.actionReportBug();
       const reviewRecovery = messages.recoveryReviewAction();
       const diagnostics = `Skill update failures\n${[...failures]

@@ -35,11 +35,13 @@ export function isSourceUnreachableError(error: unknown): boolean {
 export function describeSourceUnreachable(error: unknown): string {
   const kind = isGitHubResponseError(error) ? error.kind : "transport";
   let reason =
-    kind === "rate-limit"
-      ? messages.githubRateLimitReason()
-      : kind === "server-error"
-        ? messages.githubServerErrorReason()
-        : messages.githubUnreachableReason();
+    isGitHubResponseError(error) && error.ssoCause?.anonymousLimitReached
+      ? messages.githubSsoAnonymousReason(error.ssoCause.owner)
+      : kind === "rate-limit"
+        ? messages.githubRateLimitReason()
+        : kind === "server-error"
+          ? messages.githubServerErrorReason()
+          : messages.githubUnreachableReason();
   if (isGitHubResponseError(error) && error.resetAt) {
     reason += `。${messages.githubRateLimitResetAt(
       formatSourceIndexResetAt(error.resetAt, vscode.env.language),

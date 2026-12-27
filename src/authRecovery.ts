@@ -8,6 +8,7 @@ import {
   GitHubResponseError,
   isGitHubResponseError,
   looksLikeGitHubAuthMessage,
+  resolveSsoAuthorizationUrl,
 } from "./githubResponse";
 
 export interface AuthRecoveryMessages {
@@ -114,7 +115,7 @@ export function createAuthRecovery(seams: AuthRecoverySeams): AuthRecovery {
       return false;
     }
 
-    const ssoUrl = error.ssoAuthorizationUrl;
+    const ssoUrl = resolveSsoAuthorizationUrl(error);
     if (!ssoUrl) {
       await runAuthHelp(onRecovered);
       return true;
@@ -128,7 +129,8 @@ export function createAuthRecovery(seams: AuthRecoverySeams): AuthRecovery {
       authAction,
     );
     if (action === ssoAction) {
-      await seams.openExternal(ssoUrl);
+      // 期限は押した時点で確かめる
+      await seams.openExternal(resolveSsoAuthorizationUrl(error) ?? ssoUrl);
       seams.resetGitHubSsoCache();
     } else if (action === authAction) {
       await runAuthHelp(onRecovered);

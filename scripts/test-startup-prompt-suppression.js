@@ -109,6 +109,10 @@ const REVIEWED_STARTUP_DIALOGS = {
     mechanical: true,
     why: "per-target id remembered in workspaceState for the workspace target and globalState for the machine-wide ones, persisted once the notification resolves, with an in-process set preventing re-entry meanwhile",
   },
+  notifyRateLimitDeferred: {
+    mechanical: false,
+    why: "automatic calls pass shouldShowFailureNotice, which keeps a globalState day key per cause (once a day); only a manual retry shows it again",
+  },
 };
 
 /** 恒久的に止められることを示す手段。どれか 1 つは必要。 */

@@ -8,17 +8,116 @@ export type GitHubFailureKind =
   | "transport"
   | "other";
 
+/** SSO で資格情報を拒否され、匿名で取りに行ったことの補足。kind は変えない */
+export interface GitHubSsoCause {
+  owner: string;
+  /** 匿名の上限にも達した（この補足付きの失敗は通知で SSO を案内する） */
+  anonymousLimitReached: boolean;
+  /** 匿名枠の reset 時刻 */
+  resetAt?: string;
+}
+
+/** ログ 1 行に出す要求の状況。秘密は含めない */
+export interface GitHubRequestInfo {
+  repository?: string;
+  authenticated?: boolean;
+  remaining?: string;
+  limit?: string;
+  reset?: string;
+}
+
+export interface GitHubErrorDetails {
+  ssoCause?: GitHubSsoCause;
+  ssoExpiresAt?: number;
+  request?: GitHubRequestInfo;
+}
+
 export class GitHubResponseError extends Error {
+  /** 認可先は短命の capability なので、列挙・直列化・ログに出ない形で持つ */
+  declare readonly ssoAuthorizationUrl?: string;
+  declare readonly ssoExpiresAt?: number;
+  readonly ssoCause?: GitHubSsoCause;
+  readonly request?: GitHubRequestInfo;
+
   constructor(
     public readonly kind: GitHubFailureKind,
     public readonly status: number,
     message: string,
     public readonly resetAt?: string,
-    public readonly ssoAuthorizationUrl?: string,
+    ssoAuthorizationUrl?: string,
+    details?: GitHubErrorDetails,
   ) {
     super(message);
     this.name = "GitHubResponseError";
+    this.ssoCause = details?.ssoCause;
+    this.request = details?.request;
+    Object.defineProperty(this, "ssoAuthorizationUrl", {
+      value: ssoAuthorizationUrl,
+      enumerable: false,
+    });
+    Object.defineProperty(this, "ssoExpiresAt", {
+      // 最初の拒否からの期限。後で作る失敗で延ばさない
+      value: ssoAuthorizationUrl
+        ? (details?.ssoExpiresAt ?? Date.now() + SSO_AUTHORIZATION_URL_TTL_MS)
+        : undefined,
+      enumerable: false,
+    });
   }
+}
+
+/** 認可 URL の有効期限（GitHub の案内は 1 時間） */
+export const SSO_AUTHORIZATION_URL_TTL_MS = 60 * 60 * 1000;
+
+/** 期限が切れた認可 URL は、認可対象を含まない組織の SSO ページへ落とす */
+export function resolveSsoAuthorizationUrl(
+  error: Pick<GitHubResponseError, "ssoAuthorizationUrl" | "ssoExpiresAt">,
+  now: number = Date.now(),
+): string | undefined {
+  const url = error.ssoAuthorizationUrl;
+  if (!url) {
+    return undefined;
+  }
+  return now < (error.ssoExpiresAt ?? 0) ? url : url.split("?")[0];
+}
+
+/** fetch 層が応答に付ける補足。createGitHubResponseError が読み取る */
+export interface GitHubResponseAnnotation {
+  repository?: string;
+  authenticated?: boolean;
+  ssoCause?: GitHubSsoCause;
+  ssoAuthorizationUrl?: string;
+  ssoExpiresAt?: number;
+}
+
+const responseAnnotations = new WeakMap<object, GitHubResponseAnnotation>();
+
+export function annotateGitHubResponse(
+  response: object,
+  annotation: GitHubResponseAnnotation,
+): void {
+  responseAnnotations.set(response, {
+    ...responseAnnotations.get(response),
+    ...annotation,
+  });
+}
+
+/** 文言だけを差し替える。分類、SSO の補足、要求の状況は引き継ぐ */
+export function withGitHubErrorMessage(
+  error: GitHubResponseError,
+  message: string,
+): GitHubResponseError {
+  return new GitHubResponseError(
+    error.kind,
+    error.status,
+    message,
+    error.resetAt,
+    error.ssoAuthorizationUrl,
+    {
+      ssoCause: error.ssoCause,
+      ssoExpiresAt: error.ssoExpiresAt,
+      request: error.request,
+    },
+  );
 }
 
 export function isGitHubResponseError(
@@ -161,9 +260,12 @@ export function classifyTransportError(
   return undefined;
 }
 
+const AUTHORIZATION_REQUEST_PATTERN = /^[A-Za-z0-9._~+=%-]{1,4096}$/;
+
 /**
  * `X-GitHub-SSO: required; url=...` から SSO 認可先を取る。
- * `authorization_request` は短命の capability なので保持せず、query を落とす。
+ * `authorization_request` は認可を拒否された資格情報に結び付ける値なので残すが、
+ * それ以外の query は捨てる。呼び出し側はメモリにだけ持ち、ログや保存はしない。
  */
 export function extractSsoAuthorizationUrl(
   response: Pick<Response, "headers">,
@@ -191,10 +293,18 @@ export function extractSsoAuthorizationUrl(
     return undefined;
   }
 
-  return `https://github.com${parsed.pathname}`;
+  const result = `https://github.com${parsed.pathname}`;
+  // 符号化を解くと + が空白になるので、値はそのまま引き継ぐ
+  const authorizationRequest = /[?&]authorization_request=([^&#]*)/.exec(
+    parsed.search,
+  )?.[1];
+  return authorizationRequest &&
+    AUTHORIZATION_REQUEST_PATTERN.test(authorizationRequest)
+    ? `${result}?authorization_request=${authorizationRequest}`
+    : result;
 }
 
-function getRateLimitResetAt(
+export function getRateLimitResetAt(
   response: Pick<Response, "headers">,
 ): string | undefined {
   const headers = response.headers;
@@ -233,11 +343,69 @@ export function createGitHubResponseError(
                 ? `GitHub API returned a server error (${response.status})`
                 : `GitHub API request failed (${response.status})`;
 
+  const annotation = responseAnnotations.get(response);
+  // SSO の補足は、匿名の上限に当たった失敗（と、拒否された本人の失敗）だけに付ける
+  const ssoCause =
+    kind === "rate-limit" || kind === "sso-required"
+      ? annotation?.ssoCause
+      : undefined;
+  const readHeader = (name: string): string | undefined =>
+    typeof response.headers?.get === "function"
+      ? response.headers.get(name) || undefined
+      : undefined;
+
   return new GitHubResponseError(
     kind,
     response.status,
     `${context}: ${detail}`,
     resetAt,
-    kind === "sso-required" ? extractSsoAuthorizationUrl(response) : undefined,
+    ssoCause
+      ? annotation?.ssoAuthorizationUrl
+      : kind === "sso-required"
+        ? extractSsoAuthorizationUrl(response)
+        : undefined,
+    {
+      ssoCause,
+      ssoExpiresAt: ssoCause ? annotation?.ssoExpiresAt : undefined,
+      request: {
+        repository: annotation?.repository,
+        authenticated: annotation?.authenticated,
+        remaining: readHeader("x-ratelimit-remaining"),
+        limit: readHeader("x-ratelimit-limit"),
+        reset: getRateLimitResetAt(response),
+      },
+    },
   );
+}
+
+/** 失敗 1 件をログ 1 行にする。token や認可 URL は持たないので出ない */
+export function formatGitHubFailureLogLine(
+  source: string,
+  error: unknown,
+): string {
+  const clean = (value: string) =>
+    value.replace(/[\p{Cc}\s]+/gu, " ").slice(0, 200);
+  if (!isGitHubResponseError(error)) {
+    const kind = (error as { kind?: unknown })?.kind;
+    const name = (error as { name?: unknown })?.name;
+    return `[GitHub] source=${clean(source)} kind=${clean(
+      String(typeof kind === "string" ? kind : (name ?? "error")),
+    )}`;
+  }
+  const request = error.request;
+  const auth =
+    request?.authenticated === undefined
+      ? "unknown"
+      : request.authenticated
+        ? "authenticated"
+        : "anonymous";
+  return [
+    `[GitHub] source=${clean(source)}`,
+    `status=${error.status}`,
+    `kind=${error.kind}`,
+    `auth=${auth}`,
+    `remaining=${request?.remaining ?? "?"}/${request?.limit ?? "?"}`,
+    `reset=${request?.reset ?? "?"}`,
+    ...(error.ssoCause ? [`sso=${clean(error.ssoCause.owner)}`] : []),
+  ].join(" ");
 }

@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.75] - 2026-12-27
+
+### Fixed
+
+- **SSO Cause Is No Longer Lost Behind A Rate Limit** - When an organization rejects your credential for SSO and the anonymous fallback (60 requests/hour) runs out, the message now names the organization, says the repository is not necessarily gone, and offers **Authorize SSO**, **Retry now** and **Show details** / 組織の SSO が未許可で認証なしに切り替わり、上限（60回/時）に達したときは、組織名と「リポジトリが削除されたとは限らない」ことを示し、「SSO を認可」「今すぐ再試行」「詳細を表示」を出します。
+- **Authorize SSO Opens The Pending Authorization** - The button keeps GitHub's one-time authorization link for up to an hour, in memory only; it is never saved or logged / 認可ボタンは GitHub の認可用の情報を保持して開きます（最長 1 時間、メモリ内だけ。保存もログ出力もしません）。
+- **Clearer Not-Found** - A missing repository now reads "owner/repo was not found or you don't have access" / 見つからないときは「owner/repo が見つからないか、アクセス権がありません」と表示します。
+- **Automatic Retries Are Visible** - A rate-limited source update retries after the reset while VS Code stays open, and failures of automatic retries are reported once a day per cause. Manual updates always report / レート制限で持ち越した更新は、VS Code を開いたままでも解除後に再試行し、自動の再試行の失敗は原因ごとに 1 日 1 回知らせます。手動の操作では毎回知らせます。
+- **Failure Log Line** - Each GitHub failure writes one line with the source, status, kind, whether it was authenticated, and the remaining quota; no tokens / GitHub の失敗ごとに、配布元・状態・分類・認証の有無・残り回数を 1 行で記録します（token は出しません）。
+
 ## [0.9.74] - 2026-12-24
 
 ### Added

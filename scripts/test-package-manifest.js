@@ -1490,7 +1490,7 @@ test("GitHub auth recovery exposes token reset and token source diagnostics", ()
   // SSO を認可しに行った直後は、ブロック判定を持ち越さない
   assert.match(
     extensionSource,
-    /openExternal\(vscode\.Uri\.parse\(ssoUrl\)\);[\s\S]*?resetGitHubSsoCache\(\);/,
+    /openExternal\(ssoUrl as unknown as vscode\.Uri\);[\s\S]*?resetGitHubSsoCache\(\);/,
   );
   // 手動更新と source 追加の失敗にも、文字列一致ではなく分類で導線を出す
   const recoveryCallSites = extensionSource.match(

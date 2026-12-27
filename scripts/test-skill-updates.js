@@ -438,7 +438,13 @@ async function main() {
       (error) => {
         assert.equal(error.kind, kind);
         assert.equal(error.message, "Unable to resolve skill source revision.");
-        assert.equal(error.ssoAuthorizationUrl, undefined);
+        // 認可先は query を落とし、列挙されない形でだけ引き継ぐ
+        assert.equal(
+          error.ssoAuthorizationUrl,
+          kind === "sso-required"
+            ? "https://github.com/orgs/private-name/sso"
+            : undefined,
+        );
         assert.equal(error.resetAt, undefined);
         assert.ok(
           !/private|ghp_|test-token/.test(JSON.stringify(error) + error.stack),

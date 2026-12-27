@@ -2,7 +2,11 @@ import { createHash } from "crypto";
 import { resolveGitHubTokenAfterFailure } from "./githubAuth";
 import { recordGitHubResponse } from "./githubUsage";
 import {
+  annotateGitHubResponse,
   classifyGitHubFailure,
+  extractSsoAuthorizationUrl,
+  getRateLimitResetAt,
+  SSO_AUTHORIZATION_URL_TTL_MS,
   type GitHubFailureKind,
 } from "./githubResponse";
 
@@ -283,6 +287,37 @@ export function resetGitHubSsoCache(): void {
   ssoBlockedOwnerTokens.clear();
 }
 
+/**
+ * SSO で拒否した事実は、後の匿名リクエストの失敗にも補足として付ける。
+ * run ごとの再検証（上の reset）では消さず、資格情報の変更、期限、
+ * 同じ token の認証成功で消す。
+ */
+const ssoCauses = new Map<
+  string,
+  { tokenHash: string; expiresAt: number; authorizationUrl?: string }
+>();
+
+export function resetGitHubSsoCauses(): void {
+  ssoCauses.clear();
+}
+
+/** owner/repo。owner を持たない endpoint は undefined */
+function getGitHubRepository(url: string): string | undefined {
+  try {
+    const parsed = new URL(url);
+    const segments = parsed.pathname.split("/").filter(Boolean);
+    if (parsed.host === "raw.githubusercontent.com" && segments[1]) {
+      return `${segments[0]}/${segments[1]}`;
+    }
+    if (parsed.host === "api.github.com" && segments[0] === "repos") {
+      return segments[2] ? `${segments[1]}/${segments[2]}` : undefined;
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
 /** owner を持たない endpoint（search など）は undefined を返し、キャッシュ対象外にする。 */
 function getGitHubOwner(url: string): string | undefined {
   try {
@@ -434,7 +469,65 @@ async function requestWithAuthFallback(
   },
   init?: RequestInit,
 ): Promise<Response> {
+  const repository = getGitHubRepository(url);
+  const owner = getGitHubOwner(url);
+  const isApi = url.startsWith("https://api.github.com/");
+  const tokenHash = options.token
+    ? hashGitHubToken(options.token)
+    : undefined;
+  let rejectedResponse: Response | undefined;
+  let anonymousLimited: Response | undefined;
   const request = options.request ?? fetchGitHubWithTimeout;
+  const send = async (
+    requestUrl: string,
+    requestInit?: RequestInit,
+  ): Promise<Response> => {
+    const response = await request(requestUrl, requestInit);
+    const headers = requestInit?.headers as Record<string, string> | undefined;
+    const authenticated = Boolean(headers?.Authorization);
+    annotateGitHubResponse(response, { repository, authenticated });
+    if (!authenticated && (await readFailureKind(response)) === "rate-limit") {
+      anonymousLimited = response;
+    }
+    // 同じ資格情報が通ったら、認可されたとみなす
+    if (
+      authenticated &&
+      response.ok &&
+      owner &&
+      headers?.Authorization === `token ${options.token}`
+    ) {
+      ssoCauses.delete(owner);
+    }
+    return response;
+  };
+  /** 匿名の上限に当たった結果だけに、同じ owner と token の SSO 補足を付ける */
+  const withSsoCause = (result: Response): Response => {
+    const cause = owner ? ssoCauses.get(owner) : undefined;
+    if (owner && cause && cause.expiresAt <= Date.now()) {
+      ssoCauses.delete(owner);
+    }
+    if (
+      isApi &&
+      owner &&
+      cause &&
+      anonymousLimited &&
+      cause.tokenHash === tokenHash &&
+      cause.expiresAt > Date.now() &&
+      (result === anonymousLimited || result === rejectedResponse)
+    ) {
+      annotateGitHubResponse(result, {
+        ssoCause: {
+          // 表示は利用者が見る大文字小文字のまま
+          owner: repository?.split("/")[0] ?? owner,
+          anonymousLimitReached: true,
+          resetAt: getRateLimitResetAt(anonymousLimited),
+        },
+        ssoAuthorizationUrl: cause.authorizationUrl,
+        ssoExpiresAt: cause.expiresAt,
+      });
+    }
+    return result;
+  };
   const headers = createGitHubHeaders(
     url,
     options.accept,
@@ -468,6 +561,28 @@ async function requestWithAuthFallback(
     ) {
       rememberSsoBlockedToken(url, sentToken);
     }
+    // classic PAT の拒否は SSO の補足に混ぜない
+    if (
+      kind === "classic-pat-forbidden" &&
+      owner &&
+      sentToken &&
+      sentToken === options.token
+    ) {
+      ssoCauses.delete(owner);
+    }
+    if (
+      kind === "sso-required" &&
+      owner &&
+      sentToken &&
+      sentToken === options.token
+    ) {
+      rejectedResponse = candidate;
+      ssoCauses.set(owner, {
+        tokenHash: hashGitHubToken(sentToken),
+        expiresAt: Date.now() + SSO_AUTHORIZATION_URL_TTL_MS,
+        authorizationUrl: extractSsoAuthorizationUrl(candidate),
+      });
+    }
 
     lastAuthFailureRank = getAuthFailureRank(kind);
     if (lastAuthFailureRank < rootAuthFailureRank) {
@@ -491,7 +606,7 @@ async function requestWithAuthFallback(
   };
 
   assertNotCancelled();
-  let response = await request(url, {
+  let response = await send(url, {
     headers,
     method: options.method,
     signal,
@@ -503,7 +618,7 @@ async function requestWithAuthFallback(
 
   let limited = await stopAtRateLimit(response);
   if (limited) {
-    return limited;
+    return withSsoCause(limited);
   }
 
   if (
@@ -514,7 +629,7 @@ async function requestWithAuthFallback(
     !isSsoBlockedToken(url, options.token!)
   ) {
     assertNotCancelled();
-    response = await request(url, {
+    response = await send(url, {
       headers: {
         ...headers,
         Authorization: `token ${options.token}`,
@@ -526,13 +641,13 @@ async function requestWithAuthFallback(
     await observeAuthFailure(response, options.token);
     limited = await stopAtRateLimit(response);
     if (limited) {
-      return limited;
+      return withSsoCause(limited);
     }
   }
 
   if (isAuthFailureStatus(response.status) && Boolean(headers.Authorization)) {
     assertNotCancelled();
-    response = await request(url, {
+    response = await send(url, {
       headers: {
         Accept: options.accept,
         "User-Agent": GITHUB_USER_AGENT,
@@ -544,7 +659,7 @@ async function requestWithAuthFallback(
     await observeAuthFailure(response);
     limited = await stopAtRateLimit(response);
     if (limited) {
-      return limited;
+      return withSsoCause(limited);
     }
   }
 
@@ -586,7 +701,7 @@ async function requestWithAuthFallback(
         continue;
       }
 
-      response = await request(url, {
+      response = await send(url, {
         headers: fallbackHeaders,
         method: options.method,
         signal,
@@ -595,7 +710,7 @@ async function requestWithAuthFallback(
       await observeAuthFailure(response, fallback.token);
       limited = await stopAtRateLimit(response);
       if (limited) {
-        return limited;
+        return withSsoCause(limited);
       }
     }
   }
@@ -606,8 +721,8 @@ async function requestWithAuthFallback(
     rootAuthFailure &&
     rootAuthFailureRank < lastAuthFailureRank
   ) {
-    return rootAuthFailure;
+    return withSsoCause(rootAuthFailure);
   }
 
-  return response;
+  return withSsoCause(response);
 }

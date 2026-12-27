@@ -35,13 +35,16 @@ import {
 } from "./constants";
 import {
   createGitHubResponseError,
+  formatGitHubFailureLogLine,
   isGitHubResponseError,
+  type GitHubResponseError,
 } from "./githubResponse";
 import {
   fetchGitHubWithOptionalAuthRetry,
   fetchGitHubWithRetry,
   fetchGitHubWithTimeout,
   resetGitHubSsoCache,
+  resetGitHubSsoCauses,
   GITHUB_REQUEST_TIMEOUT_MS,
 } from "./githubFetch";
 import {
@@ -491,6 +494,7 @@ interface ResolvedRepository {
   repo: string;
   defaultBranch?: string;
   repoId?: number;
+  lookupError?: GitHubResponseError;
 }
 
 const repositoryResolutionCache = new Map<string, ResolvedRepository>();
@@ -522,12 +526,28 @@ async function resolveRepository(
       `https://api.github.com/repos/${owner}/${repo}`,
       token,
     );
-  } catch {
+  } catch (error) {
+    console.warn(
+      formatGitHubFailureLogLine(`${owner}/${repo} (metadata)`, error),
+    );
     return fallback;
   }
 
   if (!response.ok) {
-    return fallback;
+    // 走査が「見つからない」になった時は、こちらの原因を返す
+    const bodyText = await response
+      .clone()
+      .text()
+      .catch(() => "");
+    const lookupError = createGitHubResponseError(
+      response,
+      bodyText,
+      `GitHub repository lookup failed for ${owner}/${repo}`,
+    );
+    console.warn(
+      formatGitHubFailureLogLine(`${owner}/${repo} (metadata)`, lookupError),
+    );
+    return { ...fallback, lookupError };
   }
 
   const info = (await response.json().catch(() => undefined)) as
@@ -617,6 +637,25 @@ export async function scanRepositoryForSkills(
   // リポジトリのツリーを取得
   const treeUrl = `https://api.github.com/repos/${owner}/${repoName}/git/trees/${encodeGitRef(branch)}?recursive=1`;
   const response = await githubFetch(treeUrl, token);
+  const notFound = (): Error => {
+    // リポジトリ情報の取得が認証で拒否されていたら、そちらが原因。
+    // 上限は木の要求が届いたので原因ではなく、一括の中断にも使わない
+    const lookup = resolved.lookupError;
+    if (
+      lookup &&
+      [
+        "sso-required",
+        "classic-pat-forbidden",
+        "auth-required",
+      ].includes(lookup.kind)
+    ) {
+      return lookup;
+    }
+    return new SourceScanError(
+      "not-found",
+      `${messages.sourceIndexFailureNotFound(`${owner}/${repoName}`)} (branch: ${branch}).${getPrivateRepositoryAuthHint(token)}`,
+    );
+  };
 
   if (!response.ok) {
     if (response.status === 404 && !preferredBranch) {
@@ -652,16 +691,10 @@ export async function scanRepositoryForSkills(
           `GitHub tree request failed for ${owner}/${repoName}`,
         );
       }
-      throw new SourceScanError(
-        "not-found",
-        `Repository or branch not found: ${owner}/${repoName} (branch: ${branch}).${getPrivateRepositoryAuthHint(token)}`,
-      );
+      throw notFound();
     }
     if (response.status === 404) {
-      throw new SourceScanError(
-        "not-found",
-        `Repository or branch not found: ${owner}/${repoName} (branch: ${branch}).${getPrivateRepositoryAuthHint(token)}`,
-      );
+      throw notFound();
     }
     const bodyText = await response
       .clone()
@@ -1701,6 +1734,8 @@ export async function updateIndexFromSources(
     /** true になったら残りを走査せず、何も保存しない */
     isCancelled?: () => boolean;
     onSourceFailures?: (names: string[], firstError: unknown) => void;
+    /** 失敗ごと。ログと SSO の案内に使う */
+    onSourceError?: (source: Source, error: unknown) => void;
   } = {},
 ): Promise<SkillIndex> {
   // 別経路で SSO を認可されても回復できるよう、run ごとに再検証する
@@ -1726,6 +1761,7 @@ export async function updateIndexFromSources(
   const foreignScannerSourceIds: string[] = [];
   const totalSources = currentIndex.sources.length;
   let rateLimitedSourceId: string | undefined;
+  let rateLimitedForSso = false;
   let unscannedSourceCount = 0;
   let firstFailure: unknown;
   const failedSourceNames: string[] = [];
@@ -1829,6 +1865,7 @@ export async function updateIndexFromSources(
     } catch (error) {
       console.warn(`Failed to update source ${source.id}:`, error);
       firstFailure ??= error;
+      options.onSourceError?.(source, error);
       // 更新に失敗したソースの既存スキルとBundlesは保持
       updatedSkills.push(...existingSkillsForSource);
       updatedBundles.push(...existingBundlesForSource);
@@ -1837,6 +1874,7 @@ export async function updateIndexFromSources(
       // 無駄なリクエストを積むだけなので、未走査分は既存データのまま残す
       if (isGitHubResponseError(error) && error.kind === "rate-limit") {
         rateLimitedSourceId = source.id;
+        rateLimitedForSso = Boolean(error.ssoCause?.anonymousLimitReached);
         const remainingSources = currentIndex.sources.slice(
           currentIndex.sources.indexOf(source) + 1,
         );
@@ -1931,7 +1969,7 @@ export async function updateIndexFromSources(
     options.onSourceFailures?.(failedSourceNames, firstFailure ?? skipReason);
   }
 
-  if (rateLimitedSourceId) {
+  if (rateLimitedSourceId && !(rateLimitedForSso && options.onSourceError)) {
     vscode.window.showWarningMessage(
       messages.sourceIndexRateLimitStopped(
         rateLimitedSourceId,
@@ -2757,6 +2795,7 @@ async function switchGhCliAccountWithFeedback(
 
   // 資格情報が変わったので、前のトークンで付いた SSO ブロック判定を捨てる
   resetGitHubSsoCache();
+  resetGitHubSsoCauses();
   vscode.window.showInformationMessage(
     messages.ghSwitchAccountSucceeded(login),
   );

@@ -5,8 +5,8 @@ import {
 import {
   classifyTransportError,
   createGitHubResponseError,
-  GitHubResponseError,
   isGitHubResponseError,
+  withGitHubErrorMessage,
 } from "./githubResponse";
 import type { GitHubDirectoryEntry } from "./githubDirectoryTraversal";
 
@@ -422,9 +422,8 @@ export function createSkillRevisionResolver(
         throw error;
       }
       if (isGitHubResponseError(error)) {
-        throw new GitHubResponseError(
-          error.kind,
-          error.status,
+        throw withGitHubErrorMessage(
+          error,
           "Unable to resolve skill source revision.",
         );
       }

@@ -52,6 +52,7 @@ const jaMessages = {
   sourceIndexRateLimitResumeNotReady:
     "まだレート制限の解除時刻前です。{0} 以降に再開してください",
   actionResumeNow: "今すぐ再開",
+  actionRetryNow: "今すぐ再試行",
   sourceIndexEmptyScanKept:
     "取得結果が 0 件だったため更新を中止し、既存の {0} スキルを保持しました",
   sourceIndexForeignScannerKept:
@@ -73,7 +74,7 @@ const jaMessages = {
   githubAuthRequiredReason: "GitHub の認証またはリポジトリ権限が必要です",
   actionShowDetails: "詳細を表示",
   actionConfigureGitHubAuth: "GitHub 認証を設定",
-  actionOpenGitHubSso: "SSO セッションを開く",
+  actionOpenGitHubSso: "SSO を認可",
   actionClearStoredGitHubToken:
     "保存・設定済み GitHub トークンをクリア",
   actionUpdateNow: "今すぐ更新",
@@ -104,8 +105,13 @@ const jaMessages = {
     "「{0}」を自動更新の対象から外しました。ソースを手動で更新して成功すると再開します。",
   sourceIndexFailureEmptyScan:
     "取得結果が 0 件でした（リポジトリの構造変更の可能性）",
-  sourceIndexFailureNotFound:
-    "リポジトリまたはブランチにアクセスできません（削除・private 化・ブランチ変更・認証不足の可能性）",
+  sourceIndexFailureNotFound: "{0} が見つからないか、アクセス権がありません",
+  githubSsoLimitNotice:
+    "{0} を更新できませんでした。リポジトリが削除されたとは判定していません。{1} の SSO が未許可のため認証なしで取得し、上限（60回/時）に達しました。",
+  githubSsoAnonymousReason:
+    "{0} の SSO が未許可のため認証なしで取得し、上限（60回/時）に達しました",
+  githubRetriesAfter: "{0} 以降に再試行します。",
+  githubUpdateManually: "手動で更新してください。",
   sourceIndexFailureIdentityChanged:
     "URL の参照先が別のリポジトリに変わっています",
   chatFollowupSearchSkills: "スキルを検索",
@@ -602,6 +608,7 @@ const enMessages: MessageDictionary = {
   sourceIndexRateLimitResumeNotReady:
     "The rate limit has not reset yet. Resume after {0}",
   actionResumeNow: "Resume now",
+  actionRetryNow: "Retry now",
   sourceIndexEmptyScanKept:
     "The scan returned 0 skills, so the update was cancelled and the existing {0} skill(s) were kept",
   sourceIndexForeignScannerKept:
@@ -622,9 +629,9 @@ const enMessages: MessageDictionary = {
     "GitHub organization policy rejected the classic PAT",
   githubAuthRequiredReason:
     "GitHub authentication or repository permission is required",
-  actionShowDetails: "Show Details",
+  actionShowDetails: "Show details",
   actionConfigureGitHubAuth: "Configure GitHub Authentication",
-  actionOpenGitHubSso: "Open SSO Session",
+  actionOpenGitHubSso: "Authorize SSO",
   actionClearStoredGitHubToken:
     "Clear Stored and Configured GitHub Token",
   actionUpdateNow: "Update Now",
@@ -654,8 +661,13 @@ const enMessages: MessageDictionary = {
     '"{0}" was removed from automatic updates. A successful manual update of the source resumes them.',
   sourceIndexFailureEmptyScan:
     "The scan returned 0 skills (the repository layout may have changed)",
-  sourceIndexFailureNotFound:
-    "The repository or branch is not accessible (it may have been deleted, made private, had its branch changed, or needs authentication)",
+  sourceIndexFailureNotFound: "{0} was not found or you don't have access",
+  githubSsoLimitNotice:
+    "Couldn't update {0}. This does not mean the repository is gone. {1} rejected your credential (SSO not authorized), and the anonymous limit (60/hour) is used up.",
+  githubSsoAnonymousReason:
+    "{0} rejected your credential (SSO not authorized), and the anonymous limit (60/hour) is used up",
+  githubRetriesAfter: "It retries after {0}.",
+  githubUpdateManually: "Update manually.",
   sourceIndexFailureIdentityChanged:
     "The URL now resolves to a different repository",
   chatFollowupSearchSkills: "Search Skills",
@@ -1222,6 +1234,7 @@ export const messages = {
   sourceIndexRateLimitResumeNotReady: (resetAt: string) =>
     localize("sourceIndexRateLimitResumeNotReady", resetAt),
   actionResumeNow: () => localize("actionResumeNow"),
+  actionRetryNow: () => localize("actionRetryNow"),
   sourceIndexEmptyScanKept: (count: number) =>
     localize("sourceIndexEmptyScanKept", count),
   sourceIndexForeignScannerKept: (scanner: string) =>
@@ -1280,7 +1293,14 @@ export const messages = {
   sourceIndexSourceSkipped: (name: string) =>
     localize("sourceIndexSourceSkipped", name),
   sourceIndexFailureEmptyScan: () => localize("sourceIndexFailureEmptyScan"),
-  sourceIndexFailureNotFound: () => localize("sourceIndexFailureNotFound"),
+  sourceIndexFailureNotFound: (repository: string) =>
+    localize("sourceIndexFailureNotFound", repository),
+  githubSsoLimitNotice: (name: string, owner: string) =>
+    localize("githubSsoLimitNotice", name, owner),
+  githubSsoAnonymousReason: (owner: string) =>
+    localize("githubSsoAnonymousReason", owner),
+  githubRetriesAfter: (time: string) => localize("githubRetriesAfter", time),
+  githubUpdateManually: () => localize("githubUpdateManually"),
   sourceIndexFailureIdentityChanged: () =>
     localize("sourceIndexFailureIdentityChanged"),
   chatFollowupSearchSkills: () => localize("chatFollowupSearchSkills"),
