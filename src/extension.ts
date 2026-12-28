@@ -261,7 +261,6 @@ import {
   getDueSourceIds,
   getNextRetryTime,
   isRateLimitResumeExpired,
-  normalizeRateLimitResumeState,
   RATE_LIMIT_RESUME_FALLBACK_DELAY_MS,
   shouldResumeRateLimitedUpdate,
   type RateLimitResumeState,
@@ -279,6 +278,7 @@ import {
   fetchGitHubWithOptionalAuthRetry,
   setGitHubApiFallback,
 } from "./githubFetch";
+import { createSourceResumeStore } from "./sourceResumeStore";
 import { createGitApiFallback } from "./gitFallback";
 import {
   formatGitHubUsageSummary,
@@ -1958,10 +1958,14 @@ export function activate(
     }
   }
 
-  function readRateLimitResumeState(): RateLimitResumeState | undefined {
-    return normalizeRateLimitResumeState(
+  const sourceResumeStore = createSourceResumeStore({
+    directory: () => context.globalStorageUri.fsPath,
+    legacy: () =>
       context.globalState.get<unknown>(SOURCE_INDEX_RATE_LIMIT_RESUME_KEY),
-    );
+  });
+
+  function readRateLimitResumeState(): RateLimitResumeState | undefined {
+    return sourceResumeStore.read();
   }
 
   function formatRateLimitResetAt(resetAt: string | undefined): string {
@@ -1977,14 +1981,24 @@ export function activate(
     );
   }
 
-  async function writeRateLimitResumeState(
-    state: RateLimitResumeState | undefined,
-  ): Promise<void> {
-    await context.globalState.update(SOURCE_INDEX_RATE_LIMIT_RESUME_KEY, state);
+  /** 別 window の分を消さないよう、最新の記録に対して変更する */
+  async function changeRateLimitResumeState(
+    mutate: (
+      current: RateLimitResumeState | undefined,
+    ) => RateLimitResumeState | undefined,
+  ): Promise<RateLimitResumeState | undefined> {
+    let state: RateLimitResumeState | undefined;
+    try {
+      state = await sourceResumeStore.update(mutate);
+    } catch (error) {
+      console.warn("[Skill Ninja] Could not save the resume record:", error);
+      return readRateLimitResumeState();
+    }
     if (!state) {
       scheduledResumeAttempts = 0;
     }
     armRateLimitResume(state);
+    return state;
   }
 
   /**
@@ -2147,7 +2161,9 @@ export function activate(
 
     // 期限切れを残すと、手動再開が永久に not ready のままになる
     if (isRateLimitResumeExpired(state)) {
-      await writeRateLimitResumeState(undefined);
+      await changeRateLimitResumeState((current) =>
+        current && !isRateLimitResumeExpired(current) ? current : undefined,
+      );
       if (options.manual) {
         vscode.window.showInformationMessage(
           messages.sourceIndexRateLimitResumeNothing(),
@@ -2210,11 +2226,13 @@ export function activate(
   }
 
   async function resumeDueSources(
-    index: SkillIndex,
+    staleIndex: SkillIndex,
     run: "silent" | "notify",
     options: { manual?: boolean },
   ): Promise<SkillIndex> {
-    // 待っている間に別の window が済ませた分は扱わない
+    // 待っている間に別の window が済ませた分は扱わない。
+    // 別の window が足した source を消さないよう、index も読み直す
+    const index = await loadSkillIndex(context).catch(() => staleIndex);
     const state = readRateLimitResumeState();
     const dueIds = state ? getDueSourceIds(state) : [];
     const allPending = toStaleSourceInfos(index, dueIds);
@@ -2227,13 +2245,20 @@ export function activate(
     if (!state || pending.length === 0) {
       if (state) {
         const due = new Set(dueIds);
-        await writeRateLimitResumeState(
-          createRateLimitResumeState(
-            state.sourceIds.filter((id) => !due.has(id)),
-            state,
-            new Date(state.savedAt),
-          ),
-        );
+        await changeRateLimitResumeState((current) => {
+          if (!current) {
+            return undefined;
+          }
+          // 評価した後に別の window が持ち越し直した分は残す
+          const stillDue = new Set(getDueSourceIds(current));
+          return createRateLimitResumeState(
+            current.sourceIds.filter(
+              (id) => !due.has(id) || !stillDue.has(id),
+            ),
+            current,
+            new Date(current.savedAt),
+          );
+        });
       }
       if (options.manual) {
         vscode.window.showInformationMessage(
@@ -2288,12 +2313,14 @@ export function activate(
           .map((source) => source.id),
       );
       if (pending.sourceIds.some((id) => updated.has(id))) {
-        await writeRateLimitResumeState(
-          createRateLimitResumeState(
-            pending.sourceIds.filter((id) => !updated.has(id)),
-            pending,
-            new Date(pending.savedAt),
-          ),
+        await changeRateLimitResumeState((current) =>
+          current
+            ? createRateLimitResumeState(
+                current.sourceIds.filter((id) => !updated.has(id)),
+                current,
+                new Date(current.savedAt),
+              )
+            : undefined,
         );
       }
     }
@@ -2630,7 +2657,10 @@ export function activate(
       const firstError = isGitHubResponseError(firstFailure.error)
         ? firstFailure.error
         : undefined;
-      const offersSso = Boolean(firstError?.ssoAuthorizationUrl);
+      const offersSso = Boolean(
+        firstError?.ssoAuthorizationUrl ||
+          firstError?.ssoCredential === "session",
+      );
       const retryAction = offersSso ? messages.actionRetryNow() : undefined;
       const message = messages.staleSourceIndexPartialFailed(
         updatedCount,
@@ -2692,30 +2722,28 @@ export function activate(
     | undefined
   > {
     const rateLimitFailure = findBatchRateLimit(batchResult);
-    const previous = readRateLimitResumeState();
-    // 別のバッチで持ち越し中の source は、その後更新されていなければ残す
-    const stillPending = previous
-      ? new Set(
-          filterEligibleEntries(
-            toStaleSourceInfos(batchResult.value, previous.sourceIds).filter(
-              ({ source }) =>
-                !source.lastIndexedAt ||
-                Date.parse(source.lastIndexedAt) <=
-                  Date.parse(previous.savedAt),
-            ),
-            pruneFailureState(
-              readSourceFailureState(),
-              batchResult.value.sources,
-            ),
-          ).map((entry) => entry.source.id),
-        )
-      : new Set<string>();
-    const state = buildResumeState(batchResult, deferred, previous, {
-      silent: options.silent,
-      keepPrevious: (id) => stillPending.has(id),
+    // この window の index に無い source（別の window が追加した分）も判断できるようにする
+    const latest = await loadSkillIndex(context).catch(() => batchResult.value);
+    const state = await changeRateLimitResumeState((previous) => {
+      // 別のバッチや別の window で持ち越し中の source は、その後更新されていなければ残す
+      const stillPending = previous
+        ? new Set(
+            filterEligibleEntries(
+              toStaleSourceInfos(latest, previous.sourceIds).filter(
+                ({ source }) =>
+                  !source.lastIndexedAt ||
+                  Date.parse(source.lastIndexedAt) <=
+                    Date.parse(previous.savedAt),
+              ),
+              pruneFailureState(readSourceFailureState(), latest.sources),
+            ).map((entry) => entry.source.id),
+          )
+        : new Set<string>();
+      return buildResumeState(batchResult, deferred, previous, {
+        silent: options.silent,
+        keepPrevious: (id) => stillPending.has(id),
+      });
     });
-
-    await writeRateLimitResumeState(state);
     for (const item of batchResult.deferredByOwner) {
       sourceIndexChannel.appendLine(
         `[DEFERRED-SSO] ${item.entry.source.id} (${item.owner}) until ${state?.retryAt?.[item.entry.source.id] ?? "-"}`,
@@ -6497,8 +6525,8 @@ export function activate(
         if (ssoLimited.size === 0) {
           return false;
         }
-        await writeRateLimitResumeState(
-          addOwnerDeferrals(readRateLimitResumeState(), ownerDeferred),
+        await changeRateLimitResumeState((current) =>
+          addOwnerDeferrals(current, ownerDeferred),
         );
         for (const item of [...ssoLimited.values()].slice(
           0,

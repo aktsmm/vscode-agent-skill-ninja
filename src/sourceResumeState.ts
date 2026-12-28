@@ -10,11 +10,12 @@ import {
 import {
   getOwnerLimit,
   getSourceIndexUpdateRetryEntries,
+  getSourceOwner,
   type SourceIndexUpdateBatchResult,
 } from "./sourceIndexUpdateBatch";
 
 export interface SourceResumeEntry {
-  source: { id: string };
+  source: { id: string; url?: string };
 }
 
 /** 全体を止めた上限（SSO 拒否後の匿名上限は owner ごとなので含めない） */
@@ -49,8 +50,17 @@ export function buildResumeState<TEntry extends SourceResumeEntry, TValue>(
         ).toISOString();
   const rateLimit = findBatchRateLimit(batch);
   const retryAt: Record<string, string> = {};
+  const limitedOwners = new Map<string, string>();
   for (const item of batch.deferredByOwner) {
     retryAt[item.entry.source.id] = toTime(item.retryAt);
+    limitedOwners.set(item.owner, retryAt[item.entry.source.id]);
+  }
+  // 1 回の上限で溢れた同じ owner の分も、上限が解けるまで待つ
+  for (const entry of deferred) {
+    const time = limitedOwners.get(getSourceOwner(entry.source.url) ?? "");
+    if (time) {
+      retryAt[entry.source.id] = time;
+    }
   }
   const stopped = rateLimit
     ? [...getSourceIndexUpdateRetryEntries(batch), ...deferred]

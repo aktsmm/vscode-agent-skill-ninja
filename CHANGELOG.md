@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.77] - 2026-12-29
+
+### Added
+
+- **Public Repositories Stay Readable Without The API** - When GitHub's API rejects your credential for SSO or hits its rate limit, index update, add source, install, reinstall and update read public repositories with anonymous git (no checkout, no credentials, no URL rewrites; proxy and CA settings are kept). Private repositories and machines without git behave as before. A replaced repository is still refused (the repository ID is read from its public page) / API が SSO 拒否や rate limit で使えないとき、公開リポジトリは匿名の git で読み、更新・追加・インストール・再インストールを続けます（checkout せず、資格情報と URL 書き換えは使わず、proxy と CA の設定は引き継ぎます）。非公開や git が無い環境は従来どおりです。同じ名前で作り直されたリポジトリは、公開ページの ID で引き続き拒否します。
+
+### Fixed
+
+- **SSO Button No Longer Opens A 404 For gh CLI Logins** - The one-time authorization link only works for classic PATs. For gh CLI, OAuth and app tokens the button now opens the organization's SSO page and tells you to sign in, run `gh auth refresh -h github.com` (**Copy command**) and then **Retry now** / 認可用のリンクは classic PAT 専用です。gh CLI・OAuth・アプリの token では組織の SSO ページを開き、サインイン → `gh auth refresh -h github.com`（「コマンドをコピー」）→「今すぐ再試行」の手順を示します。
+- **One Organization's Limit No Longer Stops The Others** - When the anonymous limit is reached because one organization rejected your credential, only that organization's sources wait (each with its own retry time); other sources keep updating. Rate limits on your own credential still stop the run / SSO 拒否による匿名の上限では、その組織の配布元だけを持ち越し（それぞれの再試行時刻を記録）、ほかの更新は続けます。自分の認証の上限は従来どおり全体を止めます。
+
 ## [0.9.76] - 2026-12-27
 
 ### Fixed

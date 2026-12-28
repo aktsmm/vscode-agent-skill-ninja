@@ -253,6 +253,31 @@ async function main() {
     assert.strictEqual(harness.calls.openedUrls.length, 0);
   });
 
+  await test("a session SSO rejection without a URL still shows the steps", async () => {
+    const harness = createHarness();
+    harness.warningChoice = choose("Retry now");
+
+    await harness.recovery.offerGitHubFailureRecovery(
+      new GitHubResponseError(
+        "sso-required",
+        403,
+        "SAML enforcement",
+        undefined,
+        undefined,
+        { ssoCredential: "session" },
+      ),
+      (reason) => reason,
+      harness.retry,
+    );
+
+    assert.deepStrictEqual(Array.from(harness.calls.warnings[0].actions), [
+      "Copy command",
+      "Retry now",
+      "Configure auth",
+    ]);
+    assert.strictEqual(harness.calls.retries, 1);
+  });
+
   await test("a classic PAT keeps the link and gets no command", async () => {
     const harness = createHarness();
 

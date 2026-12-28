@@ -492,6 +492,10 @@ export async function fetchGitHubWithOptionalAuthRetry(
   ) {
     return response;
   }
+  // 上限の拒否だけを対象にする（残り 0 の通常の 404 は置き換えない）
+  if (response.status !== 403 && response.status !== 429) {
+    return response;
+  }
   const kind = await readFailureKind(response);
   if (kind !== "rate-limit" && kind !== "sso-required") {
     return response;

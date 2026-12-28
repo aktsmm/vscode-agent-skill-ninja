@@ -259,6 +259,14 @@ async function main() {
         });
       await call(`${API}/git/trees/main`, () => new Response("{}"));
       await call(`${API}/git/trees/main`, () => new Response("", { status: 404 }));
+      await call(
+        `${API}/git/trees/main`,
+        () =>
+          new Response('{"message":"Not Found"}', {
+            status: 404,
+            headers: { "x-ratelimit-remaining": "0" },
+          }),
+      );
       await call("https://raw.githubusercontent.com/acme/widgets/main/a", limited);
       await call(`${API}/git/trees/main`, limited, "HEAD");
       assert.deepEqual(asked, []);
@@ -302,6 +310,26 @@ async function main() {
     });
     assert.equal(await privateRepo.run(`${API}/git/trees/main`), undefined);
     assert.ok(privateRepo.logs.every((line) => !line.includes("not available")));
+  });
+
+  await test("a repository replaced while cached is refused", async () => {
+    let id = 123;
+    const fetch = async () => new Response(page(id));
+    const { run, logs } = fallback({ fetch, expectedRepoId: () => 123 });
+    assert.equal((await run(API)).status, 200);
+    // ID を覚えている間に、同じ名前の別 repository になった
+    id = 999;
+    assert.equal(await run(`${API}/git/trees/main?recursive=1`), undefined);
+    assert.ok(logs.some((line) => line.includes("repository id changed")));
+  });
+
+  await test("a repository replaced after its tree was cached is refused", async () => {
+    let id = 123;
+    const fetch = async () => new Response(page(id));
+    const { run } = fallback({ fetch });
+    assert.equal((await run(`${API}/git/trees/main?recursive=1`)).status, 200);
+    id = 999;
+    assert.equal(await run(`${API}/git/trees/main?recursive=1`), undefined);
   });
 
   await test("a missing git keeps the original failure", async () => {

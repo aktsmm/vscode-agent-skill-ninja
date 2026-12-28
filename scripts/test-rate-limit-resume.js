@@ -40,6 +40,10 @@ const { addOwnerDeferrals, buildResumeState } = require(
 const { getDueSourceIds, getNextRetryTime } = require(
   path.join(srcDir, "rateLimitResume.ts"),
 );
+const { createSourceResumeStore } = require(
+  path.join(srcDir, "sourceResumeStore.ts"),
+);
+const os = require("os");
 
 let failures = 0;
 
@@ -328,6 +332,66 @@ async function run() {
     assert.strictEqual(next.retryAt.waiting, "2026-12-29T01:00:00.000Z");
     // 持ち越しだけなら期限は延ばさない
     assert.strictEqual(next.savedAt, previous.savedAt);
+  });
+
+  await test("overflow sources of a limited owner wait, others stay due", () => {
+    const now = new Date("2026-12-29T00:00:00.000Z");
+    const entry = (id, owner) => ({
+      source: { id, url: `https://github.com/${owner}/${id}` },
+    });
+    const state = buildResumeState(
+      {
+        value: undefined,
+        succeeded: [],
+        failures: [],
+        skipped: [],
+        deferredByOwner: [
+          {
+            entry: entry("first", "Acme"),
+            owner: "acme",
+            retryAt: "2026-12-29T01:00:00.000Z",
+          },
+        ],
+      },
+      [entry("over", "Acme"), entry("free", "other")],
+      undefined,
+      { keepPrevious: () => true, now },
+    );
+    assert.deepStrictEqual(getDueSourceIds(state, now), ["free"]);
+  });
+
+  await test("two windows never drop each other's deferrals", async () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "sn-resume-"));
+    try {
+      const legacy = {
+        sourceIds: ["old"],
+        reason: "rate-limit",
+        savedAt: new Date().toISOString(),
+      };
+      const open = () =>
+        createSourceResumeStore({
+          directory: () => directory,
+          legacy: () => legacy,
+        });
+      const first = open();
+      const second = open();
+      // ファイルが無い間は以前の版の記録を読む
+      assert.deepStrictEqual(first.read().sourceIds, ["old"]);
+      const later = new Date(Date.now() + 3600_000).toISOString();
+      await Promise.all([
+        first.update((current) =>
+          addOwnerDeferrals(current, [{ sourceId: "a", retryAt: later }]),
+        ),
+        second.update((current) =>
+          addOwnerDeferrals(current, [{ sourceId: "b", retryAt: later }]),
+        ),
+      ]);
+      assert.deepStrictEqual(first.read().sourceIds.sort(), ["a", "b", "old"]);
+      await second.update(() => undefined);
+      assert.strictEqual(first.read(), undefined, "cleared stays cleared");
+    } finally {
+      fs.rmSync(directory, { recursive: true, force: true });
+    }
   });
 
   if (failures > 0) {

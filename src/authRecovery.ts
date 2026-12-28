@@ -122,7 +122,8 @@ export function createAuthRecovery(seams: AuthRecoverySeams): AuthRecovery {
     }
 
     const ssoUrl = resolveSsoAuthorizationUrl(error);
-    if (!ssoUrl) {
+    // session の token は URL が無くても、手順と再試行を出せる
+    if (!ssoUrl && error.ssoCredential !== "session") {
       await runAuthHelp(onRecovered);
       return true;
     }

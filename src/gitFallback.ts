@@ -37,6 +37,8 @@ interface Snapshot {
   commitSha?: string;
   rootSha: string;
   entries: TreeItem[];
+  /** この内容を取った時点の repository ID */
+  id: number;
 }
 
 interface RepositoryInfo {
@@ -206,6 +208,8 @@ function runGit(
       env: options.env,
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
+      // helper まで止められるよう、プロセスグループを分ける（Windows は taskkill /T）
+      detached: process.platform !== "win32",
     });
     const chunks: Buffer[] = [];
     let size = 0;
@@ -220,8 +224,12 @@ function runGit(
           ["/pid", String(child.pid), "/T", "/F"],
           { stdio: "ignore", windowsHide: true },
         ).on("error", () => child.kill());
-      } else {
-        child.kill();
+      } else if (child.pid) {
+        try {
+          process.kill(-child.pid, "SIGKILL");
+        } catch {
+          child.kill("SIGKILL");
+        }
       }
     };
     const timer = setTimeout(
@@ -311,9 +319,10 @@ export function createGitApiFallback(options: GitFallbackOptions = {}) {
     key: string,
     signal: AbortSignal | undefined,
     load: (signal: AbortSignal) => Promise<T>,
+    ttlMs: number = CACHE_TTL_MS,
   ): Promise<T> {
     let entry = cache.get(key);
-    if (!entry || (entry.done && Date.now() - entry.at > CACHE_TTL_MS)) {
+    if (!entry || (entry.done && Date.now() - entry.at >= ttlMs)) {
       const controller = new AbortController();
       const created = {
         at: Date.now(),
@@ -391,7 +400,7 @@ export function createGitApiFallback(options: GitFallbackOptions = {}) {
       // 利用者の設定は proxy と CA を読むためだけに開く（通信しない）
       const listed = await runGit(gitPath, ["config", "--list", "-z"], {
         cwd: root,
-        env: source,
+        env: { ...source, GIT_CEILING_DIRECTORIES: path.dirname(root) },
         signal,
         timeoutMs,
       }).catch((error) => {
@@ -416,11 +425,14 @@ export function createGitApiFallback(options: GitFallbackOptions = {}) {
         config,
         options.allowProtocol ?? "https",
       );
+      // 一時フォルダの外側にある repository の設定を拾わせない
+      env.GIT_CEILING_DIRECTORIES = path.dirname(root);
       const git = (...args: string[]) =>
         runGit(gitPath, args, { cwd: dir, env, signal, timeoutMs });
       const url =
         options.remoteUrl?.(owner, repo) ??
         `https://github.com/${owner}/${repo}.git`;
+      await git("init", "--quiet", "--template=");
       return await use(git, url);
     } finally {
       await fs.promises
@@ -455,7 +467,6 @@ export function createGitApiFallback(options: GitFallbackOptions = {}) {
     const prefix = `${owner}/${repo}`.toLowerCase();
     return cached(`tree:${prefix}@${ref}`, signal, (inner) =>
       withRepository(owner, repo, inner, async (git, url) => {
-        await git("init", "--quiet", "--template=");
         await git("remote", "add", "origin", url);
         await git(
           "fetch",
@@ -476,7 +487,9 @@ export function createGitApiFallback(options: GitFallbackOptions = {}) {
         const entries = parseLsTree(
           await git("ls-tree", "-r", "-t", "-z", "--full-tree", rootSha),
         );
-        return { commitSha, rootSha, entries };
+        // 取得後に読み直す。同じ名前の repository に置き換わっていれば ID が変わる
+        const { id } = await readRepositoryPage(owner, repo, inner);
+        return { commitSha, rootSha, entries, id };
       }),
     );
   }
@@ -486,43 +499,56 @@ export function createGitApiFallback(options: GitFallbackOptions = {}) {
     repo: string,
     signal?: AbortSignal,
   ): Promise<RepositoryInfo> {
-    return cached(`page:${owner}/${repo}`.toLowerCase(), signal, async (inner) => {
-      const controller = new AbortController();
-      const abort = () => controller.abort();
-      inner.addEventListener("abort", abort, { once: true });
-      const timer = setTimeout(abort, timeoutMs);
-      try {
-        const response = await fetchImpl(`https://github.com/${owner}/${repo}`, {
-          headers: { "User-Agent": "VSCode-SkillNinja", Accept: "text/html" },
-          credentials: "omit",
-          signal: controller.signal,
-        });
-        const finalHost = response.url
-          ? new URL(response.url).host
-          : "github.com";
-        const length = Number(response.headers.get("content-length") ?? 0);
-        if (!response.ok || finalHost !== "github.com" || length > MAX_PAGE_BYTES) {
-          throw new Error("repository page unavailable");
-        }
-        const page = (await response.text()).slice(0, MAX_PAGE_BYTES);
-        const id = Number(
-          /<meta name="octolytics-dimension-repository_id" content="(\d+)"/.exec(
-            page,
-          )?.[1],
-        );
-        const nwo =
-          /<meta name="octolytics-dimension-repository_nwo" content="([^"/]+\/[^"/]+)"/.exec(
-            page,
-          )?.[1];
-        if (!Number.isSafeInteger(id) || id <= 0 || !nwo) {
-          throw new Error("repository identity unavailable");
-        }
-        return { id, nwo };
-      } finally {
-        clearTimeout(timer);
-        inner.removeEventListener("abort", abort);
+    // 覚えた木と覚えた ID が一致しても置き換えを見落とすので、ID は毎回読み直す
+    return cached(
+      `page:${owner}/${repo}`.toLowerCase(),
+      signal,
+      (inner) => readRepositoryPage(owner, repo, inner),
+      0,
+    );
+  }
+
+  /** 公開ページを資格情報なしで読み、repository の ID と現在の名前を返す */
+  async function readRepositoryPage(
+    owner: string,
+    repo: string,
+    signal: AbortSignal,
+  ): Promise<RepositoryInfo> {
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    signal.addEventListener("abort", abort, { once: true });
+    const timer = setTimeout(abort, timeoutMs);
+    try {
+      const response = await fetchImpl(`https://github.com/${owner}/${repo}`, {
+        headers: { "User-Agent": "VSCode-SkillNinja", Accept: "text/html" },
+        credentials: "omit",
+        signal: controller.signal,
+      });
+      const finalHost = response.url
+        ? new URL(response.url).host
+        : "github.com";
+      const length = Number(response.headers.get("content-length") ?? 0);
+      if (!response.ok || finalHost !== "github.com" || length > MAX_PAGE_BYTES) {
+        throw new Error("repository page unavailable");
       }
-    });
+      const page = (await response.text()).slice(0, MAX_PAGE_BYTES);
+      const id = Number(
+        /<meta name="octolytics-dimension-repository_id" content="(\d+)"/.exec(
+          page,
+        )?.[1],
+      );
+      const nwo =
+        /<meta name="octolytics-dimension-repository_nwo" content="([^"/]+\/[^"/]+)"/.exec(
+          page,
+        )?.[1];
+      if (!Number.isSafeInteger(id) || id <= 0 || !nwo) {
+        throw new Error("repository identity unavailable");
+      }
+      return { id, nwo };
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", abort);
+    }
   }
 
   async function answer(
@@ -557,6 +583,15 @@ export function createGitApiFallback(options: GitFallbackOptions = {}) {
         return notFound();
       }
       throw error;
+    }
+    if (
+      current.id !== info.id ||
+      (expected !== undefined && current.id !== expected)
+    ) {
+      log(`${owner}/${repo}: repository id changed; not used`);
+      // 置き換え前の内容も、置き換え後の内容も使い回さない
+      cache.delete(`tree:${owner}/${repo}`.toLowerCase() + `@${request.ref}`);
+      return undefined;
     }
     if (request.kind === "tree") {
       const sha = isSha(request.ref) ? request.ref.toLowerCase() : current.rootSha;
