@@ -454,6 +454,20 @@ export function createGitHubHeaders(
   return headers;
 }
 
+/** API が使えないときの代替。API と同じ形の Response を返すか、undefined で元の失敗を返す */
+export type GitHubApiFallback = (
+  url: string,
+  signal?: AbortSignal,
+) => Promise<Response | undefined>;
+
+let apiFallback: GitHubApiFallback | undefined;
+
+export function setGitHubApiFallback(
+  fallback: GitHubApiFallback | undefined,
+): void {
+  apiFallback = fallback;
+}
+
 export async function fetchGitHubWithOptionalAuthRetry(
   url: string,
   options: {
@@ -465,11 +479,24 @@ export async function fetchGitHubWithOptionalAuthRetry(
     retry?: GitHubRetryPolicy;
   },
 ): Promise<Response> {
-  return await runWithGitHubRetry(
+  const response = await runWithGitHubRetry(
     (init) => requestWithAuthFallback(url, options, init),
     undefined,
     options.retry ?? {},
   );
+  if (
+    !apiFallback ||
+    response.ok ||
+    (options.method && options.method !== "GET") ||
+    !url.startsWith("https://api.github.com/")
+  ) {
+    return response;
+  }
+  const kind = await readFailureKind(response);
+  if (kind !== "rate-limit" && kind !== "sso-required") {
+    return response;
+  }
+  return (await apiFallback(url, options.retry?.signal)) ?? response;
 }
 
 async function requestWithAuthFallback(

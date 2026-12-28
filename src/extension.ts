@@ -277,11 +277,14 @@ import {
   resetGitHubSsoCache,
   resetGitHubSsoCauses,
   fetchGitHubWithOptionalAuthRetry,
+  setGitHubApiFallback,
 } from "./githubFetch";
+import { createGitApiFallback } from "./gitFallback";
 import {
   formatGitHubUsageSummary,
   getGitHubQuotaResetAt,
   isGitHubQuotaLow,
+  setGitHubApiFallbackAvailable,
 } from "./githubUsage";
 import {
   getOwnerLimit,
@@ -1394,6 +1397,40 @@ export function activate(
     "Agent Skills Ninja: Source Index",
   );
   setSkillIndexOutputChannel(sourceIndexChannel);
+  // API が使えないとき、公開リポジトリは匿名の git で読む
+  setGitHubApiFallback(
+    createGitApiFallback({
+      // git.path は machine スコープ。workspace の値は使わない
+      gitPath: () => {
+        const configured = vscode.workspace
+          .getConfiguration("git")
+          .inspect<unknown>("path")?.globalValue;
+        return typeof configured === "string" && configured
+          ? configured
+          : "git";
+      },
+      expectedRepoId: async (owner, repo) => {
+        const index = await loadSkillIndex(context);
+        const repository = `github.com/${owner}/${repo}`.toLowerCase();
+        return index.sources.find((source) =>
+          normalizeGitHubRepoUrl(source.url)
+            .toLowerCase()
+            .replace(/\.git$/, "")
+            .endsWith(repository),
+        )?.repoId;
+      },
+      log: (line) =>
+        sourceIndexChannel.appendLine(`[${new Date().toISOString()}] ${line}`),
+      onGitMissing: () => setGitHubApiFallbackAvailable(false),
+    }),
+  );
+  setGitHubApiFallbackAvailable(true);
+  context.subscriptions.push({
+    dispose: () => {
+      setGitHubApiFallback(undefined);
+      setGitHubApiFallbackAvailable(false);
+    },
+  });
   context.subscriptions.push(
     coexistenceChannel,
     skillStateChannel,

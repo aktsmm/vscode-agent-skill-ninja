@@ -47,6 +47,12 @@ let resetAt: string | undefined;
 let quotaObservedAt = 0;
 /** 認証ありの枠を見たら、匿名（SSO 拒否後など）の枠で一括操作を止めない */
 let authenticatedQuotaSeen = false;
+/** git の代替がある間は、残り 0 でも止めない（守る枠が無く、公開 repo は読める） */
+let apiFallbackAvailable = false;
+
+export function setGitHubApiFallbackAvailable(available: boolean): void {
+  apiFallbackAvailable = available;
+}
 let since = new Date().toISOString();
 
 const QUOTA_OBSERVATION_TTL_MS = 5 * 60 * 1000;
@@ -181,6 +187,9 @@ export function isGitHubQuotaLow(now: number = Date.now()): boolean {
     return false;
   }
   if (resetAt !== undefined && Date.parse(resetAt) <= now) {
+    return false;
+  }
+  if (remaining === 0 && apiFallbackAvailable) {
     return false;
   }
   return remaining <= Math.max(10, Math.floor(limit * 0.01));
