@@ -49,6 +49,7 @@ function createHarness(overrides = {}) {
     showAuthHelp: [],
     warnings: [],
     openedUrls: [],
+    copied: [],
     ssoCacheResets: 0,
     retries: 0,
   };
@@ -67,9 +68,16 @@ function createHarness(overrides = {}) {
     openExternal: async (url) => {
       calls.openedUrls.push(url);
     },
+    copyText: async (text) => {
+      calls.copied.push(text);
+    },
     messages: {
       actionOpenGitHubSso: () => "Open SSO",
       actionConfigureGitHubAuth: () => "Configure auth",
+      actionCopyCommand: () => "Copy command",
+      actionRetryNow: () => "Retry now",
+      githubSsoSessionSteps: (command) => `steps: ${command}`,
+      githubSsoSessionStepsRedo: (command) => `redo: ${command}`,
     },
     resetGitHubSsoCache: () => {
       calls.ssoCacheResets += 1;
@@ -96,14 +104,21 @@ function authRequiredError() {
   return new GitHubResponseError("auth-required", 403, "GitHub API 403");
 }
 
-function ssoError() {
+function ssoError(details = {}) {
   return new GitHubResponseError(
     "sso-required",
     403,
     "SAML enforcement",
     undefined,
     "https://github.com/orgs/acme/sso",
+    details,
   );
+}
+
+/** 指定したボタンを順に 1 回ずつ選び、尽きたら閉じる */
+function choose(...choices) {
+  const queue = [...choices];
+  return () => queue.shift();
 }
 
 async function main() {
@@ -197,7 +212,7 @@ async function main() {
 
   await test("SSO branch opens the url, resets the cache, and skips retry", async () => {
     const harness = createHarness();
-    harness.warningChoice = (actions) => actions[0];
+    harness.warningChoice = choose("Open SSO");
 
     const handled = await harness.recovery.offerGitHubFailureRecovery(
       ssoError(),
@@ -213,11 +228,47 @@ async function main() {
     // SSO を開いた直後は認可が済んでいないので、ここで再試行してはいけない
     assert.strictEqual(harness.calls.retries, 0);
     assert.strictEqual(harness.calls.showAuthHelp.length, 0);
+    // 開いた後も「今すぐ再試行」を選べるように出し直す
+    assert.strictEqual(harness.calls.warnings.length, 2);
+  });
+
+  await test("a session token gets the refresh command and retries on request", async () => {
+    const harness = createHarness();
+    harness.warningChoice = choose("Copy command", "Retry now");
+
+    await harness.recovery.offerGitHubFailureRecovery(
+      ssoError({ ssoCredential: "session" }),
+      (reason) => reason,
+      harness.retry,
+    );
+
+    assert.deepStrictEqual(Array.from(harness.calls.copied), [
+      "gh auth refresh -h github.com",
+    ]);
+    assert.match(
+      harness.calls.warnings[0].message,
+      /steps: gh auth refresh -h github\.com/,
+    );
+    assert.strictEqual(harness.calls.retries, 1);
+    assert.strictEqual(harness.calls.openedUrls.length, 0);
+  });
+
+  await test("a classic PAT keeps the link and gets no command", async () => {
+    const harness = createHarness();
+
+    await harness.recovery.offerGitHubFailureRecovery(
+      ssoError({ ssoCredential: "classic-pat" }),
+      (reason) => reason,
+      harness.retry,
+    );
+
+    assert.ok(!harness.calls.warnings[0].actions.includes("Copy command"));
+    assert.doesNotMatch(harness.calls.warnings[0].message, /gh auth/);
   });
 
   await test("choosing auth config from the SSO prompt retries once", async () => {
     const harness = createHarness();
-    harness.warningChoice = (actions) => actions[1];
+    harness.warningChoice = choose("Configure auth");
 
     await harness.recovery.offerGitHubFailureRecovery(
       ssoError(),

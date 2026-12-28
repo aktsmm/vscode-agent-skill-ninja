@@ -28,8 +28,28 @@ export interface GitHubRequestInfo {
 
 export interface GitHubErrorDetails {
   ssoCause?: GitHubSsoCause;
+  ssoCredential?: GitHubSsoCredential;
   ssoExpiresAt?: number;
   request?: GitHubRequestInfo;
+}
+
+/**
+ * SSO で拒否された資格情報の種類。classic PAT はリンクで認可できる。
+ * gh CLI / OAuth / app の token はリンクが開けないことがあるので、SSO のページと
+ * `gh auth refresh` で更新し直す
+ */
+export type GitHubSsoCredential = "classic-pat" | "session";
+
+export function getGitHubSsoCredential(token: string): GitHubSsoCredential {
+  return token.startsWith("ghp_") ? "classic-pat" : "session";
+}
+
+/** 認可先は classic PAT にだけ query（authorization_request）を残す */
+export function getSsoUrlForCredential(
+  url: string | undefined,
+  credential: GitHubSsoCredential | undefined,
+): string | undefined {
+  return credential === "classic-pat" ? url : url?.split("?")[0];
 }
 
 export class GitHubResponseError extends Error {
@@ -37,6 +57,7 @@ export class GitHubResponseError extends Error {
   declare readonly ssoAuthorizationUrl?: string;
   declare readonly ssoExpiresAt?: number;
   readonly ssoCause?: GitHubSsoCause;
+  readonly ssoCredential?: GitHubSsoCredential;
   readonly request?: GitHubRequestInfo;
 
   constructor(
@@ -50,6 +71,7 @@ export class GitHubResponseError extends Error {
     super(message);
     this.name = "GitHubResponseError";
     this.ssoCause = details?.ssoCause;
+    this.ssoCredential = details?.ssoCredential;
     this.request = details?.request;
     Object.defineProperty(this, "ssoAuthorizationUrl", {
       value: ssoAuthorizationUrl,
@@ -85,6 +107,7 @@ export interface GitHubResponseAnnotation {
   repository?: string;
   authenticated?: boolean;
   ssoCause?: GitHubSsoCause;
+  ssoCredential?: GitHubSsoCredential;
   ssoAuthorizationUrl?: string;
   ssoExpiresAt?: number;
 }
@@ -114,6 +137,7 @@ export function withGitHubErrorMessage(
     error.ssoAuthorizationUrl,
     {
       ssoCause: error.ssoCause,
+      ssoCredential: error.ssoCredential,
       ssoExpiresAt: error.ssoExpiresAt,
       request: error.request,
     },
@@ -362,10 +386,17 @@ export function createGitHubResponseError(
     ssoCause
       ? annotation?.ssoAuthorizationUrl
       : kind === "sso-required"
-        ? extractSsoAuthorizationUrl(response)
+        ? getSsoUrlForCredential(
+            extractSsoAuthorizationUrl(response),
+            annotation?.ssoCredential,
+          )
         : undefined,
     {
       ssoCause,
+      ssoCredential:
+        ssoCause || kind === "sso-required"
+          ? annotation?.ssoCredential
+          : undefined,
       ssoExpiresAt: ssoCause ? annotation?.ssoExpiresAt : undefined,
       request: {
         repository: annotation?.repository,

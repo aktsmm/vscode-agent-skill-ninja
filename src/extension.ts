@@ -238,9 +238,15 @@ import {
   initializeGitHubAuth,
   offerToRemoveLegacyPlaintextGitHubToken,
   removeLegacyConfiguredGitHubTokens,
+  resetGhCliTokenState,
   resetLegacyPlaintextPrompt,
   resolveGitHubToken,
 } from "./githubAuth";
+import {
+  needsSsoSessionRefresh,
+  showSsoNotice,
+  type SsoNoticeSeams,
+} from "./ssoNotice";
 import {
   decideStaleSourceIndexAction,
   getSourceIndexAgeDays,
@@ -252,6 +258,8 @@ import {
 import {
   createRateLimitResumeState,
   decideResumeRun,
+  getDueSourceIds,
+  getNextRetryTime,
   isRateLimitResumeExpired,
   normalizeRateLimitResumeState,
   RATE_LIMIT_RESUME_FALLBACK_DELAY_MS,
@@ -261,7 +269,6 @@ import {
 import {
   formatGitHubFailureLogLine,
   isGitHubResponseError,
-  resolveSsoAuthorizationUrl,
   type GitHubResponseError,
 } from "./githubResponse";
 import { claimDailyNotice, getFailureNoticeKey } from "./failureNotices";
@@ -277,10 +284,21 @@ import {
   isGitHubQuotaLow,
 } from "./githubUsage";
 import {
+  getOwnerLimit,
   getSourceIndexUpdateRetryEntries,
+  getSourceOwner,
   runSourceIndexUpdateBatch,
   type SourceIndexUpdateBatchResult,
 } from "./sourceIndexUpdateBatch";
+import {
+  addOwnerDeferrals,
+  buildResumeState,
+  findBatchRateLimit,
+} from "./sourceResumeState";
+import {
+  SHARED_STORE_LOCK_UNAVAILABLE_MESSAGE,
+  withLockFile,
+} from "./shared-store-lock";
 import {
   formatSourceIndexResetAt,
   getSourceIndexUpdateNotificationKind,
@@ -344,6 +362,9 @@ const SOURCE_INDEX_RATE_LIMIT_RESUME_KEY =
   "skillNinja.sourceIndexRateLimitResume";
 /** 自動の失敗通知を同じ原因で 1 日 1 回にするための記録 */
 const SOURCE_FAILURE_NOTICE_DAYS_KEY = "skillNinja.sourceFailureNoticeDays";
+/** 持ち越した source の再開を window 間で重ねないロック */
+const SOURCE_RESUME_LOCK_NAME = "source-resume.lock";
+const MAX_SSO_OWNER_NOTICES = 3;
 /** メタに書けなかったスキルの分まで「今後確認しない」を効かせるための退避先 */
 const MISSING_INDEX_WARNING_DISMISSED_KEY =
   "skillNinja.missingIndexWarningDismissed";
@@ -1274,18 +1295,35 @@ function formatStaleSourceFailureReason(error: unknown): string {
   }
 }
 
-// 再入防止フラグを 1 つに保つため、factory は module scope で 1 回だけ生成する。
-// command ハンドラ内で作ると retry 中の再試行を止められなくなる。
-const authRecovery = createAuthRecovery({
-  showAuthHelp,
-  showWarningMessage: (message, ...actions) =>
+/** 認可や gh のトークン更新を、次の要求で反映する */
+function resetSsoCredentials(): void {
+  resetGitHubSsoCache();
+  resetGhCliTokenState();
+}
+
+const ssoNoticeSeams: SsoNoticeSeams = {
+  show: (message, ...actions) =>
     vscode.window.showWarningMessage(message, ...actions),
   openExternal: async (url) => {
     // Uri を経由すると query の = が %3D になるので、文字列のまま渡す
     await vscode.env.openExternal(url as unknown as vscode.Uri);
   },
+  copyText: (text) => vscode.env.clipboard.writeText(text),
+  resetCredentials: resetSsoCredentials,
   messages,
-  resetGitHubSsoCache,
+};
+
+// 再入防止フラグを 1 つに保つため、factory は module scope で 1 回だけ生成する。
+// command ハンドラ内で作ると retry 中の再試行を止められなくなる。
+const authRecovery = createAuthRecovery({
+  showAuthHelp,
+  showWarningMessage: ssoNoticeSeams.show,
+  openExternal: async (url) => {
+    await ssoNoticeSeams.openExternal(url);
+  },
+  copyText: ssoNoticeSeams.copyText,
+  messages,
+  resetGitHubSsoCache: resetSsoCredentials,
   formatStaleSourceFailureReason,
 });
 
@@ -1814,15 +1852,20 @@ export function activate(
       );
 
       // 持ち越し中の source は再開側が扱うので、同じ起動でもう一度聞かない。
-      // 今すぐ再開するか再開を予約できる間だけで、それ以外は通常の「古い」確認に残す
+      // すぐ再開するものか、再開を予約できるものだけで、それ以外は通常の「古い」確認に残す
       const pendingResume = readRateLimitResumeState();
-      const carriedOver = new Set(
+      const resumable =
         pendingResume &&
-          !isRateLimitResumeExpired(pendingResume) &&
-          decideResumeRun(pendingResume, { mode }) !== "skip" &&
-          (shouldResumeRateLimitedUpdate(pendingResume) ||
-            armRateLimitResume(pendingResume))
-          ? pendingResume.sourceIds
+        !isRateLimitResumeExpired(pendingResume) &&
+        decideResumeRun(pendingResume, { mode }) !== "skip"
+          ? pendingResume
+          : undefined;
+      const armed = resumable ? armRateLimitResume(resumable) : false;
+      const carriedOver = new Set(
+        resumable
+          ? armed
+            ? resumable.sourceIds
+            : getDueSourceIds(resumable)
           : [],
       );
       const resumedIndex = await resumeRateLimitedSourceIndexUpdate(index);
@@ -1890,6 +1933,13 @@ export function activate(
       : "-";
   }
 
+  function formatRateLimitNextRetry(state: RateLimitResumeState): string {
+    const next = getNextRetryTime(state);
+    return formatRateLimitResetAt(
+      next === undefined ? state.resetAt : new Date(next).toISOString(),
+    );
+  }
+
   async function writeRateLimitResumeState(
     state: RateLimitResumeState | undefined,
   ): Promise<void> {
@@ -1923,9 +1973,11 @@ export function activate(
       return false;
     }
 
-    const due = state.resetAt
-      ? Date.parse(state.resetAt)
-      : Date.parse(state.savedAt) + RATE_LIMIT_RESUME_FALLBACK_DELAY_MS;
+    // まだ来ていない最も早い再試行時刻で予約する
+    const due = getNextRetryTime(state);
+    if (due === undefined) {
+      return false;
+    }
     // 解除直後の失敗で回り続けないよう、間を空けて回数も限る
     const delay = Math.max(due - Date.now() + 5000, 60_000);
     if (
@@ -1959,28 +2011,26 @@ export function activate(
     error: GitHubResponseError,
     options: { retryAt?: string; retry?: () => unknown },
   ): Promise<void> {
-    const authorize = messages.actionOpenGitHubSso();
     const retryNow = messages.actionRetryNow();
     const details = messages.actionShowDetails();
-    const action = await vscode.window.showWarningMessage(
-      `${messages.githubSsoLimitNotice(name, error.ssoCause!.owner)} ${
-        options.retryAt
-          ? messages.githubRetriesAfter(options.retryAt)
-          : messages.githubUpdateManually()
-      }`,
-      ...(resolveSsoAuthorizationUrl(error) ? [authorize] : []),
-      ...(options.retry ? [retryNow] : []),
-      details,
+    // gh の token は手順の中で再試行を案内するので「手動で」は重ねない
+    const next = options.retryAt
+      ? messages.githubRetriesAfter(options.retryAt)
+      : needsSsoSessionRefresh(error) && options.retry
+        ? ""
+        : messages.githubUpdateManually();
+    const action = await showSsoNotice(
+      ssoNoticeSeams,
+      error,
+      [messages.githubSsoLimitNotice(name, error.ssoCause!.owner), next]
+        .filter(Boolean)
+        .join(" "),
+      {
+        retryAction: options.retry ? retryNow : undefined,
+        actions: [details],
+      },
     );
-    if (action === authorize) {
-      const url = resolveSsoAuthorizationUrl(error);
-      if (url) {
-        // Uri を経由すると query の = が %3D になるので、文字列のまま渡す
-        await vscode.env.openExternal(url as unknown as vscode.Uri);
-        resetGitHubSsoCache();
-      }
-    } else if (action === retryNow) {
-      resetGitHubSsoCache();
+    if (action === retryNow) {
       await options.retry?.();
     } else if (action === details) {
       sourceIndexChannel.show(true);
@@ -2086,22 +2136,68 @@ export function activate(
       if (options.manual) {
         vscode.window.showWarningMessage(
           messages.sourceIndexRateLimitResumeNotReady(
-            formatRateLimitResetAt(state.resetAt),
+            formatRateLimitNextRetry(state),
           ),
         );
       }
       return index;
     }
 
-    const allPending = toStaleSourceInfos(index, state.sourceIds);
+    // 別の window の再開と重ねて走査しない
+    try {
+      return await withLockFile(
+        {
+          lockPath: path.join(
+            context.globalStorageUri.fsPath,
+            SOURCE_RESUME_LOCK_NAME,
+          ),
+        },
+        "yamapan.agent-skill-ninja",
+        () => resumeDueSources(index, run, options),
+      );
+    } catch (error) {
+      if (
+        (error as { message?: unknown }).message !==
+        SHARED_STORE_LOCK_UNAVAILABLE_MESSAGE
+      ) {
+        throw error;
+      }
+      armRateLimitResume(readRateLimitResumeState());
+      if (options.manual) {
+        vscode.window.showInformationMessage(
+          messages.staleSourceIndexUpdating(),
+        );
+      }
+      return index;
+    }
+  }
+
+  async function resumeDueSources(
+    index: SkillIndex,
+    run: "silent" | "notify",
+    options: { manual?: boolean },
+  ): Promise<SkillIndex> {
+    // 待っている間に別の window が済ませた分は扱わない
+    const state = readRateLimitResumeState();
+    const dueIds = state ? getDueSourceIds(state) : [];
+    const allPending = toStaleSourceInfos(index, dueIds);
     const pending = options.manual
       ? allPending
       : filterEligibleEntries(
           allPending,
           pruneFailureState(readSourceFailureState(), index.sources),
         );
-    if (pending.length === 0) {
-      await writeRateLimitResumeState(undefined);
+    if (!state || pending.length === 0) {
+      if (state) {
+        const due = new Set(dueIds);
+        await writeRateLimitResumeState(
+          createRateLimitResumeState(
+            state.sourceIds.filter((id) => !due.has(id)),
+            state,
+            new Date(state.savedAt),
+          ),
+        );
+      }
       if (options.manual) {
         vscode.window.showInformationMessage(
           messages.sourceIndexRateLimitResumeNothing(),
@@ -2139,11 +2235,31 @@ export function activate(
     await context.globalState.update(SOURCE_INDEX_FAILURES_KEY, state);
   }
 
-  /** 手動更新は成功した source だけ lastIndexedAt が進むので、前後を比べて失敗記録を解除する。 */
+  /** 手動更新は成功した source だけ lastIndexedAt が進むので、前後を比べて失敗記録と持ち越しを解除する。 */
   async function forgetRecoveredSourceFailures(
     before: SkillIndex,
     after: SkillIndex,
   ): Promise<void> {
+    const pending = readRateLimitResumeState();
+    if (pending) {
+      const previous = new Map(
+        before.sources.map((source) => [source.id, source.lastIndexedAt]),
+      );
+      const updated = new Set(
+        after.sources
+          .filter((source) => source.lastIndexedAt !== previous.get(source.id))
+          .map((source) => source.id),
+      );
+      if (pending.sourceIds.some((id) => updated.has(id))) {
+        await writeRateLimitResumeState(
+          createRateLimitResumeState(
+            pending.sourceIds.filter((id) => !updated.has(id)),
+            pending,
+            new Date(pending.savedAt),
+          ),
+        );
+      }
+    }
     const current = readSourceFailureState();
     const next = clearRecoveredSources(current, before.sources, after.sources);
     if (next !== current) {
@@ -2206,19 +2322,26 @@ export function activate(
   }
 
   /** 自動の更新を止めるべき状態（設定が never、または対象がすべて上限の解除待ち） */
-  function isAutomaticBlocked(entries: StaleSourceInfo[]): boolean {
+  /** 自動の更新で扱ってよい source。設定が never なら無し、解除前の持ち越しは除く */
+  function getAutomaticCandidates(
+    entries: StaleSourceInfo[],
+  ): StaleSourceInfo[] {
     const mode = normalizeStaleSourceIndexUpdateMode(
       vscode.workspace
         .getConfiguration("skillNinja")
         .get<string>("staleSourceIndexUpdateMode"),
     );
+    if (mode === "never") {
+      return [];
+    }
     const state = readRateLimitResumeState();
-    return (
-      mode === "never" ||
-      (state?.reason === "rate-limit" &&
-        !shouldResumeRateLimitedUpdate(state) &&
-        !isRateLimitResumeExpired(state) &&
-        entries.every((entry) => state.sourceIds.includes(entry.source.id)))
+    if (!state || isRateLimitResumeExpired(state)) {
+      return entries;
+    }
+    const due = new Set(getDueSourceIds(state));
+    return entries.filter(
+      (entry) =>
+        !state.sourceIds.includes(entry.source.id) || due.has(entry.source.id),
     );
   }
 
@@ -2244,11 +2367,14 @@ export function activate(
     if (!isContextActive()) {
       return index;
     }
-    const { selected: staleSources, deferred } =
-      selectStaleSourcesForRun(allStaleSources);
-    if (options.automatic && isAutomaticBlocked(staleSources)) {
+    const candidates = options.automatic
+      ? getAutomaticCandidates(allStaleSources)
+      : allStaleSources;
+    if (candidates.length === 0) {
       return index;
     }
+    const { selected: staleSources, deferred } =
+      selectStaleSourcesForRun(candidates);
 
     sourceIndexChannel.appendLine(
       `[${new Date().toISOString()}] Updating ${staleSources.length} stale source index(es)`,
@@ -2295,6 +2421,7 @@ export function activate(
                   },
                   () => !isContextActive(),
                 ),
+          (entry) => getSourceOwner(entry.source.url),
         ),
     );
 
@@ -2359,6 +2486,9 @@ export function activate(
     }
 
     const updatedCount = succeeded.length;
+    if (updatedCount > 0) {
+      scheduledResumeAttempts = 0;
+    }
     browseProvider.refresh();
 
     if (updatedCount > 0) {
@@ -2373,23 +2503,34 @@ export function activate(
     const automatic = options.automatic === true;
 
     const isSsoLimitError = (error: unknown): error is GitHubResponseError =>
-      isGitHubResponseError(error) &&
-      Boolean(error.ssoCause?.anonymousLimitReached);
-    const ssoFailure = failures.find((failure) =>
-      isSsoLimitError(failure.error),
-    );
-    if (
-      ssoFailure &&
-      (await shouldShowFailureNotice(ssoFailure.error, automatic))
-    ) {
-      const retryIds = getSourceIndexUpdateRetryEntries(batchResult).map(
-        (entry) => entry.source.id,
-      );
+      Boolean(getOwnerLimit(error));
+    // SSO の失敗は owner ごとに 1 回ずつ案内する
+    const ssoFailures = new Map<string, (typeof failures)[number]>();
+    for (const failure of failures) {
+      const limit = getOwnerLimit(failure.error);
+      if (limit && !ssoFailures.has(limit.owner)) {
+        ssoFailures.set(limit.owner, failure);
+      }
+    }
+    for (const [owner, ssoFailure] of [...ssoFailures].slice(
+      0,
+      MAX_SSO_OWNER_NOTICES,
+    )) {
+      if (!(await shouldShowFailureNotice(ssoFailure.error, automatic))) {
+        continue;
+      }
+      const retryIds = [
+        ssoFailure.entry.source.id,
+        ...batchResult.deferredByOwner
+          .filter((item) => getSourceOwner(item.entry.source.url) === owner)
+          .map((item) => item.entry.source.id),
+      ];
+      const scheduledAt =
+        deferral?.state.retryAt?.[ssoFailure.entry.source.id] ??
+        readRateLimitResumeState()?.retryAt?.[ssoFailure.entry.source.id];
       const retryAt =
-        rateLimitResumeTimer !== undefined &&
-        deferral?.state.sourceIds.includes(ssoFailure.entry.source.id) &&
-        deferral.state.resetAt
-          ? formatRateLimitResetAt(deferral.state.resetAt)
+        rateLimitResumeTimer !== undefined && scheduledAt
+          ? formatRateLimitResetAt(scheduledAt)
           : undefined;
       void notifySsoLimit(
         getSourceDisplayName(ssoFailure.entry.source),
@@ -2398,7 +2539,9 @@ export function activate(
           retryAt,
           retry: async () => {
             const current = await getRemoteSourceIndex();
-            const entries = toStaleSourceInfos(current, retryIds);
+            const entries = toStaleSourceInfos(current, [
+              ...new Set(retryIds),
+            ]);
             if (entries.length > 0) {
               skillIndex = await updateStaleSourceIndexes(current, entries);
               browseProvider.refresh();
@@ -2421,7 +2564,7 @@ export function activate(
 
     // SSO の失敗は SSO の案内に含める。それ以外の持ち越しは別に知らせる
     if (deferral && !isSsoLimitError(deferral.error)) {
-      await notifyRateLimitDeferred(deferral.state, deferral.error, automatic);
+      await notifyRateLimitDeferred(deferral, automatic);
     }
 
     // SSO と持ち越しで知らせた失敗は重ねない。別の原因の失敗は黙らせない
@@ -2447,98 +2590,82 @@ export function activate(
       const reason = formatStaleSourceFailureReason(firstFailure.error);
       const detailAction = messages.actionShowDetails();
       const authAction = messages.actionConfigureGitHubAuth();
-      const ssoAction = messages.actionOpenGitHubSso();
       const firstError = isGitHubResponseError(firstFailure.error)
         ? firstFailure.error
         : undefined;
+      const offersSso = Boolean(firstError?.ssoAuthorizationUrl);
+      const retryAction = offersSso ? messages.actionRetryNow() : undefined;
+      const message = messages.staleSourceIndexPartialFailed(
+        updatedCount,
+        otherFailures.length,
+        allStaleSources.length,
+        otherFailures
+          .slice(0, 3)
+          .map((failure) => getSourceDisplayName(failure.entry.source))
+          .join(", "),
+        reason,
+        skipped.length,
+      );
       const actions = shouldOfferGitHubAuth(firstFailure.error)
-        ? [
-            detailAction,
-            ...(firstError?.ssoAuthorizationUrl ? [ssoAction] : []),
-            authAction,
-          ]
+        ? [detailAction, authAction]
         : [detailAction];
+      const retryOtherFailures = async () => {
+        const current = await getRemoteSourceIndex();
+        const retryEntries = toStaleSourceInfos(
+          current,
+          otherFailures.map((failure) => failure.entry.source.id),
+        );
+        if (retryEntries.length > 0) {
+          skillIndex = await updateStaleSourceIndexes(current, retryEntries);
+        }
+      };
       // 閉じられるのを待たない。起動時の他の確認を止めない
-      void vscode.window
-        .showWarningMessage(
-          messages.staleSourceIndexPartialFailed(
-            updatedCount,
-            otherFailures.length,
-            allStaleSources.length,
-            otherFailures
-              .slice(0, 3)
-              .map((failure) => getSourceDisplayName(failure.entry.source))
-              .join(", "),
-            reason,
-            skipped.length,
-          ),
-          ...actions,
-        )
-        .then(async (action) => {
-          if (action === detailAction) {
-            sourceIndexChannel.show(true);
-          } else if (action === ssoAction && firstError) {
-            // 期限は押した時点で確かめる
-            const ssoUrl = resolveSsoAuthorizationUrl(firstError);
-            if (ssoUrl) {
-              // Uri を経由すると query の = が %3D になるので、文字列のまま渡す
-              await vscode.env.openExternal(ssoUrl as unknown as vscode.Uri);
-              // 認可した credential を次の更新で試せるよう、ブロック判定を捨てる
-              resetGitHubSsoCache();
-            }
-          } else if (action === authAction) {
-            // 認証を直せたら、全件ではなく落ちた source だけを引き直す
-            await showAuthHelp({
-              onRecovered: async () => {
-                const current = await getRemoteSourceIndex();
-                const retryEntries = toStaleSourceInfos(
-                  current,
-                  otherFailures.map((failure) => failure.entry.source.id),
-                );
-                if (retryEntries.length > 0) {
-                  skillIndex = await updateStaleSourceIndexes(
-                    current,
-                    retryEntries,
-                  );
-                }
-              },
-            });
-          }
-        });
+      void Promise.resolve(
+        offersSso && shouldOfferGitHubAuth(firstFailure.error)
+          ? showSsoNotice(ssoNoticeSeams, firstError, message, {
+              retryAction,
+              actions,
+            })
+          : vscode.window.showWarningMessage(message, ...actions),
+      ).then(async (action) => {
+        if (action === detailAction) {
+          sourceIndexChannel.show(true);
+        } else if (retryAction && action === retryAction) {
+          await retryOtherFailures();
+        } else if (action === authAction) {
+          // 認証を直せたら、全件ではなく落ちた source だけを引き直す
+          await showAuthHelp({ onRecovered: retryOtherFailures });
+        }
+      });
     }
 
     return nextIndex;
   }
 
   /**
-   * 再試行集合は failures ∪ skipped。skipped だけだと rate limit を起こした source が漏れる。
+   * 持ち越す source と source ごとの再試行時刻を保存する。
    * 1 回あたりの上限で溢れた分も同じ state に残し、約束した再開を取りこぼさない。
    */
   async function saveRateLimitResumeStateFromBatch(
     batchResult: SourceIndexUpdateBatchResult<StaleSourceInfo, SkillIndex>,
     deferred: StaleSourceInfo[],
     options: { silent?: boolean } = {},
-  ): Promise<{ state: RateLimitResumeState; error: unknown } | undefined> {
-    const rateLimitFailure = batchResult.failures.find(
-      (failure) =>
-        isGitHubResponseError(failure.error) &&
-        failure.error.kind === "rate-limit",
-    );
-
-    const handled = new Set(
-      [
-        ...batchResult.succeeded,
-        ...batchResult.failures.map((failure) => failure.entry),
-        ...batchResult.skipped,
-        ...deferred,
-      ].map((entry) => entry.source.id),
-    );
-    // 別のバッチで持ち越し中の source は、今回扱っていなければ残す
+  ): Promise<
+    | { state: RateLimitResumeState; error: unknown; count: number }
+    | undefined
+  > {
+    const rateLimitFailure = findBatchRateLimit(batchResult);
     const previous = readRateLimitResumeState();
-    const stillStale = previous
+    // 別のバッチで持ち越し中の source は、その後更新されていなければ残す
+    const stillPending = previous
       ? new Set(
           filterEligibleEntries(
-            getStaleSources(batchResult.value),
+            toStaleSourceInfos(batchResult.value, previous.sourceIds).filter(
+              ({ source }) =>
+                !source.lastIndexedAt ||
+                Date.parse(source.lastIndexedAt) <=
+                  Date.parse(previous.savedAt),
+            ),
             pruneFailureState(
               readSourceFailureState(),
               batchResult.value.sources,
@@ -2546,41 +2673,17 @@ export function activate(
           ).map((entry) => entry.source.id),
         )
       : new Set<string>();
-    const carried = (previous?.sourceIds || []).filter(
-      (id) => !handled.has(id) && stillStale.has(id),
-    );
-    const newIds = [
-      ...(rateLimitFailure
-        ? getSourceIndexUpdateRetryEntries(batchResult).map(
-            (entry) => entry.source.id,
-          )
-        : []),
-      ...deferred.map((entry) => entry.source.id),
-    ];
-    const keepsPrevious = carried.length > 0 && !rateLimitFailure;
-
-    const resetAt =
-      rateLimitFailure && isGitHubResponseError(rateLimitFailure.error)
-        ? rateLimitFailure.error.resetAt
-        : keepsPrevious
-          ? previous?.resetAt
-          : undefined;
-    const state = createRateLimitResumeState(
-      [...newIds, ...carried],
-      {
-        reason:
-          rateLimitFailure ||
-          (keepsPrevious && previous?.reason === "rate-limit")
-            ? "rate-limit"
-            : "deferred",
-        resetAt,
-        quiet: options.silent || (keepsPrevious && previous?.quiet),
-      },
-      // 持ち越しだけなら期限を延ばさない
-      newIds.length === 0 && previous ? new Date(previous.savedAt) : undefined,
-    );
+    const state = buildResumeState(batchResult, deferred, previous, {
+      silent: options.silent,
+      keepPrevious: (id) => stillPending.has(id),
+    });
 
     await writeRateLimitResumeState(state);
+    for (const item of batchResult.deferredByOwner) {
+      sourceIndexChannel.appendLine(
+        `[DEFERRED-SSO] ${item.entry.source.id} (${item.owner}) until ${state?.retryAt?.[item.entry.source.id] ?? "-"}`,
+      );
+    }
     if (!state) {
       return undefined;
     }
@@ -2593,15 +2696,23 @@ export function activate(
     sourceIndexChannel.appendLine(
       `[DEFERRED-RATE-LIMIT] ${state.sourceIds.join(", ")}`,
     );
-    return { state, error: rateLimitFailure.error };
+    const owned = new Set(
+      batchResult.deferredByOwner.map((item) => item.entry.source.id),
+    );
+    const count = new Set(
+      [...getSourceIndexUpdateRetryEntries(batchResult), ...deferred]
+        .map((entry) => entry.source.id)
+        .filter((id) => !owned.has(id)),
+    ).size;
+    return { state, error: rateLimitFailure.error, count };
   }
 
   /** rate limit で持ち越したことを知らせる。待たずに返し、起動処理を止めない */
   async function notifyRateLimitDeferred(
-    state: RateLimitResumeState,
-    error: unknown,
+    deferral: { state: RateLimitResumeState; error: unknown; count: number },
     automatic: boolean,
   ): Promise<void> {
+    const { state, error, count } = deferral;
     if (!(await shouldShowFailureNotice(error, automatic))) {
       return;
     }
@@ -2610,8 +2721,10 @@ export function activate(
     void vscode.window
       .showWarningMessage(
         messages.sourceIndexRateLimitDeferred(
-          state.sourceIds.length,
-          formatRateLimitResetAt(state.resetAt),
+          count,
+          formatRateLimitResetAt(
+            isGitHubResponseError(error) ? error.resetAt : state.resetAt,
+          ),
         ),
         resumeAction,
         detailsAction,
@@ -6337,23 +6450,50 @@ export function activate(
 
       const oldCount = skillIndex.skills.length;
 
-      let ssoFailure:
-        | { name: string; error: GitHubResponseError }
-        | undefined;
-      /** 手動更新は再開を予約しないので「手動で更新してください」と案内する */
-      const notifyManualSsoLimit = (command: string) => {
-        const { name, error } = ssoFailure!;
-        void notifySsoLimit(name, error, {
-          retry: () => vscode.commands.executeCommand(command),
-        }).catch((noticeError) =>
-          console.warn("[Skill Ninja] SSO notice failed:", noticeError),
+      // SSO 拒否後の匿名上限は owner ごとに持ち越し、他の source は更新を続ける
+      const ssoLimited = new Map<
+        string,
+        { name: string; error: GitHubResponseError; sourceIds: string[] }
+      >();
+      const ownerDeferred: Array<{ sourceId: string; retryAt?: string }> = [];
+      const notifyManualSsoLimits = async (): Promise<boolean> => {
+        if (ssoLimited.size === 0) {
+          return false;
+        }
+        await writeRateLimitResumeState(
+          addOwnerDeferrals(readRateLimitResumeState(), ownerDeferred),
         );
+        for (const item of [...ssoLimited.values()].slice(
+          0,
+          MAX_SSO_OWNER_NOTICES,
+        )) {
+          const scheduled =
+            readRateLimitResumeState()?.retryAt?.[item.sourceIds[0]];
+          void notifySsoLimit(item.name, item.error, {
+            retryAt:
+              rateLimitResumeTimer !== undefined && scheduled
+                ? formatRateLimitResetAt(scheduled)
+                : undefined,
+            retry: async () => {
+              const current = await getRemoteSourceIndex();
+              skillIndex = await updateStaleSourceIndexes(
+                current,
+                toStaleSourceInfos(current, item.sourceIds),
+              );
+              browseProvider.refresh();
+            },
+          }).catch((noticeError) =>
+            console.warn("[Skill Ninja] SSO notice failed:", noticeError),
+          );
+        }
+        return true;
       };
 
       const runIndexUpdate = async () => {
         let anySourceUpdated = false;
         let failed: { names: string[]; error: unknown } | undefined;
-        ssoFailure = undefined;
+        ssoLimited.clear();
+        ownerDeferred.length = 0;
         const completed = await withProgressOrCancel(
           messages.updatingIndex(),
           async (progress, isCancelled) => {
@@ -6374,15 +6514,21 @@ export function activate(
                   sourceIndexChannel.appendLine(
                     formatGitHubFailureLogLine(source.id, error),
                   );
-                  if (
-                    isGitHubResponseError(error) &&
-                    error.ssoCause?.anonymousLimitReached
-                  ) {
-                    ssoFailure ??= {
+                  const limit = getOwnerLimit(error);
+                  const owner = getSourceOwner(source.url) ?? limit?.owner;
+                  if (limit && owner && !ssoLimited.has(owner)) {
+                    ssoLimited.set(owner, {
                       name: getSourceDisplayName(source),
-                      error,
-                    };
+                      error: error as GitHubResponseError,
+                      sourceIds: [],
+                    });
                   }
+                },
+                onSourceDeferred: (source, retryAt) => {
+                  ownerDeferred.push({ sourceId: source.id, retryAt });
+                  ssoLimited
+                    .get(getSourceOwner(source.url) ?? "")
+                    ?.sourceIds.push(source.id);
                 },
               },
             );
@@ -6403,9 +6549,8 @@ export function activate(
         if (!completed) {
           return;
         }
-        if (ssoFailure) {
-          notifyManualSsoLimit("skillNinja.updateIndex");
-        } else if (failed) {
+        await notifyManualSsoLimits();
+        if (failed) {
           showOperationFailure(
             messages.sourceUpdatePartialFailure(
               failed.names.length,
@@ -6435,8 +6580,7 @@ export function activate(
       try {
         await runIndexUpdate();
       } catch (error: unknown) {
-        if (ssoFailure) {
-          notifyManualSsoLimit("skillNinja.updateIndex");
+        if ((await notifyManualSsoLimits()) && getOwnerLimit(error)) {
           return;
         }
         if (

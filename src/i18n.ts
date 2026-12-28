@@ -112,6 +112,11 @@ const jaMessages = {
     "{0} の SSO が未許可のため認証なしで取得し、上限（60回/時）に達しました",
   githubRetriesAfter: "{0} 以降に再試行します。",
   githubUpdateManually: "手動で更新してください。",
+  actionCopyCommand: "コマンドをコピー",
+  githubSsoSessionSteps:
+    "ブラウザーで SSO にサインインし、ターミナルで {0} を実行してから「今すぐ再試行」を押してください。",
+  githubSsoSessionStepsRedo:
+    "ブラウザーで SSO にサインインし、ターミナルで {0} を実行してから、操作をやり直してください。",
   sourceIndexFailureIdentityChanged:
     "URL の参照先が別のリポジトリに変わっています",
   chatFollowupSearchSkills: "スキルを検索",
@@ -668,6 +673,11 @@ const enMessages: MessageDictionary = {
     "{0} rejected your credential (SSO not authorized), and the anonymous limit (60/hour) is used up",
   githubRetriesAfter: "It retries after {0}.",
   githubUpdateManually: "Update manually.",
+  actionCopyCommand: "Copy command",
+  githubSsoSessionSteps:
+    "Sign in on the SSO page, run {0} in a terminal, then choose Retry now.",
+  githubSsoSessionStepsRedo:
+    "Sign in on the SSO page, run {0} in a terminal, then try again.",
   sourceIndexFailureIdentityChanged:
     "The URL now resolves to a different repository",
   chatFollowupSearchSkills: "Search Skills",
@@ -1301,6 +1311,11 @@ export const messages = {
     localize("githubSsoAnonymousReason", owner),
   githubRetriesAfter: (time: string) => localize("githubRetriesAfter", time),
   githubUpdateManually: () => localize("githubUpdateManually"),
+  actionCopyCommand: () => localize("actionCopyCommand"),
+  githubSsoSessionSteps: (command: string) =>
+    localize("githubSsoSessionSteps", command),
+  githubSsoSessionStepsRedo: (command: string) =>
+    localize("githubSsoSessionStepsRedo", command),
   sourceIndexFailureIdentityChanged: () =>
     localize("sourceIndexFailureIdentityChanged"),
   chatFollowupSearchSkills: () => localize("chatFollowupSearchSkills"),

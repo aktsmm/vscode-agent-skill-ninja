@@ -113,6 +113,27 @@ assert.equal(
 resetGitHubQuota();
 assert.equal(isGitHubQuotaLow(), false, "a changed credential drops the old quota");
 assert.equal(getGitHubUsageSnapshot().remaining, undefined);
+// 認証付きの枠を見た後は、SSO 拒否で匿名に切り替えた枠を判定に使わない
+const observe = (remainingValue, limitValue, authenticated) =>
+  recordGitHubResponse(
+    `${api}/contents/a`,
+    {
+      status: 200,
+      headers: headers({
+        "x-ratelimit-remaining": String(remainingValue),
+        "x-ratelimit-limit": String(limitValue),
+        "x-ratelimit-reset": String(future),
+      }),
+    },
+    authenticated,
+  );
+observe(4000, 5000, true);
+observe(0, 60, false);
+assert.equal(isGitHubQuotaLow(), false, "an anonymous count must not block");
+resetGitHubQuota();
+observe(0, 60, false);
+assert.equal(isGitHubQuotaLow(), true, "without a credential it still counts");
+resetGitHubQuota();
 quota(10, 60, future);
 assert.equal(isGitHubQuotaLow(), true, "the unauthenticated limit keeps a floor");
 quota(11, 60, future);

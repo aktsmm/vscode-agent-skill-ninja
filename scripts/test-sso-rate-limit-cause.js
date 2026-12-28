@@ -72,7 +72,7 @@ const RATE_HEADERS = {
 /** token 付きは SSO 拒否、匿名は anonymous() の結果を返す */
 function github(anonymous) {
   return async (_url, init) =>
-    init.headers.Authorization === "token good"
+    init.headers.Authorization === "token ghp_good"
       ? reply(200, "{}")
       : init.headers.Authorization
         ? reply(403, "Resource protected by organization SAML enforcement", SSO_HEADERS)
@@ -94,10 +94,11 @@ function setup() {
     },
     Clock,
   );
+  // 短い名前は classic PAT とみなす（認可の query を使うのは classic だけ）
   const get = async (url, token, request) =>
     fetch.fetchGitHubWithOptionalAuthRetry(url, {
       accept: "application/json",
-      token,
+      token: token && (token.startsWith("gho_") ? token : `ghp_${token}`),
       request,
       retry: { maxAttempts: 1 },
     });
@@ -167,6 +168,25 @@ async function main() {
       env.response.resolveSsoAuthorizationUrl(later, now),
       "https://github.com/enterprises/microsoftopensource/sso?authorization_request=SECRET",
     );
+  });
+
+  await test("a gh or OAuth token never gets the authorization query", async () => {
+    const env = setup();
+    const direct = await env.failure(tree, "gho_cli", github(limited));
+    assert.equal(direct.kind, "sso-required");
+    assert.equal(direct.ssoCredential, "session");
+    assert.equal(
+      env.response.resolveSsoAuthorizationUrl(direct, now),
+      "https://github.com/orgs/acme/sso",
+    );
+    const later = await env.failure(tree, "gho_cli", github(limited));
+    assert.equal(later.kind, "rate-limit");
+    assert.equal(later.ssoCredential, "session");
+    assert.equal(
+      env.response.resolveSsoAuthorizationUrl(later, now),
+      "https://github.com/orgs/acme/sso",
+    );
+    assert.ok(!util.inspect(later, { showHidden: true }).includes("SECRET"));
   });
 
   await test("another owner gets no SSO cause", async () => {
@@ -252,7 +272,7 @@ async function main() {
       Clock,
     );
     const resolve = updates.createSkillRevisionResolver(
-      "bad",
+      "ghp_bad",
       undefined,
       (url, options) =>
         env.fetch.fetchGitHubWithOptionalAuthRetry(url, {

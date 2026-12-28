@@ -44,12 +44,13 @@ import {
 import type { LocalEditState } from "./localEdits";
 import { describeBlockedSkillFolder } from "./skillFolderLock";
 import { resetGitHubSsoCache } from "./githubFetch";
+import { resetGhCliTokenState } from "./githubAuth";
 import {
   formatGitHubFailureLogLine,
   isGitHubResponseError,
-  resolveSsoAuthorizationUrl,
   type GitHubResponseError,
 } from "./githubResponse";
+import { needsSsoSessionRefresh, showSsoNotice } from "./ssoNotice";
 
 export interface SkillUpdateEntry {
   meta: SkillMeta;
@@ -1829,48 +1830,55 @@ export function registerSkillUpdateCommands(
     if (ssoFailure) {
       // SSO で匿名の上限に当たった場合は、原因と次の操作を示す
       const { name, error } = ssoFailure;
-      const authorize = messages.actionOpenGitHubSso();
       const retryNow = messages.actionRetryNow();
       const reviewRecovery = messages.recoveryReviewAction();
-      const ssoUrl = resolveSsoAuthorizationUrl(error);
-      void vscode.window
-        .showWarningMessage(
-          `${messages.githubSsoLimitNotice(name, error.ssoCause!.owner)} ${messages.githubUpdateManually()}`,
-          ...(ssoUrl ? [authorize] : []),
-          retryNow,
-          showDetails,
-          ...(recoveryNeeded ? [reviewRecovery] : []),
-          ...(renameOffers.length ? [installAction] : []),
-        )
-        .then(
-          async (choice) => {
-            if (choice === authorize) {
-              const url = resolveSsoAuthorizationUrl(error);
-              if (url) {
-                // Uri を経由すると query の = が %3D になるので、文字列のまま渡す
-                await vscode.env.openExternal(url as unknown as vscode.Uri);
-                resetGitHubSsoCache();
-              }
-            }
-            if (choice === retryNow) {
-              resetGitHubSsoCache();
-              // 失敗した段階（名前変更の確認など）ごと、同じ対象範囲でやり直す
-              return run(all, item, undefined, upgradeWorkspaceUri);
-            }
-            if (choice === showDetails) {
-              openDetails();
-            }
-            if (choice === reviewRecovery && recoveryNeeded) {
-              return vscode.commands.executeCommand(
-                "skillNinja.reviewInterruptedUpdates",
-              );
-            }
-            if (choice === installAction) {
-              return installRenamed();
-            }
+      const manual = needsSsoSessionRefresh(error)
+        ? ""
+        : messages.githubUpdateManually();
+      void showSsoNotice(
+        {
+          show: (text_, ...actions) =>
+            vscode.window.showWarningMessage(text_, ...actions),
+          openExternal: (url) =>
+            // Uri を経由すると query の = が %3D になるので、文字列のまま渡す
+            vscode.env.openExternal(url as unknown as vscode.Uri),
+          copyText: (value) => vscode.env.clipboard.writeText(value),
+          resetCredentials: () => {
+            resetGitHubSsoCache();
+            resetGhCliTokenState();
           },
-          () => undefined,
-        )
+          messages,
+        },
+        error,
+        [messages.githubSsoLimitNotice(name, error.ssoCause!.owner), manual]
+          .filter(Boolean)
+          .join(" "),
+        {
+          retryAction: retryNow,
+          actions: [
+            showDetails,
+            ...(recoveryNeeded ? [reviewRecovery] : []),
+            ...(renameOffers.length ? [installAction] : []),
+          ],
+        },
+      )
+        .then(async (choice) => {
+          if (choice === retryNow) {
+            // 失敗した段階（名前変更の確認など）ごと、同じ対象範囲でやり直す
+            return run(all, item, undefined, upgradeWorkspaceUri);
+          }
+          if (choice === showDetails) {
+            openDetails();
+          }
+          if (choice === reviewRecovery && recoveryNeeded) {
+            return vscode.commands.executeCommand(
+              "skillNinja.reviewInterruptedUpdates",
+            );
+          }
+          if (choice === installAction) {
+            return installRenamed();
+          }
+        })
         .then(undefined, () => undefined);
     } else if (failures.size || summary.repairNeeded || missingUpstream) {
       const report = messages.actionReportBug();

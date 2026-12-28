@@ -297,10 +297,18 @@ test("the auth recovery composition root is built once with every seam", () => {
 
   // 名前が並んでいるだけでは `showAuthHelp: async () => {}` のような無害に見える
   // 差し替えを止められない。実バインディングと VS Code API に固定する
+  assert.match(
+    factoryBlock[1],
+    /^ {2}resetGitHubSsoCache: resetSsoCredentials,$/m,
+    "the reset seam must clear both the SSO block and the gh CLI token",
+  );
+  assert.match(
+    extensionSource,
+    /function resetSsoCredentials\(\): void \{\s*resetGitHubSsoCache\(\);\s*resetGhCliTokenState\(\);/,
+  );
   for (const passthrough of [
     "showAuthHelp",
     "messages",
-    "resetGitHubSsoCache",
     "formatStaleSourceFailureReason",
   ]) {
     assert.match(
@@ -311,14 +319,21 @@ test("the auth recovery composition root is built once with every seam", () => {
   }
   assert.match(
     factoryBlock[1],
-    /showWarningMessage:[\s\S]*?vscode\.window\.showWarningMessage\(/,
+    /showWarningMessage: ssoNoticeSeams\.show,/,
     "the warning seam must reach vscode.window.showWarningMessage",
   );
   assert.match(
     factoryBlock[1],
-    /openExternal:[\s\S]*?vscode\.env\.openExternal\(/,
+    /openExternal:[\s\S]*?ssoNoticeSeams\.openExternal\(/,
     "the external-open seam must reach vscode.env.openExternal",
   );
+  const noticeSeams = /^const ssoNoticeSeams: SsoNoticeSeams = \{\n([\s\S]*?)^\};$/m.exec(
+    extensionSource,
+  );
+  assert.ok(noticeSeams, "SSO notice seams should be declared once");
+  assert.match(noticeSeams[1], /vscode\.window\.showWarningMessage\(/);
+  assert.match(noticeSeams[1], /vscode\.env\.openExternal\(/);
+  assert.match(noticeSeams[1], /vscode\.env\.clipboard\.writeText\(/);
 
   // extension.ts 側が使う名前は factory の戻り値から取る（旧ローカル定義の残骸を防ぐ）
   const bound = /^const \{\n([\s\S]*?)^\} = authRecovery;$/m.exec(

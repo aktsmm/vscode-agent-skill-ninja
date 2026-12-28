@@ -10,10 +10,15 @@ import {
   looksLikeGitHubAuthMessage,
   resolveSsoAuthorizationUrl,
 } from "./githubResponse";
+import { showSsoNotice } from "./ssoNotice";
 
 export interface AuthRecoveryMessages {
   actionOpenGitHubSso: () => string;
   actionConfigureGitHubAuth: () => string;
+  actionRetryNow: () => string;
+  actionCopyCommand: () => string;
+  githubSsoSessionSteps: (command: string) => string;
+  githubSsoSessionStepsRedo: (command: string) => string;
 }
 
 export interface AuthRecoverySeams {
@@ -26,6 +31,7 @@ export interface AuthRecoverySeams {
   ) => PromiseLike<string | undefined>;
   /** URL 文字列で受けることで、テストが vscode.Uri を用意せずに済む */
   openExternal: (url: string) => Promise<void>;
+  copyText: (text: string) => PromiseLike<unknown>;
   messages: AuthRecoveryMessages;
   resetGitHubSsoCache: () => void;
   formatStaleSourceFailureReason: (error: unknown) => string;
@@ -121,17 +127,30 @@ export function createAuthRecovery(seams: AuthRecoverySeams): AuthRecovery {
       return true;
     }
 
-    const ssoAction = seams.messages.actionOpenGitHubSso();
     const authAction = seams.messages.actionConfigureGitHubAuth();
-    const action = await seams.showWarningMessage(
+    const retryAction =
+      onRecovered && !authRecoveryRetryInFlight
+        ? seams.messages.actionRetryNow()
+        : undefined;
+    const action = await showSsoNotice(
+      {
+        show: seams.showWarningMessage,
+        openExternal: seams.openExternal,
+        copyText: seams.copyText,
+        resetCredentials: seams.resetGitHubSsoCache,
+        messages: seams.messages,
+      },
+      error,
       formatMessage(seams.formatStaleSourceFailureReason(error)),
-      ssoAction,
-      authAction,
+      { retryAction, actions: [authAction] },
     );
-    if (action === ssoAction) {
-      // 期限は押した時点で確かめる
-      await seams.openExternal(resolveSsoAuthorizationUrl(error) ?? ssoUrl);
-      seams.resetGitHubSsoCache();
+    if (retryAction && action === retryAction) {
+      authRecoveryRetryInFlight = true;
+      try {
+        await onRecovered!();
+      } finally {
+        authRecoveryRetryInFlight = false;
+      }
     } else if (action === authAction) {
       await runAuthHelp(onRecovered);
     }

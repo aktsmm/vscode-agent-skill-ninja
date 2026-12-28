@@ -93,7 +93,11 @@ Module._load = function patchedLoad(request, parent, isMain) {
     );
   }
   // vscode 非依存の純粋ヘルパーは実モジュールを使う。書き写すと実装と乖離する
-  if (request === "./sourceRefs" || request === "./skillInvocation") {
+  if (
+    request === "./sourceRefs" ||
+    request === "./skillInvocation" ||
+    request === "./sourceIndexUpdateBatch"
+  ) {
     return requireTypeScriptModule(
       path.join(__dirname, "..", "src", `${request.slice(2)}.ts`),
     );
@@ -321,14 +325,27 @@ async function main() {
   });
 
   await test("keeps the authorization_request in memory only", async () => {
-    const failure = createGitHubResponseError(
+    const rejected = () =>
       response(403, "Resource protected by organization SAML enforcement", {
         "x-github-sso":
           "required; url=https://github.com/orgs/acme/sso?authorization_request=SECRET",
-      }),
-      "Resource protected by organization SAML enforcement",
-      "GitHub tree request failed for acme/widgets",
+      });
+    const fail = (result) =>
+      createGitHubResponseError(
+        result,
+        "Resource protected by organization SAML enforcement",
+        "GitHub tree request failed for acme/widgets",
+      );
+    // 資格情報の種類が分からないものは、認可の query を持たない
+    assert.strictEqual(
+      fail(rejected()).ssoAuthorizationUrl,
+      "https://github.com/orgs/acme/sso",
     );
+    const annotated = rejected();
+    sandbox.exports.annotateGitHubResponse(annotated, {
+      ssoCredential: "classic-pat",
+    });
+    const failure = fail(annotated);
 
     assert.strictEqual(failure.kind, "sso-required");
     assert.strictEqual(

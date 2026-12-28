@@ -34,6 +34,12 @@ const { getSourceIndexUpdateRetryEntries, runSourceIndexUpdateBatch } = require(
   path.join(srcDir, "sourceIndexUpdateBatch.ts"),
 );
 const { GitHubResponseError } = require(path.join(srcDir, "githubResponse.ts"));
+const { addOwnerDeferrals, buildResumeState } = require(
+  path.join(srcDir, "sourceResumeState.ts"),
+);
+const { getDueSourceIds, getNextRetryTime } = require(
+  path.join(srcDir, "rateLimitResume.ts"),
+);
 
 let failures = 0;
 
@@ -239,6 +245,89 @@ async function run() {
       decideResumeRun(normalizeRateLimitResumeState(quiet), { mode: "prompt" }),
       "silent",
     );
+  });
+
+  await test("each SSO-deferred source keeps its own retry time", () => {
+    const now = new Date("2026-12-29T00:00:00.000Z");
+    const early = "2026-12-29T00:30:00.000Z";
+    const late = "2026-12-29T01:00:00.000Z";
+    const state = addOwnerDeferrals(
+      undefined,
+      [
+        { sourceId: "a", retryAt: late },
+        { sourceId: "b", retryAt: early },
+      ],
+      now,
+    );
+    assert.deepStrictEqual(state.retryAt, { a: late, b: early });
+    assert.strictEqual(getNextRetryTime(state, now), Date.parse(early));
+
+    // 再起動後も記録から同じ時刻を読む
+    const restored = normalizeRateLimitResumeState(
+      JSON.parse(JSON.stringify(state)),
+    );
+    assert.deepStrictEqual(getDueSourceIds(restored, now), []);
+    assert.deepStrictEqual(getDueSourceIds(restored, new Date(early)), ["b"]);
+    assert.deepStrictEqual(getDueSourceIds(restored, new Date(late)), [
+      "a",
+      "b",
+    ]);
+
+    // 別の owner の持ち越しを足しても、先の分は時刻ごと残る
+    const merged = addOwnerDeferrals(
+      restored,
+      [{ sourceId: "c", retryAt: late }],
+      now,
+    );
+    assert.deepStrictEqual(merged.sourceIds, ["c", "a", "b"]);
+    assert.strictEqual(merged.retryAt.b, early);
+    assert.strictEqual(addOwnerDeferrals(merged, [], now), merged);
+  });
+
+  await test("a record from before per-source times still waits for its reset", () => {
+    const old = normalizeRateLimitResumeState({
+      sourceIds: ["a"],
+      reason: "rate-limit",
+      resetAt: "2026-12-29T01:00:00.000Z",
+      savedAt: "2026-12-29T00:00:00.000Z",
+    });
+    assert.deepStrictEqual(
+      getDueSourceIds(old, new Date("2026-12-29T00:30:00.000Z")),
+      [],
+    );
+    assert.deepStrictEqual(
+      getDueSourceIds(old, new Date("2026-12-29T01:00:00.000Z")),
+      ["a"],
+    );
+  });
+
+  await test("a resume that only handled due sources keeps the others' times", () => {
+    const now = new Date("2026-12-29T00:30:00.000Z");
+    const previous = addOwnerDeferrals(
+      undefined,
+      [
+        { sourceId: "due", retryAt: "2026-12-29T00:10:00.000Z" },
+        { sourceId: "waiting", retryAt: "2026-12-29T01:00:00.000Z" },
+        { sourceId: "removed", retryAt: "2026-12-29T01:00:00.000Z" },
+      ],
+      new Date("2026-12-29T00:00:00.000Z"),
+    );
+    const next = buildResumeState(
+      {
+        value: undefined,
+        succeeded: [{ source: { id: "due" } }],
+        failures: [],
+        skipped: [],
+        deferredByOwner: [],
+      },
+      [],
+      previous,
+      { keepPrevious: (id) => id !== "removed", now },
+    );
+    assert.deepStrictEqual(next.sourceIds, ["waiting"]);
+    assert.strictEqual(next.retryAt.waiting, "2026-12-29T01:00:00.000Z");
+    // 持ち越しだけなら期限は延ばさない
+    assert.strictEqual(next.savedAt, previous.savedAt);
   });
 
   if (failures > 0) {

@@ -39,6 +39,7 @@ import {
   isGitHubResponseError,
   type GitHubResponseError,
 } from "./githubResponse";
+import { getOwnerLimit, getSourceOwner } from "./sourceIndexUpdateBatch";
 import {
   fetchGitHubWithOptionalAuthRetry,
   fetchGitHubWithRetry,
@@ -1736,6 +1737,8 @@ export async function updateIndexFromSources(
     onSourceFailures?: (names: string[], firstError: unknown) => void;
     /** 失敗ごと。ログと SSO の案内に使う */
     onSourceError?: (source: Source, error: unknown) => void;
+    /** SSO 拒否後の匿名上限で、同じ owner の分だけ持ち越した source */
+    onSourceDeferred?: (source: Source, retryAt: string | undefined) => void;
   } = {},
 ): Promise<SkillIndex> {
   // 別経路で SSO を認可されても回復できるよう、run ごとに再検証する
@@ -1761,11 +1764,14 @@ export async function updateIndexFromSources(
   const foreignScannerSourceIds: string[] = [];
   const totalSources = currentIndex.sources.length;
   let rateLimitedSourceId: string | undefined;
-  let rateLimitedForSso = false;
   let unscannedSourceCount = 0;
   let firstFailure: unknown;
+  // 持ち越しは SSO の案内が出すので、部分失敗の通知には含めない
+  let firstReportedFailure: unknown;
   const failedSourceNames: string[] = [];
   let skipReason: Error | undefined;
+  // SSO 拒否後の匿名上限に当たった owner は、残りの source もこの実行では走査しない
+  const limitedOwners = new Map<string, string | undefined>();
 
   for (const source of currentIndex.sources) {
     if (options.isCancelled?.()) {
@@ -1778,6 +1784,14 @@ export async function updateIndexFromSources(
     const existingBundlesForSource = (currentIndex.bundles || []).filter(
       (b) => b.source === source.id,
     );
+
+    const owner = getSourceOwner(source.url);
+    if (owner && limitedOwners.has(owner)) {
+      updatedSkills.push(...existingSkillsForSource);
+      updatedBundles.push(...existingBundlesForSource);
+      options.onSourceDeferred?.(source, limitedOwners.get(owner));
+      continue;
+    }
 
     // 実装していない scanner を代替走査すると、違う基準で拾った結果で上書きしてしまう
     if (hasForeignScanner(source)) {
@@ -1870,11 +1884,21 @@ export async function updateIndexFromSources(
       updatedSkills.push(...existingSkillsForSource);
       updatedBundles.push(...existingBundlesForSource);
 
+      const ownerLimit = getOwnerLimit(error);
+      if (ownerLimit && options.onSourceDeferred) {
+        limitedOwners.set(ownerLimit.owner, ownerLimit.retryAt);
+        if (owner) {
+          limitedOwners.set(owner, ownerLimit.retryAt);
+        }
+        options.onSourceDeferred(source, ownerLimit.retryAt);
+        continue;
+      }
+      firstReportedFailure ??= error;
+
       // rate limit に当たった後は残りも必ず失敗する。走査を続けても
       // 無駄なリクエストを積むだけなので、未走査分は既存データのまま残す
       if (isGitHubResponseError(error) && error.kind === "rate-limit") {
         rateLimitedSourceId = source.id;
-        rateLimitedForSso = Boolean(error.ssoCause?.anonymousLimitReached);
         const remainingSources = currentIndex.sources.slice(
           currentIndex.sources.indexOf(source) + 1,
         );
@@ -1902,7 +1926,7 @@ export async function updateIndexFromSources(
 
   // 1 件も更新できなかったのに成功と表示しない。呼び出し側が理由と回復手段を出す
   if (updatedSourceIds.size === 0 && firstFailure !== undefined) {
-    throw firstFailure;
+    throw firstReportedFailure ?? firstFailure;
   }
 
   // 現在の source 一覧に属さない孤立 bundle だけを温存する
@@ -1966,10 +1990,13 @@ export async function updateIndexFromSources(
   }
 
   if (failedSourceNames.length > 0) {
-    options.onSourceFailures?.(failedSourceNames, firstFailure ?? skipReason);
+    options.onSourceFailures?.(
+      failedSourceNames,
+      firstReportedFailure ?? skipReason,
+    );
   }
 
-  if (rateLimitedSourceId && !(rateLimitedForSso && options.onSourceError)) {
+  if (rateLimitedSourceId) {
     vscode.window.showWarningMessage(
       messages.sourceIndexRateLimitStopped(
         rateLimitedSourceId,

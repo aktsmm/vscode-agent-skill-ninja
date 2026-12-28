@@ -18,6 +18,7 @@ const STUBBED = new Set([
   "./githubResponse",
   "./constants",
   "./sourceUpdateReconcile",
+  "./sourceIndexUpdateBatch",
 ]);
 
 const originalLoad = Module._load;

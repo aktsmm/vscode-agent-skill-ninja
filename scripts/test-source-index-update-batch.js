@@ -89,6 +89,46 @@ async function main() {
     assert.strictEqual(result.skipped.length, 0);
   });
 
+  await test("an SSO-caused limit skips only that owner and keeps going", async () => {
+    const calls = [];
+    const limited = (ssoCause) =>
+      Object.assign(new Error("rate limit"), {
+        name: "GitHubResponseError",
+        kind: "rate-limit",
+        ssoCause,
+      });
+    const result = await runSourceIndexUpdateBatch(
+      ["acme/one", "other/x", "acme/two", "third/y", "third/z"],
+      [],
+      async (value, entry) => {
+        calls.push(entry);
+        if (entry === "acme/one") {
+          throw limited({
+            owner: "Acme",
+            anonymousLimitReached: true,
+            resetAt: "2026-12-29T01:00:00.000Z",
+          });
+        }
+        if (entry === "third/y") {
+          throw limited();
+        }
+        return [...value, entry];
+      },
+      (entry) => entry.split("/")[0],
+    );
+
+    assert.deepStrictEqual(calls, ["acme/one", "other/x", "third/y"]);
+    assert.deepStrictEqual(
+      result.deferredByOwner.map((item) => [item.entry, item.retryAt]),
+      [
+        ["acme/one", "2026-12-29T01:00:00.000Z"],
+        ["acme/two", "2026-12-29T01:00:00.000Z"],
+      ],
+    );
+    // 認証付き・原因不明の上限は全体を止める
+    assert.deepStrictEqual(result.skipped, ["third/z"]);
+  });
+
   console.log("\nSource index update batch tests passed.");
 }
 

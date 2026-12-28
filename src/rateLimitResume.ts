@@ -11,6 +11,8 @@ export interface RateLimitResumeState {
   sourceIds: string[];
   reason: SourceIndexResumeReason;
   resetAt?: string;
+  /** source ごとの再試行時刻。載っていない source はすぐ再開してよい */
+  retryAt?: Record<string, string>;
   savedAt: string;
   /** 通知を出さない持ち越し中に rate limit へ当たった。再開も通知しない */
   quiet?: boolean;
@@ -32,6 +34,7 @@ export function createRateLimitResumeState(
   options: {
     reason: SourceIndexResumeReason;
     resetAt?: string;
+    retryAt?: Record<string, string>;
     quiet?: boolean;
   },
   now: Date = new Date(),
@@ -44,15 +47,45 @@ export function createRateLimitResumeState(
     return undefined;
   }
 
+  const retryAt = options.retryAt
+    ? pickRetryTimes(options.retryAt, uniqueIds)
+    : undefined;
+  const earliest = retryAt
+    ? Object.values(retryAt).sort(
+        (left, right) => Date.parse(left) - Date.parse(right),
+      )[0]
+    : undefined;
+  const resetAt = options.resetAt ?? earliest;
+
   return {
     sourceIds: uniqueIds,
     reason: options.reason,
-    resetAt: Number.isFinite(Date.parse(options.resetAt ?? ""))
-      ? options.resetAt
-      : undefined,
+    resetAt: Number.isFinite(Date.parse(resetAt ?? "")) ? resetAt : undefined,
+    ...(retryAt ? { retryAt } : {}),
     savedAt: now.toISOString(),
     ...(options.quiet ? { quiet: true } : {}),
   };
+}
+
+function pickRetryTimes(
+  raw: unknown,
+  sourceIds: readonly string[],
+): Record<string, string> {
+  const times: Record<string, string> = {};
+  if (!raw || typeof raw !== "object") {
+    return times;
+  }
+  for (const id of sourceIds) {
+    const value = (raw as Record<string, unknown>)[id];
+    if (
+      Object.hasOwn(raw, id) &&
+      typeof value === "string" &&
+      Number.isFinite(Date.parse(value))
+    ) {
+      times[id] = value;
+    }
+  }
+  return times;
 }
 
 export function normalizeRateLimitResumeState(
@@ -91,9 +124,57 @@ export function normalizeRateLimitResumeState(
       Number.isFinite(Date.parse(candidate.resetAt))
         ? candidate.resetAt
         : undefined,
+    ...(candidate.retryAt
+      ? { retryAt: pickRetryTimes(candidate.retryAt, sourceIds) }
+      : {}),
     savedAt,
     ...(candidate.quiet === true ? { quiet: true } : {}),
   };
+}
+
+/**
+ * source ごとの再試行時刻。undefined はすぐ再開してよい。
+ * retryAt の無い以前の記録は、全体の reset 時刻を使う
+ */
+export function getSourceRetryTime(
+  state: RateLimitResumeState,
+  sourceId: string,
+): number | undefined {
+  if (state.retryAt) {
+    const value = state.retryAt[sourceId];
+    return value ? Date.parse(value) : undefined;
+  }
+  if (state.reason === "deferred") {
+    return undefined;
+  }
+  return state.resetAt
+    ? Date.parse(state.resetAt)
+    : Date.parse(state.savedAt) + RATE_LIMIT_RESUME_FALLBACK_DELAY_MS;
+}
+
+export function getDueSourceIds(
+  state: RateLimitResumeState,
+  now: Date = new Date(),
+): string[] {
+  return state.sourceIds.filter((id) => {
+    const time = getSourceRetryTime(state, id);
+    return time === undefined || now.getTime() >= time;
+  });
+}
+
+/** まだ来ていない再試行時刻のうち最も早いもの */
+export function getNextRetryTime(
+  state: RateLimitResumeState,
+  now: Date = new Date(),
+): number | undefined {
+  const times = state.sourceIds
+    .map((id) => getSourceRetryTime(state, id))
+    .filter((time): time is number => time !== undefined);
+  const future = times.filter((time) => time > now.getTime());
+  if (future.length > 0) {
+    return Math.min(...future);
+  }
+  return times.length > 0 ? Math.max(...times) : undefined;
 }
 
 export function isRateLimitResumeExpired(
@@ -128,18 +209,5 @@ export function shouldResumeRateLimitedUpdate(
   if (!state || isRateLimitResumeExpired(state, now)) {
     return false;
   }
-
-  if (state.reason === "deferred") {
-    return true;
-  }
-
-  const resetAt = state.resetAt ? Date.parse(state.resetAt) : Number.NaN;
-  if (Number.isFinite(resetAt)) {
-    return now.getTime() >= resetAt;
-  }
-
-  return (
-    now.getTime() - Date.parse(state.savedAt) >=
-    RATE_LIMIT_RESUME_FALLBACK_DELAY_MS
-  );
+  return getDueSourceIds(state, now).length > 0;
 }

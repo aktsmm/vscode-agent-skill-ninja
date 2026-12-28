@@ -903,6 +903,100 @@ async function run() {
       assert.strictEqual(requestedUrls.length, requestsBefore);
     });
 
+    await test("an SSO-caused anonymous limit defers only that owner's sources", async () => {
+      clearRepositoryResolutionCache();
+      const githubResponse = compileTsModule(
+        path.join(__dirname, "..", "src", "githubResponse.ts"),
+      );
+      const originalFetch =
+        indexUpdaterStubs["./githubFetch"].fetchGitHubWithOptionalAuthRetry;
+      const asked = [];
+      const limited = (owner) =>
+        new githubResponse.GitHubResponseError(
+          "rate-limit",
+          403,
+          "rate limit",
+          "2026-12-29T01:00:00.000Z",
+          undefined,
+          owner
+            ? {
+                ssoCause: {
+                  owner,
+                  anonymousLimitReached: true,
+                  resetAt: "2026-12-29T01:00:00.000Z",
+                },
+              }
+            : undefined,
+        );
+      const build = (failing) =>
+        compileTsModule(indexUpdaterPath, {
+          ...indexUpdaterStubs,
+          "./githubResponse": githubResponse,
+          "./githubFetch": {
+            ...indexUpdaterStubs["./githubFetch"],
+            fetchGitHubWithOptionalAuthRetry: async (url, ...rest) => {
+              asked.push(String(url));
+              const error = failing(String(url));
+              if (error) {
+                throw error;
+              }
+              return originalFetch(url, ...rest);
+            },
+          },
+        });
+      const source = (id, url) => ({
+        id,
+        name: id,
+        url,
+        type: "community",
+        branch: "main",
+        description: "",
+      });
+      const before = {
+        version: "1.0.0",
+        lastUpdated: "2026-07-01",
+        categories: [],
+        bundles: [],
+        skills: [],
+        sources: [
+          source("one", "https://github.com/acme/one"),
+          source("two", "https://github.com/acme/two"),
+          source("preset", "https://github.com/old-owner/old-repo"),
+        ],
+      };
+
+      const deferred = [];
+      const failures = [];
+      const after = await build((url) =>
+        url.includes("/acme/") ? limited("acme") : undefined,
+      ).updateIndexFromSources({}, before, undefined, {
+        onSourceDeferred: (item, retryAt) => deferred.push([item.id, retryAt]),
+        onSourceFailures: (names) => failures.push(...names),
+      });
+      assert.deepStrictEqual(deferred.map(([id]) => id), ["one", "two"]);
+      assert.strictEqual(deferred[1][1], "2026-12-29T01:00:00.000Z");
+      assert.ok(
+        !asked.some((url) => url.includes("/acme/two")),
+        "the limited owner's next source is not requested",
+      );
+      assert.ok(asked.some((url) => url.includes("old-repo")));
+      assert.deepStrictEqual(failures, []);
+      assert.ok(after.sources[2].lastIndexedAt, "the other owner is updated");
+      assert.strictEqual(after.sources[0].lastIndexedAt, undefined);
+
+      // 認証付き・原因不明の上限は、これまでどおり全体を止める
+      asked.length = 0;
+      deferred.length = 0;
+      clearRepositoryResolutionCache();
+      await assert.rejects(
+        build(() => limited()).updateIndexFromSources({}, before, undefined, {
+          onSourceDeferred: (item) => deferred.push(item.id),
+        }),
+      );
+      assert.deepStrictEqual(deferred, []);
+      assert.ok(!asked.some((url) => url.includes("old-repo")));
+    });
+
     await test("a foreign scanner is kept but never scanned", async () => {
       clearRepositoryResolutionCache();
       const before = {

@@ -5,9 +5,12 @@ import {
   annotateGitHubResponse,
   classifyGitHubFailure,
   extractSsoAuthorizationUrl,
+  getGitHubSsoCredential,
   getRateLimitResetAt,
+  getSsoUrlForCredential,
   SSO_AUTHORIZATION_URL_TTL_MS,
   type GitHubFailureKind,
+  type GitHubSsoCredential,
 } from "./githubResponse";
 
 const GITHUB_USER_AGENT = "VSCode-SkillNinja";
@@ -256,7 +259,13 @@ export async function fetchGitHubWithTimeout(
 
   try {
     const response = await fetch(url, { ...init, signal: controller.signal });
-    recordGitHubResponse(url, response);
+    recordGitHubResponse(
+      url,
+      response,
+      Boolean(
+        (init?.headers as Record<string, string> | undefined)?.Authorization,
+      ),
+    );
     return response;
   } catch (error) {
     if (timedOut) {
@@ -294,7 +303,12 @@ export function resetGitHubSsoCache(): void {
  */
 const ssoCauses = new Map<
   string,
-  { tokenHash: string; expiresAt: number; authorizationUrl?: string }
+  {
+    tokenHash: string;
+    expiresAt: number;
+    credential: GitHubSsoCredential;
+    authorizationUrl?: string;
+  }
 >();
 
 export function resetGitHubSsoCauses(): void {
@@ -522,6 +536,7 @@ async function requestWithAuthFallback(
           anonymousLimitReached: true,
           resetAt: getRateLimitResetAt(anonymousLimited),
         },
+        ssoCredential: cause.credential,
         ssoAuthorizationUrl: cause.authorizationUrl,
         ssoExpiresAt: cause.expiresAt,
       });
@@ -561,6 +576,11 @@ async function requestWithAuthFallback(
     ) {
       rememberSsoBlockedToken(url, sentToken);
     }
+    if (sentToken && kind === "sso-required") {
+      annotateGitHubResponse(candidate, {
+        ssoCredential: getGitHubSsoCredential(sentToken),
+      });
+    }
     // classic PAT の拒否は SSO の補足に混ぜない
     if (
       kind === "classic-pat-forbidden" &&
@@ -577,10 +597,15 @@ async function requestWithAuthFallback(
       sentToken === options.token
     ) {
       rejectedResponse = candidate;
+      const credential = getGitHubSsoCredential(sentToken);
       ssoCauses.set(owner, {
         tokenHash: hashGitHubToken(sentToken),
         expiresAt: Date.now() + SSO_AUTHORIZATION_URL_TTL_MS,
-        authorizationUrl: extractSsoAuthorizationUrl(candidate),
+        credential,
+        authorizationUrl: getSsoUrlForCredential(
+          extractSsoAuthorizationUrl(candidate),
+          credential,
+        ),
       });
     }
 

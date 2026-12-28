@@ -45,6 +45,8 @@ let remaining: number | undefined;
 let limit: number | undefined;
 let resetAt: string | undefined;
 let quotaObservedAt = 0;
+/** 認証ありの枠を見たら、匿名（SSO 拒否後など）の枠で一括操作を止めない */
+let authenticatedQuotaSeen = false;
 let since = new Date().toISOString();
 
 const QUOTA_OBSERVATION_TTL_MS = 5 * 60 * 1000;
@@ -57,6 +59,7 @@ export function resetGitHubQuota(): void {
   limit = undefined;
   resetAt = undefined;
   quotaObservedAt = 0;
+  authenticatedQuotaSeen = false;
 }
 
 export function classifyGitHubUsageUrl(
@@ -111,6 +114,7 @@ function readNumberHeader(
 export function recordGitHubResponse(
   url: string,
   response: Pick<Response, "status" | "headers">,
+  authenticated?: boolean,
 ): void {
   const category = classifyGitHubUsageUrl(url);
   if (!category) {
@@ -125,11 +129,15 @@ export function recordGitHubResponse(
   if (response.status === 304) {
     notModified += 1;
   }
+  if (authenticated === false && authenticatedQuotaSeen) {
+    return;
+  }
   const nextRemaining = readNumberHeader(
     response.headers,
     "x-ratelimit-remaining",
   );
   if (nextRemaining !== undefined) {
+    authenticatedQuotaSeen ||= authenticated === true;
     remaining = nextRemaining;
     quotaObservedAt = Date.now();
     limit = readNumberHeader(response.headers, "x-ratelimit-limit") ?? limit;
