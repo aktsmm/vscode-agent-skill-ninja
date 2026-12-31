@@ -463,6 +463,8 @@ In GitHub Copilot's **Agent Mode**, tools are automatically available.
 | `#removeSkillSource` | Remove a skill source             |
 | `#localizeSkill`     | Localize skill descriptions       |
 
+`description` follows the source repository: an index update replaces it with the upstream text (an English description set with `#localizeSkill` too), while `description_ja` is kept. Run **Update Index** once to refresh descriptions already stored.
+
 ### Usage Examples
 
 ```

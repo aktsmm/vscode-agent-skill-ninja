@@ -282,7 +282,7 @@ function loadModule(options = {}) {
       }
       if (request === "./i18n") {
         return {
-          isJapanese: () => false,
+          isJapanese: () => options.japanese === true,
           messages: {
             skillDownloadNotFoundNoAuth: (name) =>
               `Skill "${name}" was not found. Private repositories require GitHub authentication.`,
@@ -534,6 +534,59 @@ async function main() {
     );
 
     console.log("PASS installSkill resolves rawUrl/url when source is missing");
+
+    // 表示言語に関係なく、インストール済みの SKILL.md の説明を記録する（#33）
+    for (const japanese of [true, false]) {
+      const target = path.join(tmp, `locale-${japanese}`);
+      await loadModule({ japanese }).installSkill(
+        {
+          ...managedSkill,
+          description: "古い一覧の説明",
+          description_ja: "日本語訳",
+        },
+        makeUri(target),
+        { globalStorageUri: makeUri(path.join(tmp, "storage")) },
+      );
+      const meta = JSON.parse(
+        fs.readFileSync(
+          path.join(target, "local-media-transcription", ".skill-meta.json"),
+          "utf8",
+        ),
+      );
+      assert.strictEqual(meta.description, "Transcribe local media");
+      assert.strictEqual(meta.description_ja, "日本語訳");
+    }
+    console.log("PASS install records the description from SKILL.md in both languages");
+
+    // YAML の折り返し・空文字は記法のまま記録しない
+    for (const [yaml, expected] of [
+      ["description: >-\n  Folded first line\n  second line", "Folded first line second line"],
+      ["description: |\n  Literal line", "Literal line"],
+      [
+        "description: |-\n    Outer\n      indented\n  # YAML comment",
+        "Outer\n  indented",
+      ],
+      ['description: ""', "kept"],
+      ["description: ''", "kept"],
+    ]) {
+      const folder = path.join(tmp, "yaml", "skill");
+      fs.mkdirSync(folder, { recursive: true });
+      fs.writeFileSync(path.join(folder, "SKILL.md"), `---\nname: skill\n${yaml}\n---\n`);
+      fs.writeFileSync(
+        path.join(folder, ".skill-meta.json"),
+        JSON.stringify({ name: "skill", source: "x", description: "kept", categories: [] }),
+      );
+      await loadModule({}).refreshSingleSkillMetadata(
+        makeUri(path.join(folder, "SKILL.md")),
+      );
+      assert.strictEqual(
+        JSON.parse(fs.readFileSync(path.join(folder, ".skill-meta.json"), "utf8"))
+          .description,
+        expected,
+        yaml,
+      );
+    }
+    console.log("PASS description records the YAML value, not its syntax");
 
     const foundryResult = await installSkill(
       {

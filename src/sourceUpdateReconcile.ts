@@ -1,4 +1,4 @@
-import type { Bundle } from "./skillIndex";
+import type { Bundle, Skill } from "./skillIndex";
 
 /** 再試行しても結果が変わりにくい scan 失敗。通知の抑制と再試行間隔の判定に使う。 */
 export type SourceScanFailureKind =
@@ -45,6 +45,85 @@ export function createSourceBundleKey(
   bundle: Pick<Bundle, "source" | "id">,
 ): string {
   return `${bundle.source}:${bundle.id}`;
+}
+
+/** scanner が作った仮の説明の印。保存する前に除く */
+export type ScannedSkill = Skill & { placeholderDescription?: boolean };
+
+const normalizeSkillPath = (value: string): string =>
+  value
+    .replace(/\\/g, "/")
+    .replace(/(^|\/)skill\.md$/i, "")
+    .replace(/^\/+|\/+$/g, "");
+
+/** かな（半角も）を含めば日本語とみなす（漢字だけでは中国語と区別できない） */
+const looksJapanese = (value: string): boolean =>
+  /[\u3040-\u30ff\uff66-\uff9f]/.test(value);
+
+/**
+ * 走査結果を、同じ source の同じ path の既存項目と合わせる。
+ * 説明は取得した値を使い、空や仮の説明のときだけ以前の値を残す。
+ * 取得に失敗した path の既存項目は、そのまま残す。
+ */
+export function mergeScannedSkills(
+  existing: readonly Skill[],
+  scanned: readonly ScannedSkill[],
+  failedPaths: readonly string[],
+  sourceId: string,
+): Skill[] {
+  const byPath = new Map<string, Skill[]>();
+  for (const skill of existing) {
+    const key = normalizeSkillPath(skill.path);
+    byPath.set(key, [...(byPath.get(key) ?? []), skill]);
+  }
+
+  const merged: Skill[] = scanned.map((item) => {
+    const { placeholderDescription, ...skill } = item;
+    const candidates = byPath.get(normalizeSkillPath(skill.path)) ?? [];
+    // registry は同じ path に複数の項目を持てるので、その場合は名前で選ぶ
+    const previous =
+      candidates.find((candidate) => candidate.name === skill.name) ??
+      (candidates.length === 1 ? candidates[0] : undefined);
+    const fresh =
+      !placeholderDescription && skill.description.trim()
+        ? skill.description
+        : "";
+    let descriptionJa = skill.description_ja || previous?.description_ja;
+    if (
+      !descriptionJa &&
+      fresh &&
+      previous &&
+      looksJapanese(previous.description) &&
+      !looksJapanese(fresh)
+    ) {
+      descriptionJa = previous.description;
+    }
+    return {
+      ...skill,
+      source: sourceId,
+      description: fresh || previous?.description || skill.description,
+      ...(descriptionJa ? { description_ja: descriptionJa } : {}),
+    };
+  });
+
+  const failed = new Set(failedPaths.map(normalizeSkillPath));
+  const paths = new Set(merged.map((skill) => normalizeSkillPath(skill.path)));
+  for (const skill of existing) {
+    const key = normalizeSkillPath(skill.path);
+    if (!failed.has(key) || paths.has(key)) {
+      continue;
+    }
+    const sameName = merged.findIndex(
+      (item) => item.name.toLowerCase() === skill.name.toLowerCase(),
+    );
+    if (sameName < 0) {
+      merged.push(skill);
+    } else {
+      // 取得に失敗した項目は、同じ名前の別の場所で置き換えない
+      merged[sameName] = skill;
+    }
+  }
+  return merged;
 }
 
 /**

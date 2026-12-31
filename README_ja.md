@@ -458,6 +458,8 @@ GitHub Copilot の **Agent Mode** では、自動的に MCP ツールとして�
 | `#removeSkillSource` | スキルソースを削除         |
 | `#localizeSkill`     | スキル説明をローカライズ   |
 
+`description` は配布元に合わせます。インデックスを更新すると配布元の説明に置き換わります（`#localizeSkill` で書いた英語の説明も同じ）。`description_ja` は保持します。保存済みの古い説明は、**インデックスを更新** を 1 回実行すると直ります。
+
 ### 使用例
 
 ```

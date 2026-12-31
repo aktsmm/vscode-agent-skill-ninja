@@ -7,6 +7,9 @@ const WAIT_LIMIT_MS = 30_000;
 // 落ちたウィンドウが残した lock は回収する。保存はこれより十分に短い
 const STALE_MS = 60_000;
 
+export const INDEX_LOCK_TIMEOUT_MESSAGE =
+  "Another window is still saving the skill index.";
+
 export async function withFileLock<T>(
   lockPath: string,
   task: () => Promise<T>,
@@ -27,7 +30,7 @@ export async function withFileLock<T>(
         continue;
       }
       if (Date.now() > deadline) {
-        throw new Error("Another window is still saving the skill index.");
+        throw new Error(INDEX_LOCK_TIMEOUT_MESSAGE);
       }
       await new Promise((resolve) => setTimeout(resolve, 50));
     }

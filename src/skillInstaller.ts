@@ -1585,6 +1585,8 @@ export async function installSkillUpdate(
     }
     const bundledSkillPaths = await verifyNestedSkills(staged, revision);
     const stagedMetaUri = vscode.Uri.joinPath(staged, ".skill-meta.json");
+    // index の翻訳。2 回目の書き込みで、1 回目に引き継いだ値を index の値と取り違えない
+    let indexDescriptionJa: string | undefined | null = null;
     const relativePath = resolveTrustedRelativePath(root.rootUri, destination)!;
     // ダウンロード中や確認中に行われた説明の編集・登録の切り替えを、入れ替え直前にも引き継ぐ
     const writeStagedMeta = async (): Promise<Buffer | undefined> => {
@@ -1600,6 +1602,9 @@ export async function installSkillUpdate(
           "utf-8",
         ),
       ) as SkillMeta;
+      if (indexDescriptionJa === null) {
+        indexDescriptionJa = stagedMeta.description_ja;
+      }
       await vscode.workspace.fs.writeFile(
         stagedMetaUri,
         Buffer.from(
@@ -1608,6 +1613,9 @@ export async function installSkillUpdate(
               ...stagedMeta,
               customWhenToUse: current.metadata.customWhenToUse,
               registrationDisabled: current.metadata.registrationDisabled,
+              // index に翻訳が無いときは、入っている最新の翻訳を引き継ぐ
+              description_ja:
+                indexDescriptionJa || current.metadata.description_ja,
               sourceRevision: { ...revision, remotePath },
               bundledSkillPaths,
               relativePath,
@@ -2564,15 +2572,11 @@ async function installSkillCore(
   }
 
   // メタデータを保存（description などを後で取得できるように）
-  // 英語環境の場合はSKILL.mdからdescriptionを抽出（インデックスは日本語のため）
-  let description = skill.description;
-  if (!isJapanese()) {
-    const skillMdPath = vscode.Uri.joinPath(skillPath, "SKILL.md");
-    const extractedDesc = await extractDescriptionFromSkillMd(skillMdPath);
-    if (extractedDesc) {
-      description = extractedDesc;
-    }
-  }
+  // 表示言語に関係なく、インストールした SKILL.md の説明を使う（無ければ index の値）
+  const description =
+    (await extractDescriptionFromSkillMd(
+      vscode.Uri.joinPath(skillPath, "SKILL.md"),
+    )) || skill.description;
 
   // 中断で SKILL.md すら無いフォルダは走査に載らず修復対象から消えるので、
   // プレースホルダーだけ置いて「不完全」として見つかる状態にする
@@ -3942,30 +3946,55 @@ async function extractMetadataFromSkillMd(
 /**
  * frontmatter から description を抽出
  */
+/** ブロック形式（>- や |）の description は、本文のインデントより浅い行の手前まで */
+function readBlockDescription(frontmatter: string): string | undefined {
+  const lines = frontmatter.split("\n");
+  const start = lines.findIndex((line) =>
+    /^description:\s*[>|][0-9+-]*(\s+#.*)?\s*$/.test(line),
+  );
+  if (start < 0) {
+    return undefined;
+  }
+  const body: string[] = [];
+  let indent: number | undefined;
+  for (const line of lines.slice(start + 1)) {
+    if (!line.trim()) {
+      body.push("");
+      continue;
+    }
+    const current = line.length - line.trimStart().length;
+    indent ??= current;
+    if (current === 0 || current < indent) {
+      break;
+    }
+    body.push(line.slice(indent));
+  }
+  return body.join(/^description:\s*\|/.test(lines[start]) ? "\n" : " ").trim();
+}
+
 function extractDescriptionFromFrontmatter(frontmatter: string): string {
-  let description = "";
+  const block = readBlockDescription(frontmatter);
+  let description = block ?? "";
 
   // ダブルクォート対応
   const doubleQuoteMatch = frontmatter.match(
     /^description:\s*"([^"]*(?:""[^"]*)*)"/m,
   );
-  if (doubleQuoteMatch) {
+  if (!description && doubleQuoteMatch) {
     description = doubleQuoteMatch[1].replace(/""/g, '"');
   }
 
   // シングルクォート対応
-  if (!description) {
-    const singleQuoteMatch = frontmatter.match(
-      /^description:\s*'([^']*(?:''[^']*)*)'/m,
-    );
-    if (singleQuoteMatch) {
-      description = singleQuoteMatch[1].replace(/''/g, "'");
-    }
+  const singleQuoteMatch = frontmatter.match(
+    /^description:\s*'([^']*(?:''[^']*)*)'/m,
+  );
+  if (!description && singleQuoteMatch) {
+    description = singleQuoteMatch[1].replace(/''/g, "'");
   }
 
   // クォートなし（1行）
-  if (!description) {
-    const plainMatch = frontmatter.match(/^description:\s*(.+)$/m);
+  if (block === undefined && !doubleQuoteMatch && !singleQuoteMatch) {
+    const plainMatch = frontmatter.match(/^description:[ \t]*(.+)$/m);
     if (plainMatch) {
       description = plainMatch[1].trim();
     }

@@ -72,6 +72,7 @@ function harness(existingTemporary) {
     },
     customWhenToUse: "my custom text",
     registrationDisabled: true,
+    description_ja: "インストール時の訳",
   };
   fs.writeFileSync(
     path.join(destination, "SKILL.md"),
@@ -677,6 +678,7 @@ async function main() {
     assert.deepEqual(saved.sourceRevision, revision);
     assert.equal(saved.customWhenToUse, env.meta.customWhenToUse);
     assert.equal(saved.registrationDisabled, true);
+    assert.equal(saved.description_ja, "インストール時の訳");
     assert.equal(saved.relativePath, env.installedPath);
     assert.notEqual(saved.installedAt, env.meta.installedAt);
     assert.ok(env.requests.length >= 5);
@@ -810,6 +812,7 @@ async function main() {
           JSON.stringify({
             ...env.meta,
             customWhenToUse: "changed before swap",
+            description_ja: "入れ替え直前の訳",
           }),
         );
       },
@@ -819,6 +822,7 @@ async function main() {
       fs.readFileSync(path.join(env.destination, ".skill-meta.json"), "utf8"),
     );
     assert.equal(saved.customWhenToUse, "changed before swap");
+    assert.equal(saved.description_ja, "入れ替え直前の訳");
     assert.deepEqual(saved.sourceRevision, revision);
     env.clean();
   });

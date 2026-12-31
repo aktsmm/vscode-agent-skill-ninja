@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.78] - 2026-12-31
+
+### Fixed
+
+- **Updated Descriptions Are No Longer Stuck** ([#33](https://github.com/aktsmm/vscode-agent-skill-ninja/issues/33)) - Updating or re-adding a source now replaces stored descriptions with the upstream text. Japanese descriptions (`description_ja`, or older Japanese text kept in `description`) are preserved. An English description you set with the chat tool is also replaced on the next update / ソースの更新・再追加で、保存済みの説明を配布元の説明に置き換えます。日本語の説明（`description_ja`、または以前 `description` に入っていた日本語）は残します。チャットのツールで書いた英語の説明も、次の更新で配布元の内容に戻ります。
+- **The Bundled Catalog No Longer Rolls Back Your Latest Scan** - Entries you fetched after the bundled catalog was generated keep their fetched values on every load / 同梱一覧より後に取得した項目は、読み込むたびに同梱の値へ戻らないようにしました。
+- **One Failed Fetch No Longer Drops A Skill** - A skill whose file could not be fetched stays in the index as before / 1 件だけ取得に失敗したスキルは、一覧から消さずに残します。
+- **Installed Metadata Uses SKILL.md In Both Languages** - `.skill-meta.json` records the installed SKILL.md description in the Japanese UI too, including folded (`>-`) descriptions, and updating a skill keeps its Japanese translation / 日本語 UI でも、`.skill-meta.json` の説明はインストールした SKILL.md から記録します（`>-` の折り返し形式も本文を記録）。更新しても、入っている日本語訳は残します。
+
 ## [0.9.77] - 2026-12-29
 
 ### Added

@@ -2,7 +2,7 @@
 // プリインストールされたインデックスと更新可能なローカルインデックスを管理
 
 import * as vscode from "vscode";
-import { withFileLock } from "./fileLock";
+import { INDEX_LOCK_TIMEOUT_MESSAGE, withFileLock } from "./fileLock";
 import { fetchGitHubWithOptionalAuthRetry } from "./githubFetch";
 import { applyRetiredSources, getRetiredSourceIds } from "./retiredSources";
 import { pickNewerIndexedSource } from "./sourceIndexFreshness";
@@ -50,6 +50,8 @@ export interface Skill {
   argumentHint?: string;
   /** frontmatter の `context: fork`（サブエージェントで実行する実験的機能） */
   context?: SkillExecutionContext;
+  /** この端末でこの項目を取得できた日時（ISO 8601）。同梱カタログより新しければ手元を優先する */
+  scannedAt?: string;
 }
 
 /**
@@ -237,6 +239,7 @@ function normalizeIndexEntries<T>(
       "author",
       "version",
       "argumentHint",
+      "scannedAt",
       "lastIndexedAt",
       "lastIndexedBy",
       "name_ja",
@@ -457,18 +460,44 @@ let localIndexWriteQueue: Promise<unknown> = Promise.resolve();
 function writeLocalSkillIndex(
   context: vscode.ExtensionContext,
   index: SkillIndex,
+  /** 指定すると、ファイルが読み込んだ時と同じ（null は無い）場合だけ書く */
+  expected?: Uint8Array | null,
 ): Promise<void> {
   // 同じファイルへの rename が並ぶと Windows では失敗するので直列化する
   const run = localIndexWriteQueue.then(() =>
-    writeLocalSkillIndexNow(context, index),
+    writeLocalSkillIndexNow(context, index, expected),
   );
   localIndexWriteQueue = run.catch(() => undefined);
   return run;
 }
 
+function getSkillIndexLockPath(context: vscode.ExtensionContext): string {
+  return vscode.Uri.joinPath(context.globalStorageUri, "skill-index.lock")
+    .fsPath;
+}
+
+/** load の書き戻し。保存と同じ lock の中で読み直し、他の window の保存を消さない */
+async function persistLoadedSkillIndex(
+  context: vscode.ExtensionContext,
+  index: SkillIndex,
+  expected: Uint8Array | null,
+): Promise<void> {
+  try {
+    await withFileLock(getSkillIndexLockPath(context), () =>
+      writeLocalSkillIndex(context, index, expected),
+    );
+  } catch (error) {
+    if ((error as Error).message !== INDEX_LOCK_TIMEOUT_MESSAGE) {
+      throw error;
+    }
+    warnInvalidIndex("Another window is saving; the merged index was not written.");
+  }
+}
+
 async function writeLocalSkillIndexNow(
   context: vscode.ExtensionContext,
   index: SkillIndex,
+  expected?: Uint8Array | null,
 ): Promise<void> {
   const localIndexPath = vscode.Uri.joinPath(
     context.globalStorageUri,
@@ -484,6 +513,17 @@ async function writeLocalSkillIndexNow(
     tempPath,
     Buffer.from(JSON.stringify(index, null, 2), "utf-8"),
   );
+  if (expected !== undefined) {
+    const current = await vscode.workspace.fs
+      .readFile(localIndexPath)
+      .then((value) => Buffer.from(value), () => null);
+    const unchanged =
+      expected === null ? current === null : current?.equals(expected);
+    if (!unchanged) {
+      await vscode.workspace.fs.delete(tempPath).then(undefined, () => undefined);
+      return;
+    }
+  }
   for (let attempt = 1; ; attempt += 1) {
     try {
       await vscode.workspace.fs.rename(tempPath, localIndexPath, {
@@ -593,7 +633,10 @@ async function loadSharedSourcesIntoSkillIndex(
  */
 export async function loadSkillIndex(
   context: vscode.ExtensionContext,
+  /** 保存の lock の中で呼ぶときは書き戻さない（保存が続けて書く） */
+  options: { persist?: boolean } = {},
 ): Promise<SkillIndex> {
+  const persist = options.persist !== false;
   const localIndexPath = vscode.Uri.joinPath(
     context.globalStorageUri,
     "skill-index.json",
@@ -614,11 +657,13 @@ export async function loadSkillIndex(
   }
 
   let localIndex: SkillIndex;
+  let loaded: Uint8Array | undefined;
   let localInvalid = false;
   const rejectedSourceIds = new Set<string>();
   try {
     // ローカルインデックスを読み込む
     const content = await vscode.workspace.fs.readFile(localIndexPath);
+    loaded = content;
     localIndex = normalizeSkillIndex(
       JSON.parse(Buffer.from(content).toString("utf-8")),
       () => { localInvalid = true; },
@@ -632,7 +677,7 @@ export async function loadSkillIndex(
     const missing = code === "FileNotFound" || code === "ENOENT";
     if (missing && bundledIndex) {
       // ローカルにコピー
-      await writeLocalSkillIndex(context, bundledIndex);
+      if (persist) await persistLoadedSkillIndex(context, bundledIndex, null);
       return loadSharedSourcesIntoSkillIndex(context, bundledIndex);
     }
 
@@ -667,11 +712,47 @@ export async function loadSkillIndex(
       }
     : sharedMergedIndex;
   if (!localInvalid && rejectedSourceIds.size === 0 && shouldPersistMergedIndex(localIndex, safeIndex)) {
-    await writeLocalSkillIndex(context, safeIndex);
+    if (persist) await persistLoadedSkillIndex(context, safeIndex, loaded!);
   } else if (localInvalid || rejectedSourceIds.size) {
     warnInvalidIndex("Invalid entries were omitted; the local index was left untouched.");
   }
   return safeIndex;
+}
+
+/**
+ * 同梱カタログより新しく取得した項目は、取得で決まる値を手元のものにする。
+ * 翻訳と分類は同梱の値のまま。
+ */
+function preferScannedFields(merged: Skill, local: Skill): Skill {
+  const result: Skill = {
+    ...merged,
+    // 説明が空なら、同じ path の同梱項目の説明だけを使う
+    description:
+      local.description ||
+      (merged.path === local.path ? merged.description : ""),
+    path: local.path,
+    url: local.url ?? merged.url,
+    rawUrl: local.rawUrl ?? merged.rawUrl,
+    license: local.license || merged.license,
+    author: local.author || merged.author,
+    standalone: local.standalone ?? merged.standalone,
+    requires: local.requires ?? merged.requires,
+    bundle: local.bundle || merged.bundle,
+  };
+  // 走査のたびに決まる項目は、配布元で消えたことも反映する
+  for (const field of [
+    "invocation",
+    "argumentHint",
+    "context",
+    "version",
+  ] as const) {
+    if (local[field] === undefined) {
+      delete result[field];
+    } else {
+      Object.assign(result, { [field]: local[field] });
+    }
+  }
+  return result;
 }
 
 /**
@@ -766,7 +847,7 @@ function mergeSkillIndexes(
   const updatedSkills = localIndex.skills.map((localSkill) => {
     const bundledSkill = bundledSkillsByKey.get(createSkillKey(localSkill));
     if (bundledSkill) {
-      return {
+      const merged: Skill = {
         ...localSkill,
         ...bundledSkill,
         description_ja:
@@ -785,6 +866,12 @@ function mergeSkillIndexes(
         author: bundledSkill.author || localSkill.author,
         version: bundledSkill.version || localSkill.version,
       };
+      const catalogAt =
+        bundledSourcesById.get(localSkill.source)?.lastIndexedAt ||
+        bundledIndex.lastUpdated;
+      return Date.parse(localSkill.scannedAt ?? "") > Date.parse(catalogAt)
+        ? preferScannedFields(merged, localSkill)
+        : merged;
     }
     return localSkill;
   });
@@ -1036,7 +1123,7 @@ export function saveSkillIndex(
   const run = indexSaveQueue.then(() =>
     // 別ウィンドウの保存と read → merge → write が交差しないようにする
     withFileLock(
-      vscode.Uri.joinPath(context.globalStorageUri, "skill-index.lock").fsPath,
+      getSkillIndexLockPath(context),
       async () =>
         change?.isCancelled?.()
           ? index
@@ -1087,7 +1174,11 @@ async function saveSkillIndexNow(
   }
   // 走査の間に他で保存された内容を、古い一覧で上書きしない
   const next = change
-    ? applySkillIndexChange(await loadSkillIndex(context), index, change)
+    ? applySkillIndexChange(
+        await loadSkillIndex(context, { persist: false }),
+        index,
+        change,
+      )
     : index;
   // 読み込みの間に中止されたら、書き始める前にやめる
   if (change?.isCancelled?.()) {
