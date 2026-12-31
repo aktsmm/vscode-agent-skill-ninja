@@ -9,6 +9,7 @@ import {
   Bundle,
   normalizeGitHubRepoUrl,
   saveSkillIndex,
+  findBundledPresetSource,
 } from "./skillIndex";
 import {
   encodeGitRef,
@@ -2191,6 +2192,7 @@ export async function addSource(
   if (!repoUrl || typeof repoUrl !== "string") {
     throw new Error("repoUrl must be a valid string");
   }
+  const inputIndex = currentIndex;
 
   // 別経路で SSO を認可されても回復できるよう、run ごとに再検証する
   resetGitHubSsoCache();
@@ -2199,9 +2201,19 @@ export async function addSource(
   // 登録済み source の再追加でも代替走査しない。判定は scan より前に行う
   // GitHub の owner/repo は大文字小文字を区別しない
   const urlKey = (url: string) => normalizeGitHubRepoUrl(url).toLowerCase();
-  const alreadyRegistered = currentIndex.sources.find(
-    (source) => urlKey(source.url) === urlKey(repoUrl),
-  );
+  const sameRepo = (source: Source) => urlKey(source.url) === urlKey(repoUrl);
+  let alreadyRegistered = currentIndex.sources.find(sameRepo);
+  // 削除した preset は、同梱の id と走査設定を引き継いで追加し直す。id を別の登録が使っていれば引き継がない
+  if (!alreadyRegistered) {
+    const preset = await findBundledPresetSource(context, sameRepo);
+    if (preset && !currentIndex.sources.some((s) => s.id === preset.id)) {
+      alreadyRegistered = preset;
+      currentIndex = {
+        ...currentIndex,
+        sources: [...currentIndex.sources, preset],
+      };
+    }
+  }
   if (alreadyRegistered && hasForeignScanner(alreadyRegistered)) {
     throw new Error(
       messages.sourceIndexForeignScannerKept(alreadyRegistered.scanner!),
@@ -2365,7 +2377,7 @@ export async function addSource(
 
   // 保存
   if (isCancelled?.()) {
-    return { index: currentIndex, addedSkills: 0 };
+    return { index: inputIndex, addedSkills: 0 };
   }
   const savedIndex =
     (await saveSkillIndex(context, updatedIndex, {

@@ -439,6 +439,7 @@ async function run() {
     const indexUpdaterStubs = {
       "./skillIndex": {
         saveSkillIndex: async () => {},
+        findBundledPresetSource: async () => undefined,
         // 実装を書き写さず同じ関数を渡す
         normalizeGitHubRepoUrl,
       },

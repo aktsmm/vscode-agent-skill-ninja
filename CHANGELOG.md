@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.79] - 2026-12-31
+
+### Fixed
+
+- **Curated Bundles Return After Re-adding A Source** - A bundle defined by the bundled catalog (for example `pai-kai` in PAI Packs) is restored while any of its skills is still in the source. In 0.9.78 it could disappear after removing and re-adding the source; it now comes back on the next load. A bundle whose skills are all gone stays hidden / 同梱一覧で定義した bundle（例: PAI Packs の `pai-kai`）は、中のスキルが 1 つでも配布元に残っていれば戻します。0.9.78 では配布元を削除して追加し直すと消えることがありましたが、次の読み込みで戻ります。中のスキルがすべて消えた bundle は戻しません。
+- **A Removed Preset Keeps Its Identity When Added Again** - Removing a preset and adding its URL again now restores the preset (ID, name, type and scan settings) instead of creating a separate `owner-repo` source, so it no longer shows up twice after a restart / プリセットを削除して同じ URL を追加し直すと、`owner-repo` の別の配布元を作らず、プリセット（ID・名前・種別・走査設定）として戻します。再起動後に二重になることもなくなります。
+
 ## [0.9.78] - 2026-12-31
 
 ### Fixed

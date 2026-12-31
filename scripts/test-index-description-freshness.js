@@ -137,12 +137,14 @@ function fakeGitHub(repos) {
   };
 }
 
-function loadUpdater(repos) {
+function loadUpdater(repos, presets = []) {
   return load(
     path.join(src, "indexUpdater.ts"),
     {
       "./skillIndex": {
         saveSkillIndex: async () => undefined,
+        findBundledPresetSource: async (_context, matches) =>
+          structuredClone(presets.find(matches)),
         normalizeGitHubRepoUrl: (url) =>
           String(url).replace(/\.git$/, "").replace(/\/$/, "").toLowerCase(),
       },
@@ -781,11 +783,13 @@ async function completeScanTests() {
     );
     bundled.bundles = [
       { id: "set", source: "preset", name: "Set", description: "", skills: ["gone"] },
+      // 手書きの bundle は、1 件でも残っていれば戻す
+      { id: "live", source: "preset", name: "Live", description: "", skills: ["gone", "kept"] },
     ];
-    for (const [completeScanAt, expected] of [
-      ["2026-03-02T00:00:00.000Z", ["kept"]],
-      ["2026-02-28T00:00:00.000Z", ["gone", "kept"]],
-      [undefined, ["gone", "kept"]],
+    for (const [completeScanAt, expected, bundleIds] of [
+      ["2026-03-02T00:00:00.000Z", ["kept"], ["live"]],
+      ["2026-02-28T00:00:00.000Z", ["gone", "kept"], ["live", "set"]],
+      [undefined, ["gone", "kept"], ["live", "set"]],
     ]) {
       for (const sharedManifest of [false, true]) {
         const harness = makeIndexHarness({ sharedManifest });
@@ -800,7 +804,11 @@ async function completeScanTests() {
           const merged = await harness.module.loadSkillIndex(harness.context);
           const names = [...merged.skills].map((s) => s.name).sort();
           assert.deepEqual(names, expected, `${completeScanAt} ${sharedManifest}`);
-          assert.equal((merged.bundles || []).length, expected.length - 1);
+          assert.deepEqual(
+            [...(merged.bundles || [])].map((b) => b.id).sort(),
+            bundleIds,
+            `${completeScanAt} ${sharedManifest}`,
+          );
           assert.equal(merged.sources[0].completeScanAt, completeScanAt);
           const writes = harness.counters.writes;
           await harness.module.loadSkillIndex(harness.context);
@@ -808,6 +816,66 @@ async function completeScanTests() {
         } finally {
           harness.cleanup();
         }
+      }
+    }
+  });
+
+  await test("a curated bundle returns after the preset is removed and added again", async () => {
+    // preset の id は owner-repo と違うことがある（pai-packs と同じ形）
+    const preset = source("packs", "acme/packs", {
+      name: "Packs",
+      type: "official",
+      lastIndexedAt: "2026-03-01T00:00:00.000Z",
+    });
+    const files = { "a/SKILL.md": skillMd("a", "Alpha") };
+    const bundled = indexOf([preset], [entry("packs", "a", "a")]);
+    bundled.bundles = [
+      { id: "kai", source: "packs", name: "Kai", description: "", skills: ["a"] },
+    ];
+    const local = indexOf([preset], [entry("packs", "a", "a")]);
+    local.bundles = bundled.bundles;
+    const updater = loadUpdater({ "acme/packs": { files } }, [preset]);
+    const removed = (await updater.removeSource({}, local, "packs")).index;
+    const readded = (
+      await updater.addSource({}, removed, "https://github.com/acme/packs")
+    ).index;
+    assert.deepEqual(
+      [...readded.sources].map((s) => `${s.id} ${s.name} ${s.type}`),
+      ["packs Packs official"],
+    );
+    // 同梱の id を別の URL が使っていたら、上書きせず owner-repo で追加する
+    const taken = source("packs", "acme/custom", { name: "Custom" });
+    const occupied = await loadUpdater({ "acme/packs": { files } }, [preset]).addSource(
+      {},
+      indexOf([taken], [entry("packs", "mine", "mine")]),
+      "https://github.com/acme/packs",
+    );
+    assert.deepEqual(
+      [...occupied.index.sources].map((s) => `${s.id} ${s.url}`),
+      [`packs ${taken.url}`, "acme-packs https://github.com/acme/packs"],
+    );
+    assert.ok(occupied.index.skills.some((s) => s.name === "mine"));
+    // 0.9.78 で bundle を失った index は、1 件の更新の後でも読み込みで戻る
+    const updated = (
+      await updater.updateSingleSource({}, structuredClone(readded), "packs")
+    ).index;
+    for (const [route, index] of Object.entries({ readded, updated })) {
+      const harness = makeIndexHarness();
+      try {
+        harness.bundled(bundled);
+        harness.local(JSON.parse(JSON.stringify(index)));
+        const merged = await harness.module.loadSkillIndex(harness.context);
+        assert.ok(Date.parse(merged.sources[0].completeScanAt), route);
+        assert.deepEqual(
+          [...(merged.bundles || [])].map((b) => b.id),
+          ["kai"],
+          route,
+        );
+        const writes = harness.counters.writes;
+        await harness.module.loadSkillIndex(harness.context);
+        assert.equal(harness.counters.writes, writes, `${route} second load`);
+      } finally {
+        harness.cleanup();
       }
     }
   });

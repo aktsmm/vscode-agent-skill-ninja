@@ -457,6 +457,26 @@ async function readBundledSkillIndex(
   }
 }
 
+/**
+ * 同梱の preset source。削除した preset を同じ URL で追加し直すときに、
+ * id と走査設定を引き継ぐ
+ */
+export async function findBundledPresetSource(
+  context: vscode.ExtensionContext,
+  matches: (source: Source) => boolean,
+): Promise<Source | undefined> {
+  const bundled = await readBundledSkillIndex(
+    vscode.Uri.joinPath(context.extensionUri, "resources", "skill-index.json"),
+  ).catch(() => null);
+  if (!bundled) {
+    return undefined;
+  }
+  const retired = getRetiredSourceIds(bundled.retiredSources);
+  return bundled.sources.find(
+    (source) => !retired.has(source.id) && matches(source),
+  );
+}
+
 let localIndexWriteCount = 0;
 let localIndexWriteQueue: Promise<unknown> = Promise.resolve();
 
@@ -812,10 +832,16 @@ function mergeSkillIndexes(
   const newCategories = bundledIndex.categories.filter(
     (category) => !localCategoryIds.has(category.id),
   );
+  // bundle は同梱で手作業で定義するので、中のスキルが 1 件でも残っていれば戻す
+  const hasMember = (bundle: Bundle) =>
+    localIndex.skills.some(
+      (skill) =>
+        skill.source === bundle.source && bundle.skills?.includes(skill.name),
+    );
   const newBundles = (bundledIndex.bundles || []).filter(
     (bundle) =>
       !localBundleKeys.has(createBundleKey(bundle)) &&
-      !scannedPastCatalog.has(bundle.source),
+      (!scannedPastCatalog.has(bundle.source) || hasMember(bundle)),
   );
 
   // 既存ソースをバンドル版で補完・更新
