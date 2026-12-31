@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The Bundled Catalog No Longer Rolls Back Your Latest Scan** - Entries you fetched after the bundled catalog was generated keep their fetched values on every load / 同梱一覧より後に取得した項目は、読み込むたびに同梱の値へ戻らないようにしました。
 - **One Failed Fetch No Longer Drops A Skill** - A skill whose file could not be fetched stays in the index as before / 1 件だけ取得に失敗したスキルは、一覧から消さずに残します。
 - **Installed Metadata Uses SKILL.md In Both Languages** - `.skill-meta.json` records the installed SKILL.md description in the Japanese UI too, including folded (`>-`) descriptions, and updating a skill keeps its Japanese translation / 日本語 UI でも、`.skill-meta.json` の説明はインストールした SKILL.md から記録します（`>-` の折り返し形式も本文を記録）。更新しても、入っている日本語訳は残します。
+- **Preset Index 1.39.0** - Removed `ce-commit` and `ce-worktree`, which Compound Engineering deleted upstream / 上流で削除された Compound Engineering の 2 件を同梱の一覧から外しました。
 
 ## [0.9.77] - 2026-12-29
 

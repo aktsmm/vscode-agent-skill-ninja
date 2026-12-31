@@ -1,6 +1,6 @@
 {
-  "version": "1.38.0",
-  "lastUpdated": "2026-12-27",
+  "version": "1.39.0",
+  "lastUpdated": "2026-12-31",
   "retiredSources": [
     {
       "id": "openai-codex"
@@ -4821,15 +4821,6 @@
       "description_ja": ""
     },
     {
-      "name": "ce-commit",
-      "source": "compound-engineering",
-      "path": "skills/ce-commit",
-      "invocation": "auto",
-      "categories": [],
-      "description": "Create a git commit with a clear, value-communicating message. Use when the user asks to commit/save staged or unstaged changes with a repo-appropriate message.",
-      "description_ja": ""
-    },
-    {
       "name": "ce-commit-push-pr",
       "source": "compound-engineering",
       "path": "skills/ce-commit-push-pr",
@@ -5074,15 +5065,6 @@
       "argumentHint": "[Plan path, work description, or recovery request with run id; blank uses latest] | [mode:return-to-caller [implementation_engine:<compact-json>] [implementation_run:<safe-id>] <plan path> for outer orchestrators]",
       "categories": [],
       "description": "Execute a plan or concrete work prompt end-to-end. Use when implementing from a plan document, a spec path, or a clear build request; use ce-debug for open-ended bugs. Standalone use owns the shipping tail; outer orchestrators pass `mode:return-to-caller [implementation_engine:<compact-json>] [implementation_run:<safe-id>] <plan path>` for implementation, recovery, and local verification only.",
-      "description_ja": ""
-    },
-    {
-      "name": "ce-worktree",
-      "source": "compound-engineering",
-      "path": "skills/ce-worktree",
-      "invocation": "auto",
-      "categories": [],
-      "description": "Set up isolated git worktrees — create a new branch for fresh work, or attach a worktree to an existing branch/PR/commit to work on it in isolation. Use when starting isolated work or isolating an existing ref; detects existing isolation first.",
       "description_ja": ""
     },
     {
