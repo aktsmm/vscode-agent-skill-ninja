@@ -1333,6 +1333,39 @@ async function main() {
     assert.equal(result.status, "ok");
     assert.equal(env.readFreshMeta().sourceRevision.commitSha, revision.commitSha);
   });
+  await test("retrying an incomplete install keeps a copy edited in the meantime", async (env) => {
+    let failures = 2;
+    env.state.fetchHook = (url) =>
+      url.endsWith("SKILL.md") && failures-- > 0
+        ? env.response("failure", 500)
+        : undefined;
+    const skillMd = path.join(env.rootPath, "demo", "SKILL.md");
+    const snapshot = () => env.readFreshMeta().incompleteSnapshot;
+    // 通知が出ている間に手で直してから「再試行」を押す
+    Object.defineProperty(env.state, "errorChoice", {
+      get() {
+        fs.writeFileSync(skillMd, "---\nname: demo\n---\nfixed by hand");
+        return "test message";
+      },
+    });
+    await assert.rejects(env.runFresh({ interactive: true }), /incomplete/i);
+    assert.match(fs.readFileSync(skillMd, "utf8"), /fixed by hand/);
+    assert.ok(snapshot(), "the incomplete copy records what was written");
+    assert.equal(
+      await env.installer.detectIncompleteCopyEdits(
+        path.dirname(skillMd),
+        snapshot(),
+      ),
+      "edited",
+    );
+    assert.equal(
+      await env.installer.detectIncompleteCopyEdits(
+        path.dirname(skillMd),
+        undefined,
+      ),
+      "unverified",
+    );
+  });
   await test("restore never writes over another copy and leaves nothing on failure", async (env) => {
     const demo = path.join(env.rootPath, "demo");
     const pinned = {

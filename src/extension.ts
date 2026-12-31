@@ -55,6 +55,7 @@ import {
   reinstallSkillStaged,
   SkillReinstallPlaceError,
   snapshotSkillForReinstall,
+  detectIncompleteCopyEdits,
   SkillUpdateRecoveryRequiredError,
   classifySkillInstallFailure,
   isRetryableInstallFailure,
@@ -173,8 +174,10 @@ import {
   detectInstallTargetEdits,
   detectLocalEdits,
   detectLocalEditsForAll,
+  installTargetHoldsSource,
   isSourceUnreachableError,
   type LocalEditState,
+  type LocalEditTarget,
 } from "./localEdits";
 import { runExclusiveBulk, tryStartBulkRun } from "./bulkRunLock";
 import {
@@ -504,8 +507,8 @@ async function confirmEditedReinstall(
   items: BulkInstallItem[],
   signal?: AbortSignal,
   onProgress?: (done: number, total: number) => void,
+  detect?: (targets: LocalEditTarget[]) => Promise<LocalEditState[]>,
 ): Promise<boolean> {
-  const token = await getGitHubToken();
   const checked = items.filter(
     (item) => item.installedMeta && item.uninstallRelativePath,
   );
@@ -518,17 +521,19 @@ async function confirmEditedReinstall(
       ).catch(() => "unreadable");
     }
   }
-  const states = await detectLocalEditsForAll(
-    checked.map((item) => ({
-      skillDir: resolveManagedSkillDirUri(
-        item.root.rootUri,
-        item.uninstallRelativePath!,
-      ).fsPath,
-      meta: item.installedMeta!,
-    })),
-    token,
-    { signal, onProgress },
-  );
+  const targets = checked.map((item) => ({
+    skillDir: resolveManagedSkillDirUri(
+      item.root.rootUri,
+      item.uninstallRelativePath!,
+    ).fsPath,
+    meta: item.installedMeta!,
+  }));
+  const states = detect
+    ? await detect(targets)
+    : await detectLocalEditsForAll(targets, await getGitHubToken(), {
+        signal,
+        onProgress,
+      });
   const flagged = new Map<BulkInstallItem, LocalEditState>();
   checked.forEach((item, index) => {
     if (states[index] !== "clean") {
@@ -589,6 +594,21 @@ async function keepEditedBundleItems(
       return undefined;
     }
     onProgress?.(index + 1, items.length);
+    // 導入までの間に変わったフォルダは上書きしないよう、調べる前の内容を覚える
+    const folderName = resolveSkillFolderName(item.skill);
+    item.approvedSnapshot = await snapshotSkillForReinstall(
+      path.join(item.root.rootUri.fsPath, folderName),
+    ).catch(() => "unreadable");
+    // 同じ配布元の上書きは、取得して確かめてから置き換える経路にする（取得中の保存も守る）
+    if (
+      await installTargetHoldsSource(
+        item.root.rootUri.fsPath,
+        folderName,
+        item.skill.source,
+      )
+    ) {
+      item.uninstallRelativePath = folderName;
+    }
     const state = await detectInstallTargetEdits(
       item.root.rootUri.fsPath,
       resolveSkillFolderName(item.skill),
@@ -668,7 +688,8 @@ async function installBulkItem(
       item.approvedSnapshot ??= await snapshotSkillForReinstall(
         installedDir,
       ).catch(() => "unreadable");
-    }    // 取得元に届かない・配布元から消えたなら、取得せずに古いコピーを残す
+    }
+    // 取得元に届かない・配布元から消えたなら、取得せずに古いコピーを残す
     if (item.uninstallRelativePath && resolveSourceRevision) {
       const index = await loadSkillIndex(context);
       const target = await resolveSkillDownloadTarget(
@@ -704,6 +725,34 @@ async function installBulkItem(
       signal,
       resolveSourceRevision,
     };
+    // 上書き導入は、開始前に確かめた内容のままのフォルダだけを書き換える
+    const target =
+      !item.uninstallRelativePath && item.approvedSnapshot !== undefined
+        ? path.join(
+            item.root.rootUri.fsPath,
+            resolveSkillFolderName(item.skill),
+          )
+        : undefined;
+    const readTarget = () =>
+      snapshotSkillForReinstall(target!).catch(() => "unreadable");
+    if (target) {
+      const current = await readTarget();
+      if (
+        current === "unreadable" ||
+        current !== item.approvedSnapshot ||
+        vscode.workspace.textDocuments.some(
+          (document) =>
+            document.isDirty && isOpenedInside(target, document.uri.fsPath),
+        )
+      ) {
+        return {
+          status: "failed",
+          retryable: false,
+          failureKinds: ["unsaved"],
+          unsafeSkips: 0,
+        };
+      }
+    }
     const result = item.uninstallRelativePath
       ? await reinstallSkillStaged(
           item.skill,
@@ -716,6 +765,11 @@ async function installBulkItem(
       : await installSkill(item.skill, workspaceUri, context, item.root, {
           ...options,
           interactive: false,
+        }).finally(async () => {
+          // 自分の書き込みは、再試行を止める変更に数えない
+          if (target) {
+            item.approvedSnapshot = await readTarget();
+          }
         });
 
     return {
@@ -5276,11 +5330,32 @@ export function activate(
           root,
           label: meta.name,
           uninstallRelativePath: meta.relativePath || meta.name,
+          installedMeta: meta,
         });
       }
 
       if (repairItems.length === 0) {
         vscode.window.showWarningMessage(messages.repairIncompleteNoTargets());
+        return;
+      }
+
+      // 不完全なコピーは配布元と比べられないので、書いた直後の内容と比べる
+      if (
+        !(await confirmEditedReinstall(
+          repairItems,
+          undefined,
+          undefined,
+          (targets) =>
+            Promise.all(
+              targets.map(({ skillDir, meta }) =>
+                detectIncompleteCopyEdits(
+                  skillDir,
+                  (meta as SkillMeta).incompleteSnapshot,
+                ),
+              ),
+            ),
+        ))
+      ) {
         return;
       }
 

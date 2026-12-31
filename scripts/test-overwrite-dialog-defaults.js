@@ -30,23 +30,41 @@ function declaration(name) {
   }).outputText;
 }
 
-function harness({ states, pick }) {
+function harness({ states, pick, contents = {}, textDocuments = [], owned = [] }) {
   const dialogs = [];
   const notices = [];
+  const installed = [];
   const messages = new Proxy(
     {},
     { get: (_, key) => (...args) => [key, ...args].join(":") },
   );
   const sandbox = {
     messages,
+    path,
+    console,
     getGitHubToken: async () => undefined,
     resolveSkillFolderName: (skill) => skill.name,
     resolveManagedSkillDirUri: (_root, name) => ({ fsPath: name }),
-    snapshotSkillForReinstall: async () => "snapshot",
+    snapshotSkillForReinstall: async (dir) =>
+      contents[path.basename(dir)] ?? "missing",
+    isOpenedInside: (dir, file) => file.startsWith(dir + path.sep),
+    installTargetHoldsSource: async (_root, name) => owned.includes(name),
+    assertNoSkillUpdateRecovery: async () => {},
+    reinstallSkillStaged: async (skill, ...args) => {
+      installed.push([skill.name, args.at(-1).expectedSnapshot]);
+      return { status: "ok", failures: [] };
+    },
+    installSkill: async (skill) => {
+      installed.push(skill.name);
+      contents[skill.name] = `installed ${installed.length}`;
+      return { status: "partial", failures: [] };
+    },
+    isRetryableInstallFailure: () => true,
     detectInstallTargetEdits: async (_root, name) => states[name] ?? "clean",
     detectLocalEditsForAll: async (targets) =>
       targets.map(({ skillDir }) => states[skillDir] ?? "clean"),
     vscode: {
+      workspace: { textDocuments },
       window: {
         showWarningMessage: async (_message, _options, ...buttons) => {
           dialogs.push(buttons);
@@ -59,10 +77,99 @@ function harness({ states, pick }) {
     },
   };
   vm.runInNewContext(
-    `${declaration("confirmEditedReinstall")}\n${declaration("keepEditedBundleItems")}`,
+    [
+      "confirmEditedReinstall",
+      "keepEditedBundleItems",
+      "installBulkItem",
+    ]
+      .map(declaration)
+      .join("\n"),
     sandbox,
   );
-  return { sandbox, dialogs, notices };
+  return { sandbox, dialogs, notices, installed };
+}
+
+async function bulkGuardTests() {
+  const bundle = (...names) =>
+    items(...names).map(({ skill, root: itemRoot, label }) => ({
+      skill,
+      root: itemRoot,
+      label,
+    }));
+
+  // 同じ配布元の上書きは、取得して確かめてから置き換える経路にする（取得中の保存も守る）
+  {
+    const { sandbox, installed } = harness({
+      states: {},
+      pick: enter,
+      contents: { present: "v1" },
+      owned: ["present"],
+    });
+    const list = bundle("present", "new");
+    await sandbox.keepEditedBundleItems(list, () => false);
+    assert.equal(list[0].uninstallRelativePath, "present");
+    assert.equal(list[1].uninstallRelativePath, undefined);
+    await sandbox.installBulkItem(list[0], {}, {});
+    assert.deepEqual(Array.from(installed[0]), ["present", "v1"]);
+  }
+  // 確認した後に変わったフォルダは、バンドル導入で上書きしない
+  {
+    const contents = { kept: "v1" };
+    const { sandbox, installed } = harness({ states: {}, pick: enter, contents });
+    const list = bundle("kept");
+    await sandbox.keepEditedBundleItems(list, () => false);
+    contents.kept = "saved while the batch ran";
+    const outcome = await sandbox.installBulkItem(list[0], {}, {});
+    assert.deepEqual(Array.from(outcome.failureKinds), ["unsaved"]);
+    assert.equal(installed.length, 0);
+  }
+  {
+    const { sandbox, installed } = harness({
+      states: {},
+      pick: enter,
+      contents: { open: "v1" },
+      textDocuments: [
+        {
+          isDirty: true,
+          uri: { fsPath: path.join("/skills", "open", "SKILL.md") },
+        },
+      ],
+    });
+    const list = bundle("open");
+    await sandbox.keepEditedBundleItems(list, () => false);
+    await sandbox.installBulkItem(list[0], {}, {});
+    assert.equal(installed.length, 0, "unsaved edits are not overwritten");
+  }
+  // 自分が書いた後の再試行は、そのまま進む
+  {
+    const { sandbox, installed } = harness({ states: {}, pick: enter });
+    const list = bundle("fresh");
+    await sandbox.keepEditedBundleItems(list, () => false);
+    await sandbox.installBulkItem(list[0], {}, {});
+    await sandbox.installBulkItem(list[0], {}, {});
+    assert.equal(installed.length, 2);
+  }
+
+  // 不完全な入れ直しも、導入後に編集したコピーは既定で残す
+  {
+    const { sandbox, dialogs } = harness({ states: {}, pick: enter });
+    const list = items("edited", "clean");
+    await sandbox.confirmEditedReinstall(
+      list,
+      undefined,
+      undefined,
+      async (targets) =>
+        targets.map(({ skillDir }) =>
+          skillDir === "edited" ? "edited" : "clean",
+        ),
+    );
+    assert.equal(dialogs.length, 1);
+    assert.deepEqual(labels(list), ["clean"]);
+    assert.match(
+      extensionSource,
+      /confirmEditedReinstall\(\s*repairItems,[\s\S]{0,400}?detectIncompleteCopyEdits/,
+    );
+  }
 }
 
 const items = (...names) =>
@@ -142,6 +249,8 @@ async function main() {
     read("skillInstaller.ts"),
     /\{ modal: true \},\s*messages\.actionKeepCurrent\(\),\s*overwrite,\s*\);/,
   );
+
+  await bulkGuardTests();
 
   console.log("PASS dialogs that can overwrite local edits default to keeping them");
 }

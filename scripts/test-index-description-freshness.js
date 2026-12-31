@@ -91,6 +91,9 @@ function fakeGitHub(repos) {
   const serve = (url) => {
     let match = /^https:\/\/api\.github\.com\/repos\/([^/]+\/[^/?]+)$/.exec(url);
     if (match) {
+      if (repos[match[1]]?.lookupFails) {
+        return response(503, {});
+      }
       return response(200, {
         full_name: match[1],
         default_branch: "main",
@@ -694,12 +697,213 @@ async function mergeTests() {
   });
 }
 
+async function completeScanTests() {
+  const id = "acme-skills";
+  const files = {
+    "a/SKILL.md": skillMd("a", "Alpha"),
+    "b/SKILL.md": skillMd("b", "Bee"),
+  };
+
+  await test("completeScanAt is set only when every item was read", async () => {
+    const complete = await runEveryUpdatePath(
+      { "acme/skills": { files } },
+      indexOf([source(id, "acme/skills")], []),
+      id,
+    );
+    for (const [route, index] of Object.entries(complete)) {
+      assert.ok(Date.parse(index.sources[0].completeScanAt), route);
+    }
+    const before = source(id, "acme/skills", {
+      completeScanAt: "2026-01-02T00:00:00.000Z",
+    });
+    const partial = await runEveryUpdatePath(
+      { "acme/skills": { files: { ...files, "a/SKILL.md": null } } },
+      indexOf([before], []),
+      id,
+    );
+    for (const [route, index] of Object.entries(partial)) {
+      assert.equal(
+        index.sources[0].completeScanAt,
+        "2026-01-02T00:00:00.000Z",
+        route,
+      );
+    }
+    // 一覧そのものが欠けた走査は、以前の印を残すと同梱の項目が隠れるので消す
+    const noBundles = await runEveryUpdatePath(
+      { "acme/skills": { files: { ...files, "bundle.json": null } } },
+      indexOf([before], []),
+      id,
+    );
+    for (const [route, index] of Object.entries(noBundles)) {
+      assert.equal(
+        index.sources[0].completeScanAt,
+        undefined,
+        `bundle.json ${route}`,
+      );
+    }
+    for (const [total, stamped] of [
+      [1, true],
+      [2, false],
+    ]) {
+      const registry = source(id, "acme/skills", {
+        scanner: "registry-json",
+        completeScanAt: "2026-01-02T00:00:00.000Z",
+      });
+      const { index } = await loadUpdater({
+        "acme/skills": {
+          files: {
+            "registry.json": JSON.stringify({
+              total,
+              skills: [{ name: "a", path: "a" }],
+            }),
+          },
+        },
+      }).updateSingleSource({}, indexOf([registry], []), id);
+      assert.equal(
+        index.sources[0].completeScanAt > "2026-01-02T00:00:00.000Z",
+        stamped,
+        `registry total ${total}`,
+      );
+    }
+  });
+
+  await test("a complete scan keeps removed skills out of the bundled merge", async () => {
+    const preset = source("preset", "acme/preset", {
+      type: "official",
+      lastIndexedAt: "2026-03-01T00:00:00.000Z",
+    });
+    const bundled = indexOf(
+      [preset],
+      [
+        entry("preset", "kept", "kept", { description: "Kept" }),
+        entry("preset", "gone", "gone", { description: "Gone" }),
+      ],
+    );
+    bundled.bundles = [
+      { id: "set", source: "preset", name: "Set", description: "", skills: ["gone"] },
+    ];
+    for (const [completeScanAt, expected] of [
+      ["2026-03-02T00:00:00.000Z", ["kept"]],
+      ["2026-02-28T00:00:00.000Z", ["gone", "kept"]],
+      [undefined, ["gone", "kept"]],
+    ]) {
+      for (const sharedManifest of [false, true]) {
+        const harness = makeIndexHarness({ sharedManifest });
+        try {
+          harness.bundled(bundled);
+          harness.local(
+            indexOf(
+              [{ ...preset, ...(completeScanAt ? { completeScanAt } : {}) }],
+              [entry("preset", "kept", "kept", { description: "Kept" })],
+            ),
+          );
+          const merged = await harness.module.loadSkillIndex(harness.context);
+          const names = [...merged.skills].map((s) => s.name).sort();
+          assert.deepEqual(names, expected, `${completeScanAt} ${sharedManifest}`);
+          assert.equal((merged.bundles || []).length, expected.length - 1);
+          assert.equal(merged.sources[0].completeScanAt, completeScanAt);
+          const writes = harness.counters.writes;
+          await harness.module.loadSkillIndex(harness.context);
+          assert.equal(harness.counters.writes, writes, "second load");
+        } finally {
+          harness.cleanup();
+        }
+      }
+    }
+  });
+}
+
+async function readdTests() {
+  await test("re-adding a preset keeps its id and settings", async () => {
+    const preset = source("acme-best", "acme/skills", {
+      name: "Acme Best",
+      type: "official",
+      description: "Curated",
+      includePaths: ["a"],
+    });
+    const harness = loadUpdater({
+      "acme/skills": {
+        files: {
+          "a/SKILL.md": skillMd("a", "Alpha"),
+          "b/SKILL.md": skillMd("b", "Bee"),
+        },
+      },
+    });
+    const { index } = await harness.addSource(
+      {},
+      indexOf([preset], [entry("acme-best", "a", "a")]),
+      "https://github.com/acme/skills",
+    );
+    const plain = (value) => JSON.parse(JSON.stringify(value));
+    assert.deepEqual(
+      plain(index.sources.map((s) => [s.id, s.name, s.type, s.description])),
+      [["acme-best", "Acme Best", "official", "Curated"]],
+    );
+    assert.deepEqual(
+      plain(index.skills.map((s) => [s.source, s.path, s.description])),
+      [["acme-best", "a", "Alpha"]],
+    );
+    const preset2 = source("acme-skills", "acme/skills", { repoId: 1 });
+    for (const url of [
+      "https://github.com/acme/skills",
+      "https://github.com/Acme/Skills",
+    ]) {
+      const replaced = loadUpdater({
+        "acme/skills": { id: 2, files: { "a/SKILL.md": skillMd("a", "A") } },
+        "Acme/Skills": { id: 2, files: { "a/SKILL.md": skillMd("a", "A") } },
+      });
+      await assert.rejects(
+        replaced.addSource({}, indexOf([preset2], []), url),
+        (error) => error.kind === "identity-changed",
+        url,
+      );
+    }
+    const cased = loadUpdater({
+      "Acme/Skills": { files: { "a/SKILL.md": skillMd("a", "A") } },
+    });
+    const readded = await cased.addSource(
+      {},
+      indexOf([source("acme-best", "acme/skills")], []),
+      "https://github.com/Acme/Skills",
+    );
+    assert.deepEqual(
+      plain(readded.index.sources.map((s) => s.id)),
+      ["acme-best"],
+    );
+
+    // 同じセッションで作り直されても古い ID で通さず、ID を確認できない時は残す
+    const repos = {
+      "acme/skills": { id: 1, files: { "a/SKILL.md": skillMd("a", "A") } },
+    };
+    const session = loadUpdater(repos);
+    const first = await session.addSource(
+      {},
+      indexOf([], []),
+      "https://github.com/acme/skills",
+    );
+    repos["acme/skills"].lookupFails = true;
+    const unverified = await session.addSource(
+      {},
+      first.index,
+      "https://github.com/acme/skills",
+    );
+    assert.equal(unverified.index.sources[0].repoId, 1);
+    repos["acme/skills"] = { id: 2, files: repos["acme/skills"].files };
+    await assert.rejects(
+      session.addSource({}, unverified.index, "https://github.com/acme/skills"),
+      (error) => error.kind === "identity-changed",
+    );
+  });
+}
+
 async function main() {
   // 共有マニフェストの場所（Windows は APPDATA、他は home）を一時フォルダへ向ける
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "sn-desc-home-"));
   Object.assign(process.env, { HOME: home, USERPROFILE: home, APPDATA: home });
   await updaterTests();
   await mergeTests();
+  await completeScanTests();
+  await readdTests();
   fs.rmSync(home, { recursive: true, force: true });
   if (failures > 0) {
     console.error(`\n${failures} index description freshness test(s) failed.`);

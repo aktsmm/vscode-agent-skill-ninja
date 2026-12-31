@@ -2122,6 +2122,26 @@ export async function snapshotSkillForReinstall(
   return snapshotSkillDirectory(directory, () => {}, { ignoreMetadata: true });
 }
 
+/**
+ * 不完全な導入は配布元と比べられないので、書いた直後の内容と比べる。
+ * 記録が無い（以前の版の導入）コピーは未確認とする
+ */
+export async function detectIncompleteCopyEdits(
+  directory: string,
+  baseline: string | undefined,
+): Promise<"clean" | "edited" | "unverified"> {
+  const current = await snapshotSkillForReinstall(directory).catch(
+    () => "unreadable",
+  );
+  if (current === "missing") {
+    return "clean";
+  }
+  if (!baseline || current === "unreadable") {
+    return "unverified";
+  }
+  return current === baseline ? "clean" : "edited";
+}
+
 export async function installSkill(
   skill: Skill,
   workspaceUri: vscode.Uri,
@@ -2688,6 +2708,11 @@ async function installSkillCore(
           : undefined,
     ...derivePackageMetadata(skill.name, normalizedRemotePath, safeName),
   };
+  if (status !== "ok") {
+    meta.incompleteSnapshot = await snapshotSkillForReinstall(
+      skillPath.fsPath,
+    ).catch(() => undefined);
+  }
   await vscode.workspace.fs.writeFile(
     metaPath,
     Buffer.from(JSON.stringify(enrichSkillMeta(meta), null, 2), "utf-8"),
@@ -2718,6 +2743,7 @@ async function installSkillCore(
       hasToken: Boolean(token),
       allowRetry: options?.allowRetry !== false,
       interactive,
+      incompleteSnapshot: meta.incompleteSnapshot,
       cleanupUsesTrash,
       // 改名先のように版を指定した導入は、再試行でも同じ版を取りに行く
       pinned: {
@@ -2758,6 +2784,7 @@ async function reportInstallResult(
     hasToken: boolean;
     allowRetry: boolean;
     interactive: boolean;
+    incompleteSnapshot?: string;
     /** インストール前からあったフォルダなら、削除はユーザーのコピーを消すことになる */
     cleanupUsesTrash: boolean;
     pinned?: Pick<SkillInstallOptions, "downloadTarget" | "sourceRevision">;
@@ -2816,6 +2843,24 @@ async function reportInstallResult(
   );
 
   if (choice === retryInstall) {
+    // 通知を開いている間に手で直したコピーは、聞かずに上書きしない
+    if (
+      (await detectIncompleteCopyEdits(
+        skillPath.fsPath,
+        options.incompleteSnapshot,
+      )) !== "clean"
+    ) {
+      const overwrite = messages.updateOverwriteEdited();
+      const answer = await vscode.window.showWarningMessage(
+        messages.reinstallEditedConfirm(1),
+        { modal: true, detail: skill.name },
+        messages.updateKeepEdited(),
+        overwrite,
+      );
+      if (answer !== overwrite) {
+        return undefined;
+      }
+    }
     return await installSkillCore(
       skill,
       options.workspaceUri,
@@ -3003,6 +3048,8 @@ export interface SkillMeta {
   registrationDisabled?: boolean;
   /** Set when only placeholder content could be written during install. */
   incomplete?: boolean;
+  /** 不完全な導入で書いた内容。修復前に手元の編集を見分ける */
+  incompleteSnapshot?: string;
   /** SKILL.md の frontmatter 由来。省略は auto。出力の出し分けと変更検知に使う。 */
   invocation?: SkillInvocation;
   /**

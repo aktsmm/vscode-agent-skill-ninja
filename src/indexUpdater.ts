@@ -82,6 +82,7 @@ function stampSourceIndexedAt(
   canonicalUrl?: string,
   repoId?: number,
   rename?: { name?: string; description?: string },
+  scan?: ScanResult,
 ): Source[] {
   return sources.map((source) =>
     source.id === sourceId
@@ -94,6 +95,9 @@ function stampSourceIndexedAt(
           repoId: repoId ?? source.repoId,
           lastIndexedAt: indexedAt,
           lastIndexedBy: SELF_EXTENSION_ID,
+          completeScanAt: scan
+            ? nextCompleteScanAt(source.completeScanAt, scan, indexedAt)
+            : source.completeScanAt,
         }
       : source,
   );
@@ -575,7 +579,24 @@ type ScanResult = {
   skillFileCount?: number;
   /** 取得に失敗した skill の path。既存の項目を残す */
   failedPaths?: string[];
+  /** 一覧を途中で打ち切った、または代替経路で読んだ */
+  incomplete?: boolean;
 };
+
+/**
+ * 全項目を読めた走査だけ completeScanAt を進める。一覧そのものが欠けた走査は
+ * 項目が落ちるので印を消し、同梱の項目が戻れるようにする
+ */
+const nextCompleteScanAt = (
+  previous: string | undefined,
+  result: ScanResult,
+  indexedAt: string,
+): string | undefined =>
+  result.incomplete
+    ? undefined
+    : result.failedPaths?.length
+      ? previous
+      : indexedAt;
 
 function withResolvedRepoId(result: ScanResult, repoId?: number): ScanResult {
   if (repoId === undefined) {
@@ -634,7 +655,11 @@ export async function scanRepositoryForSkills(
   const finalizeTreeResult = (result: ScanResult): ScanResult =>
     withResolvedRepoId(
       registryFallback
-        ? { ...result, skillFileCount: result.skillFileCount || 1 }
+        ? {
+            ...result,
+            skillFileCount: result.skillFileCount || 1,
+            incomplete: true,
+          }
         : result,
       resolved.repoId,
     );
@@ -946,7 +971,7 @@ async function processTreeResponse(
   );
 
   // bundle.json を検出してBundle定義を取得
-  const bundles = await scanBundleJson(
+  const { bundles, failed: bundlesFailed } = await scanBundleJson(
     data,
     owner,
     repoName,
@@ -988,6 +1013,7 @@ async function processTreeResponse(
     bundles,
     skillFileCount: skillFiles.length,
     failedPaths,
+    incomplete: bundlesFailed || undefined,
   };
 }
 
@@ -1011,7 +1037,7 @@ async function scanBundleJson(
   branch: string,
   token?: string,
   sourceOptions?: Pick<Source, "includePaths" | "excludePaths">,
-): Promise<Bundle[]> {
+): Promise<{ bundles: Bundle[]; failed: boolean }> {
   // bundle.json ファイルを探す（ルートまたはどこでも）
   const bundleFiles = data.tree.filter(
     (item) =>
@@ -1022,6 +1048,7 @@ async function scanBundleJson(
 
   const bundles: Bundle[] = [];
   const sourceId = `${owner}-${repoName}`;
+  let failed = false;
 
   for (const file of bundleFiles) {
     try {
@@ -1032,7 +1059,9 @@ async function scanBundleJson(
         file.path,
         token,
       );
-      if (content) {
+      if (!content) {
+        failed = true;
+      } else {
         const bundleData = JSON.parse(content);
 
         // 単一のBundle定義の場合
@@ -1068,11 +1097,12 @@ async function scanBundleJson(
         }
       }
     } catch (error) {
+      failed = true;
       console.warn(`Failed to parse bundle.json: ${file.path}`, error);
     }
   }
 
-  return bundles;
+  return { bundles, failed };
 }
 
 /**
@@ -1228,7 +1258,7 @@ async function scanSkillRegistryJson(
   branch: string,
   token?: string,
   sourceOptions?: Pick<Source, "includePaths" | "excludePaths">,
-): Promise<{ skills: Skill[]; source: Source } | null> {
+): Promise<ScanResult | null> {
   console.log(
     `[Skill Ninja] scanSkillRegistryJson: ${owner}/${repoName} branch=${branch}`,
   );
@@ -1332,7 +1362,7 @@ function parseSearchIndex(
   repoName: string,
   branch: string,
   sourceOptions?: Pick<Source, "includePaths" | "excludePaths">,
-): { skills: Skill[]; source: Source } {
+): ScanResult {
   const sourceId = `${owner}-${repoName}`;
   const skills: Skill[] = [];
   const scannedAt = new Date().toISOString();
@@ -1397,7 +1427,9 @@ function parseSearchIndex(
     excludePaths: sourceOptions?.excludePaths,
   };
 
-  return { skills, source };
+  // 件数の不足や上限で打ち切った一覧は、全項目を読めた走査とみなさない
+  const incomplete = !data.s || (data.t ?? 0) > data.s.length || data.s.length > 5000;
+  return { skills, source, incomplete };
 }
 
 /**
@@ -1420,7 +1452,7 @@ function parseRegistryJson(
   repoName: string,
   branch: string,
   sourceOptions?: Pick<Source, "includePaths" | "excludePaths">,
-): { skills: Skill[]; source: Source } {
+): ScanResult {
   const sourceId = `${owner}-${repoName}`;
   const skills: Skill[] = [];
   const scannedAt = new Date().toISOString();
@@ -1474,7 +1506,11 @@ function parseRegistryJson(
     excludePaths: sourceOptions?.excludePaths,
   };
 
-  return { skills, source };
+  const incomplete =
+    !data.skills ||
+    (data.total ?? 0) > data.skills.length ||
+    data.skills.length > 5000;
+  return { skills, source, incomplete };
 }
 
 /**
@@ -1692,15 +1728,17 @@ export async function updateSingleSource(
       );
     }
 
+    const indexedAt = getSourceIndexedStamp();
     const newIndex: SkillIndex = {
       ...currentIndex,
       sources: stampSourceIndexedAt(
         currentIndex.sources,
         sourceId,
-        getSourceIndexedStamp(),
+        indexedAt,
         result.source.url,
         result.source.repoId,
         rename,
+        result,
       ),
       skills: [...otherSkills, ...updatedSkills],
       // 単一 source の走査は index 全体の鮮度ではない
@@ -1762,6 +1800,7 @@ export async function updateIndexFromSources(
   const updatedSkills: Skill[] = [];
   const updatedBundles: Bundle[] = [];
   const updatedSourceIds = new Set<string>();
+  const scannedSources = new Map<string, ScanResult>();
   const handledSourceIds = new Set<string>();
   const canonicalSourceUrls = new Map<string, string>();
   const resolvedRepoIds = new Map<string, number>();
@@ -1851,6 +1890,7 @@ export async function updateIndexFromSources(
         }
 
         updatedSourceIds.add(source.id);
+        scannedSources.set(source.id, result);
         if (result.source.url && result.source.url !== source.url) {
           canonicalSourceUrls.set(source.id, result.source.url);
         }
@@ -1954,6 +1994,13 @@ export async function updateIndexFromSources(
             repoId: resolvedRepoIds.get(source.id) ?? source.repoId,
             lastIndexedAt: indexedAt,
             lastIndexedBy: SELF_EXTENSION_ID,
+            completeScanAt: scannedSources.has(source.id)
+              ? nextCompleteScanAt(
+                  source.completeScanAt,
+                  scannedSources.get(source.id)!,
+                  indexedAt,
+                )
+              : source.completeScanAt,
           }
         : source,
     ),
@@ -2101,6 +2148,7 @@ export async function updateIndexFromSingleSource(
     increment: 50,
   });
 
+  const indexedAt = getSourceIndexedStamp();
   const updatedIndex: SkillIndex = {
     ...currentIndex,
     // 単一 source の走査は index 全体の鮮度ではない
@@ -2108,9 +2156,11 @@ export async function updateIndexFromSingleSource(
     sources: stampSourceIndexedAt(
       currentIndex.sources,
       sourceId,
-      getSourceIndexedStamp(),
+      indexedAt,
       result.source.url,
       result.source.repoId,
+      undefined,
+      result,
     ),
     skills: [...otherSkills, ...newSkills],
     bundles: [...otherBundles, ...newBundles],
@@ -2147,9 +2197,10 @@ export async function addSource(
   const token = await getGitHubToken();
 
   // 登録済み source の再追加でも代替走査しない。判定は scan より前に行う
+  // GitHub の owner/repo は大文字小文字を区別しない
+  const urlKey = (url: string) => normalizeGitHubRepoUrl(url).toLowerCase();
   const alreadyRegistered = currentIndex.sources.find(
-    (source) =>
-      normalizeGitHubRepoUrl(source.url) === normalizeGitHubRepoUrl(repoUrl),
+    (source) => urlKey(source.url) === urlKey(repoUrl),
   );
   if (alreadyRegistered && hasForeignScanner(alreadyRegistered)) {
     throw new Error(
@@ -2157,9 +2208,53 @@ export async function addSource(
     );
   }
 
-  const result = await scanRepositoryForSkills(repoUrl, token);
+  // 利用者の追加操作では、同じセッションで作り直されたリポジトリも確かめ直す
+  const requested = /github\.com\/([^/]+)\/([^/]+)/.exec(repoUrl);
+  if (requested) {
+    repositoryResolutionCache.delete(
+      `${requested[1]}/${requested[2].replace(/\.git$/, "")}`.toLowerCase(),
+    );
+  }
+
+  // 登録済みなら、その source の設定で走査する。curated preset は指定 branch も使う
+  let result = await scanRepositoryForSkills(
+    repoUrl,
+    token,
+    alreadyRegistered && alreadyRegistered.type !== "user-added"
+      ? alreadyRegistered.branch
+      : undefined,
+    alreadyRegistered,
+  );
   if (!result) {
     throw new Error("No skills found in repository");
+  }
+
+  // 同じ URL や id の登録先が別のリポジトリに変わっていたら、黙って置き換えない
+  const registered =
+    alreadyRegistered ??
+    currentIndex.sources.find((source) => source.id === result!.source.id);
+  if (
+    registered &&
+    hasRepositoryIdentityChanged(registered.repoId, result.source.repoId)
+  ) {
+    throw new SourceScanError(
+      "identity-changed",
+      messages.sourceIndexRepositoryIdentityChanged(
+        registered.repoId as number,
+        result.source.repoId as number,
+      ),
+    );
+  }
+
+  // preset の id は owner-repo と違うことがあるので、別 source を作らず登録済みの id を使う
+  if (alreadyRegistered && alreadyRegistered.id !== result.source.id) {
+    const id = alreadyRegistered.id;
+    result = {
+      ...result,
+      source: { ...result.source, id },
+      skills: result.skills.map((skill) => ({ ...skill, source: id })),
+      bundles: result.bundles?.map((bundle) => ({ ...bundle, source: id })),
+    };
   }
 
   // 既存のソースをチェック
@@ -2211,13 +2306,30 @@ export async function addSource(
       excludePaths: existingSource.excludePaths ?? result.source.excludePaths,
       description_ja:
         existingSource.description_ja ?? result.source.description_ja,
+      ...(existingSource.type === "user-added"
+        ? {}
+        : {
+            name: existingSource.name,
+            type: existingSource.type,
+            description: existingSource.description,
+          }),
       lastIndexedAt: indexedAt,
+      repoId: result.source.repoId ?? existingSource.repoId,
+      completeScanAt: nextCompleteScanAt(
+        existingSource.completeScanAt,
+        result,
+        indexedAt,
+      ),
     };
   } else {
     // 新規ソースを追加
     updatedSources = [
       ...currentIndex.sources,
-      { ...result.source, lastIndexedAt: indexedAt },
+      {
+        ...result.source,
+        lastIndexedAt: indexedAt,
+        completeScanAt: nextCompleteScanAt(undefined, result, indexedAt),
+      },
     ];
   }
 

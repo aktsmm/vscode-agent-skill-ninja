@@ -671,6 +671,16 @@ function missingPathError() {
       hashLocalFile(Buffer.from("text\r\n"), "docs/note.md").binary,
       false,
     );
+    // Cursor rules (.mdc) are text, so CRLF-only differences are not edits
+    assert.strictEqual(
+      diffLocalAgainstRemote(
+        new Map([
+          ["rules/a.mdc", hashLocalFile(Buffer.from("a\r\nb"), "rules/a.mdc")],
+        ]),
+        new Map([["rules/a.mdc", computeGitBlobSha(Buffer.from("a\nb"))]]),
+      ).details[0]?.kind,
+      "line-endings-only",
+    );
   });
 
   await test("a NUL-free binary edit keeps the reinstall on hold", async () => {

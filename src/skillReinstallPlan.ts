@@ -293,7 +293,7 @@ export function computeGitBlobSha(bytes: Uint8Array): string {
 }
 
 const TEXT_EXTENSIONS = new Set(
-  "md markdown mdx txt rst adoc csv tsv json jsonc jsonl yaml yml toml xml html htm css scss less js jsx ts tsx mjs cjs py pyi ps1 psm1 psd1 sh bash zsh fish bat cmd go rs java kt kts cs c h cpp hpp cc sql ini cfg conf properties svg tex r rb php swift".split(
+  "md markdown mdx mdc txt rst adoc csv tsv json jsonc jsonl yaml yml toml xml html htm css scss less js jsx ts tsx mjs cjs py pyi ps1 psm1 psd1 sh bash zsh fish bat cmd go rs java kt kts cs c h cpp hpp cc sql ini cfg conf properties svg tex r rb php swift".split(
     " ",
   ),
 );

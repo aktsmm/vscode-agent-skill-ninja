@@ -1937,9 +1937,7 @@ test("MCP source tools support private add and source removal flows", () => {
 
   assert.ok(toolsByReference.has("addSkillSource"));
   assert.ok(toolsByReference.has("removeSkillSource"));
-  assert.ok(
-    mcpToolsSource.includes('["skillNinja_removeSource", "removeSkillSource"]'),
-  );
+  assert.ok(mcpToolsSource.includes('register("skillNinja_removeSource"'));
   assert.ok(mcpToolsSource.includes("class RemoveSourceTool"));
   assert.strictEqual(
     mcpToolsSource.includes("Repository must be public"),
@@ -1990,9 +1988,7 @@ test("reinstallSkills is previewed first, explicit about targets, and documented
     ["entryId", "filePath"],
   );
   assert.match(tool.modelDescription, /diff.*confirm/i);
-  assert.ok(
-    mcpToolsSource.includes('["skillNinja_reinstall", "reinstallSkills"]'),
-  );
+  assert.match(mcpToolsSource, /register\(\s*"skillNinja_reinstall"/);
   assert.ok(readme.includes("#reinstallSkills"));
   assert.ok(readmeJa.includes("#reinstallSkills"));
 });
@@ -2529,6 +2525,16 @@ test("Output Format Details table in README includes ref as default", () => {
     false,
     "full should not be labeled as default in Japanese README",
   );
+});
+
+test("every registered LM tool name is contributed", () => {
+  const contributed = new Set(
+    pkg.contributes.languageModelTools.map((tool) => tool.name),
+  );
+  const registered = [
+    ...mcpToolsSource.matchAll(/\bregister\(\s*"([^"]+)"/g),
+  ].map((match) => match[1]);
+  assert.deepStrictEqual(registered.sort(), [...contributed].sort());
 });
 
 console.log("\nPackage manifest and README UX tests passed.");

@@ -219,6 +219,33 @@ export async function detectLocalEditsForAll(
   }
 }
 
+/** 上書き先に同じ配布元のコピーがあるか */
+export async function installTargetHoldsSource(
+  rootDir: string,
+  folderName: string,
+  source: string,
+): Promise<boolean> {
+  return (await readInstallTargetMeta(rootDir, folderName, source)) !== null;
+}
+
+async function readInstallTargetMeta(
+  rootDir: string,
+  folderName: string,
+  source: string,
+): Promise<SkillMeta | null> {
+  try {
+    const meta = JSON.parse(
+      await fs.promises.readFile(
+        path.join(rootDir, folderName, ".skill-meta.json"),
+        "utf8",
+      ),
+    ) as SkillMeta;
+    return meta?.source?.toLowerCase() === source.toLowerCase() ? meta : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * これから同じ source のスキルを上書きする配置先を調べる。
  * 別 source やメタの無いフォルダは、インストーラー側の占有確認に任せる。
@@ -230,19 +257,13 @@ export async function detectInstallTargetEdits(
   token?: string,
   readRemote: typeof readSkillRemoteFiles = readSkillRemoteFiles,
 ): Promise<LocalEditState> {
-  const skillDir = path.join(rootDir, folderName);
-  let meta: SkillMeta;
-  try {
-    meta = JSON.parse(
-      await fs.promises.readFile(
-        path.join(skillDir, ".skill-meta.json"),
-        "utf8",
-      ),
-    ) as SkillMeta;
-  } catch {
-    return "clean";
-  }
-  return meta?.source?.toLowerCase() === source.toLowerCase()
-    ? detectLocalEdits(skillDir, meta, token, readRemote)
+  const meta = await readInstallTargetMeta(rootDir, folderName, source);
+  return meta
+    ? detectLocalEdits(
+        path.join(rootDir, folderName),
+        meta,
+        token,
+        readRemote,
+      )
     : "clean";
 }

@@ -218,19 +218,6 @@ function buildConfirmation(
 }
 
 /**
- * MCP ツールを別名で登録
- */
-function registerToolAliases(
-  context: vscode.ExtensionContext,
-  names: string[],
-  createTool: () => vscode.LanguageModelTool<any>,
-): void {
-  for (const name of names) {
-    context.subscriptions.push(vscode.lm.registerTool(name, createTool()));
-  }
-}
-
-/**
  * MCP ツールを登録
  */
 export function registerMcpTools(
@@ -248,92 +235,37 @@ export function registerMcpTools(
   }
 
   try {
+    const register = (name: string, tool: vscode.LanguageModelTool<any>) =>
+      context.subscriptions.push(vscode.lm.registerTool(name, tool));
+
     // スキル検索ツール
-    registerToolAliases(context, ["skillNinja_search", "searchSkills"], () => {
-      return new SkillSearchTool();
-    });
-
+    register("skillNinja_search", new SkillSearchTool());
     // スキルインストールツール
-    registerToolAliases(context, ["skillNinja_install", "installSkill"], () => {
-      return new SkillInstallTool(reportReinstallRecovery);
-    });
-
+    register(
+      "skillNinja_install",
+      new SkillInstallTool(reportReinstallRecovery),
+    );
     // インストール済み一覧ツール
-    registerToolAliases(context, ["skillNinja_list", "listSkills"], () => {
-      return new SkillListTool();
-    });
-
+    register("skillNinja_list", new SkillListTool());
     // スキル推奨ツール
-    registerToolAliases(
-      context,
-      ["skillNinja_recommend", "recommendSkills"],
-      () => {
-        return new SkillRecommendTool();
-      },
-    );
-
+    register("skillNinja_recommend", new SkillRecommendTool());
     // スキルアンインストールツール
-    registerToolAliases(
-      context,
-      ["skillNinja_uninstall", "uninstallSkill"],
-      () => {
-        return new SkillUninstallTool();
-      },
-    );
-
+    register("skillNinja_uninstall", new SkillUninstallTool());
     // スキル再インストールツール
-    registerToolAliases(
-      context,
-      ["skillNinja_reinstall", "reinstallSkills"],
-      () => {
-        return new SkillReinstallTool(reportReinstallRecovery);
-      },
+    register(
+      "skillNinja_reinstall",
+      new SkillReinstallTool(reportReinstallRecovery),
     );
-
     // インデックス更新ツール
-    registerToolAliases(
-      context,
-      ["skillNinja_updateIndex", "updateSkillIndex"],
-      () => {
-        return new UpdateIndexTool();
-      },
-    );
-
+    register("skillNinja_updateIndex", new UpdateIndexTool());
     // GitHub 検索ツール
-    registerToolAliases(
-      context,
-      ["skillNinja_webSearch", "webSearchSkills"],
-      () => {
-        return new WebSearchTool();
-      },
-    );
-
+    register("skillNinja_webSearch", new WebSearchTool());
     // ソース追加ツール
-    registerToolAliases(
-      context,
-      ["skillNinja_addSource", "addSkillSource"],
-      () => {
-        return new AddSourceTool();
-      },
-    );
-
+    register("skillNinja_addSource", new AddSourceTool());
     // ソース削除ツール
-    registerToolAliases(
-      context,
-      ["skillNinja_removeSource", "removeSkillSource"],
-      () => {
-        return new RemoveSourceTool();
-      },
-    );
-
+    register("skillNinja_removeSource", new RemoveSourceTool());
     // スキル説明ローカライズツール
-    registerToolAliases(
-      context,
-      ["skillNinja_localize", "localizeSkill"],
-      () => {
-        return new LocalizeSkillsTool();
-      },
-    );
+    register("skillNinja_localize", new LocalizeSkillsTool());
 
     console.log("Agent Skills Ninja: MCP tools registered successfully");
   } catch (error) {

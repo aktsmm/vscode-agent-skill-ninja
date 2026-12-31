@@ -84,6 +84,8 @@ export interface Source {
   branch?: string; // デフォルトブランチ（省略時は"main"）
   lastIndexedAt?: string; // 最後にこのソースをスキャンしてインデックス化した日時（ISO 8601）
   lastIndexedBy?: string; // lastIndexedAt を書いた拡張 ID。別拡張の走査時刻を自分の鮮度に使わないため
+  /** 全項目を読めた走査の日時。端末内だけの値で、共有ストアには書かない */
+  completeScanAt?: string;
   description: string;
   description_ja?: string; // 日本語説明（オプション）
   includePaths?: string[]; // 取り込むパス prefix の限定
@@ -240,6 +242,7 @@ function normalizeIndexEntries<T>(
       "version",
       "argumentHint",
       "scannedAt",
+      "completeScanAt",
       "lastIndexedAt",
       "lastIndexedBy",
       "name_ja",
@@ -787,6 +790,21 @@ function mergeSkillIndexes(
     (localIndex.bundles || []).map((bundle) => createBundleKey(bundle)),
   );
 
+  // 全項目を読めた走査が同梱より新しい source には、同梱にしかない項目を足さない
+  // （配布元で消えたスキルを戻さないため）
+  const scannedPastCatalog = new Set(
+    localIndex.sources
+      .filter(
+        (source) =>
+          Date.parse(source.completeScanAt ?? "") >
+          Date.parse(
+            bundledSourcesById.get(source.id)?.lastIndexedAt ||
+              bundledIndex.lastUpdated,
+          ),
+      )
+      .map((source) => source.id),
+  );
+
   // バンドル版の新しいソースを追加
   const newSources = bundledIndex.sources.filter(
     (s) => !localSourceIds.has(s.id),
@@ -795,7 +813,9 @@ function mergeSkillIndexes(
     (category) => !localCategoryIds.has(category.id),
   );
   const newBundles = (bundledIndex.bundles || []).filter(
-    (bundle) => !localBundleKeys.has(createBundleKey(bundle)),
+    (bundle) =>
+      !localBundleKeys.has(createBundleKey(bundle)) &&
+      !scannedPastCatalog.has(bundle.source),
   );
 
   // 既存ソースをバンドル版で補完・更新
@@ -840,7 +860,9 @@ function mergeSkillIndexes(
     localIndex.skills.map((skill) => createSkillKey(skill)),
   );
   const newSkills = bundledIndex.skills.filter(
-    (skill) => !localSkillKeys.has(createSkillKey(skill)),
+    (skill) =>
+      !localSkillKeys.has(createSkillKey(skill)) &&
+      !scannedPastCatalog.has(skill.source),
   );
 
   // 既存スキルをバンドル版で補完・更新

@@ -596,6 +596,7 @@ export function applySharedSourcesManifestToSkillIndex(
         ...source,
         lastIndexedAt: local?.lastIndexedAt,
         lastIndexedBy: local?.lastIndexedBy,
+        completeScanAt: local?.completeScanAt,
       };
     });
   // まだ共有していないローカル source は残す。以前見た ID が消えたら他で削除されたもの
