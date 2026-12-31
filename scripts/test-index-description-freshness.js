@@ -393,6 +393,31 @@ async function updaterTests() {
     );
   });
 
+  await test("a failed fetch never removes a same-named entry that was already stored", async () => {
+    const after = await loadUpdater({
+      "acme/skills": {
+        files: {
+          "a/review/SKILL.md": null,
+          "b/review/SKILL.md": skillMd("review", "Beta new"),
+        },
+      },
+    }).updateIndexFromSingleSource(
+      {},
+      indexOf(
+        [source(id, "acme/skills")],
+        [
+          entry(id, "review", "a/review", { description: "Alpha" }),
+          entry(id, "review", "b/review", { description: "Beta" }),
+        ],
+      ),
+      id,
+    );
+    assert.deepEqual(
+      [...after.skills].map((s) => [s.path, s.description]).sort(),
+      [["a/review", "Alpha"], ["b/review", "Beta new"]],
+    );
+  });
+
   await test("half-width kana counts as Japanese", async () => {
     const after = await loadUpdater({
       "acme/skills": { files: { "a/SKILL.md": skillMd("a", "Server settings") } },

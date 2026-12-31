@@ -3946,11 +3946,14 @@ async function extractMetadataFromSkillMd(
 /**
  * frontmatter から description を抽出
  */
-/** ブロック形式（>- や |）の description は、本文のインデントより浅い行の手前まで */
+/**
+ * ブロック形式（>- や |）と、次の行から値が始まる description は、
+ * 本文のインデントより浅い行の手前まで
+ */
 function readBlockDescription(frontmatter: string): string | undefined {
   const lines = frontmatter.split("\n");
   const start = lines.findIndex((line) =>
-    /^description:\s*[>|][0-9+-]*(\s+#.*)?\s*$/.test(line),
+    /^description:(?:[ \t]*[>|][0-9+-]*)?(?:[ \t]+#.*)?[ \t]*$/.test(line),
   );
   if (start < 0) {
     return undefined;
@@ -3969,7 +3972,13 @@ function readBlockDescription(frontmatter: string): string | undefined {
     }
     body.push(line.slice(indent));
   }
-  return body.join(/^description:\s*\|/.test(lines[start]) ? "\n" : " ").trim();
+  const text = body
+    .join(/^description:[ \t]*\|/.test(lines[start]) ? "\n" : " ")
+    .trim();
+  // 次の行に書いた引用符付きの値は、引用符を外す
+  return /^description:(?:[ \t]+#.*)?[ \t]*$/.test(lines[start])
+    ? text.replace(/^(["'])([\s\S]*)\1$/, "$2")
+    : text;
 }
 
 function extractDescriptionFromFrontmatter(frontmatter: string): string {

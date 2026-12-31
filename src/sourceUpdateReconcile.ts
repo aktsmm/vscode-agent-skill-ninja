@@ -113,15 +113,17 @@ export function mergeScannedSkills(
     if (!failed.has(key) || paths.has(key)) {
       continue;
     }
-    const sameName = merged.findIndex(
-      (item) => item.name.toLowerCase() === skill.name.toLowerCase(),
+    // 取得に失敗した項目は、新しく見つかった同じ名前の別の場所で置き換えない。
+    // 以前から保存していた同名の項目は別物なので残す
+    const duplicate = merged.findIndex(
+      (item) =>
+        !byPath.has(normalizeSkillPath(item.path)) &&
+        item.name.toLowerCase() === skill.name.toLowerCase(),
     );
-    if (sameName < 0) {
-      merged.push(skill);
-    } else {
-      // 取得に失敗した項目は、同じ名前の別の場所で置き換えない
-      merged[sameName] = skill;
+    if (duplicate >= 0) {
+      merged.splice(duplicate, 1);
     }
+    merged.push(skill);
   }
   return merged;
 }

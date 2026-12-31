@@ -568,6 +568,8 @@ async function main() {
       ],
       ['description: ""', "kept"],
       ["description: ''", "kept"],
+      ["description:\n  Next line value\n  continued", "Next line value continued"],
+      ['description: # note\n  "Quoted next line"', "Quoted next line"],
     ]) {
       const folder = path.join(tmp, "yaml", "skill");
       fs.mkdirSync(folder, { recursive: true });
